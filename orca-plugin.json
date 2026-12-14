@@ -1,0 +1,23 @@
+{
+  "manifestVersion": 2,
+  "id": "openspec-tracker",
+  "name": "OpenSpec",
+  "version": "0.1.0",
+  "description": "Follow OpenSpec work in Orca's right sidebar.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "sandboxed-ui",
+  "pluginApi": 1,
+  "contributes": {
+    "panels": [
+      {
+        "id": "openspec",
+        "title": "OpenSpec",
+        "icon": "layers",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  }
+}
