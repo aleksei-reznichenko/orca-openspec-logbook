@@ -389,6 +389,25 @@ test('keeps a group the person collapsed collapsed when the details close and op
   await done(view)
 })
 
+test('keeps a separate choice for each of two groups with the same title', async () => {
+  const twins = () =>
+    change('add-data-worker', [
+      group('Tests', task('1.1', false)),
+      group('Tests', task('2.1', false)),
+      group('Docs', task('3.1', false))
+    ])
+  const view = await mountWith([twins()])
+  await pressDetails(view, 'add-data-worker')
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [1], 'the first "Tests" is current')
+  await pressChevron(view, 'add-data-worker', 2)
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [1, 2], 'opening the second leaves the first as it was')
+  await pressChevron(view, 'add-data-worker', 1)
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [2], 'collapsing the first leaves the second open')
+  await reload(view, [twins()])
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [2], 'both choices survive a reload')
+  await done(view)
+})
+
 test("shows the sample changes' details as the spec's cases", async () => {
   const view = await mount(panel)
   for (const name of ['add-view-switcher', 'add-openspec-panel', 'add-data-worker', 'update-readme']) await pressDetails(view, name)

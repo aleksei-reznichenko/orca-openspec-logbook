@@ -151,8 +151,6 @@ export default function Panel() {
       {topViews}
       <Box key="body" grow scroll="y">
         {viewContent(current)}
-
-         
       </Box>
     </Box>
   )

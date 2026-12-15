@@ -25,9 +25,14 @@ export function changeListState(): ChangeListState {
 /** One level of indent, and the width of a row's leading mark or chevron: an `xs` icon button. */
 const slot = 24
 
-/** Keys a group by its change and title, so a choice survives groups added or removed above it. */
+/**
+ * Keys a group by its change and title, so a choice survives groups added or removed above it. A
+ * title that several groups share also takes the group's place among them (0 for the first), so
+ * each of those groups keeps its own choice.
+ */
 function groupKey(change: Change, group: TaskGroup): string {
-  return `${change.name}\n${group.title}`
+  const sameTitle = shownGroups(change).filter((other) => other.title === group.title)
+  return `${change.name}\n${group.title}\n${sameTitle.indexOf(group)}`
 }
 
 /** The groups the list shows: those with tasks, in their order. A section of notes has none. */
