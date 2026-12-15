@@ -244,7 +244,7 @@ test('shows loaded changes as links, archived ones as list rows and specs as a l
   })
   await view.settled()
   assert.equal(view.find({ type: 'EmptyState' }), null, 'no empty state once there are rows')
-  assert.equal(view.find({ testId: 'changes-row-add-view-switcher' })?.text, '○ add-view-switcher 2/8')
+  assert.equal(view.find({ testId: 'changes-row-add-view-switcher' })?.text, 'add-view-switcher 2/8 ○')
   await view.press({ testId: 'changes-link-add-view-switcher' })
   assert.match(view.find({ testId: 'changes-list' })?.text ?? '', /Opened: add-view-switcher$/, 'a pressed name opens')
 
