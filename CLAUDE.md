@@ -10,6 +10,8 @@ The repository root is the plugin folder. `orca-plugin.json` is the manifest, an
 
 `src/refresh.ts` is where loading plugs in. Its `refresh(load)` keeps the `refreshing` atom true until `load` settles, and meanwhile the header shows a spinner in place of the Refresh button. A press during a reload is ignored. For now `src/panel.tsx` passes `loadNothing`, a loader that resolves at once. The data change replaces it with a request to the plugin's worker. A worker (`main` in the manifest) requires `"execution": "trusted-worker"`. That raises the execution level, so Orca asks the person for a new approval.
 
+What loading fills is the `panelData` atom in `src/panel.tsx`. Its changes are `Change` values from `src/changes.ts`, whose fields mirror the CLI's JSON: `openspec list --json` for the summary, `openspec status --change <name> --json` for the artifacts, and the change's `tasks.md`, parsed, for the task groups. The worker can pass them through without renaming fields. Until then `panelData` starts with the placeholder changes in `src/sample-changes.ts`.
+
 ## Plugin commands
 
 Run these from the repository root:
