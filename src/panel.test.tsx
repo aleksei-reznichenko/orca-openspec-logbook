@@ -245,8 +245,10 @@ test('shows loaded changes as links, archived ones as list rows and specs as a l
   await view.settled()
   assert.equal(view.find({ type: 'EmptyState' }), null, 'no empty state once there are rows')
   assert.equal(view.find({ testId: 'changes-row-add-view-switcher' })?.text, 'add-view-switcher 2/8')
-  await view.press({ testId: 'changes-link-add-view-switcher' })
-  assert.ok(view.find({ testId: 'changes-artifacts-add-view-switcher' }), 'a pressed name shows its details')
+  // The first incomplete change shows its details from the start; its details button hides them.
+  assert.ok(view.find({ testId: 'changes-artifacts-add-view-switcher' }), 'its details show')
+  await view.press({ testId: 'changes-details-add-view-switcher' })
+  assert.equal(view.find({ testId: 'changes-artifacts-add-view-switcher' }), null, 'a pressed details button hides them')
 
   await view.press({ testId: 'top-view-archive' })
   assert.equal(view.find({ testId: 'archive-table-add-openspec-panel' })?.text, 'add-openspec-panel 16/16 ●')
@@ -294,3 +296,113 @@ function nodesUnder(node: Drawn, key: string, match: Matcher, inside = false): T
     ...(node.children ?? []).flatMap((child) => nodesUnder(child, key, match, within))
   ]
 }
+
+test("draws the component gallery over a change's page and back, or leaves for a pressed view", async () => {
+  const view = await mount(panel)
+  set(panelData, { changes: [summary('add-view-switcher', 2, 8)], archive: [], specs: [] })
+  await view.settled()
+  const titleText = () => view.find({ testId: 'title' })?.text
+
+  // Hiding the gallery returns to the page it was drawn over.
+  await view.press({ testId: 'changes-link-add-view-switcher' })
+  assert.ok(view.find({ testId: 'change-page-title' }), 'the page shows')
+  await view.press({ testId: 'gallery-switch' })
+  assert.ok(view.find({ testId: 'gallery' }), 'the gallery shows')
+  assert.equal(view.find({ testId: 'change-page-title' }), null, 'over the page')
+  assert.ok(view.find({ testId: 'top-views' }), 'under the views row, as anywhere')
+  assert.equal(titleText(), 'OpenSpec', 'no " · Changes" while the gallery shows')
+  await view.press({ testId: 'gallery-switch' })
+  assert.equal(view.find({ testId: 'gallery' }), null)
+  assert.equal(view.find({ testId: 'change-page-title' })?.text, 'add-view-switcher', 'back on the page')
+  assert.equal(titleText(), 'OpenSpec · Changes')
+
+  // Pressing a view from the gallery closes the page as well, landing on that view.
+  await view.press({ testId: 'gallery-switch' })
+  await view.press({ testId: 'top-view-archive' })
+  assert.equal(view.find({ testId: 'gallery' }), null, 'the gallery closes')
+  assert.equal(view.find({ testId: 'change-page-title' }), null, 'and the page with it')
+  assert.ok(view.find({ testId: 'archive-table-empty' }), 'Archive shows')
+  assert.equal(titleText(), 'OpenSpec')
+  await view.press({ testId: 'top-view-changes' })
+  assert.ok(view.find({ testId: 'changes-list' }), 'Changes shows its list, not the page')
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})
+
+/** A focused workspace as Orca describes it. */
+function workspace(displayName: string, branch = `aleksei/${displayName || 'unnamed'}`) {
+  return { context: { workspaceId: 'workspace-1', branch, displayName, terminals: [] } }
+}
+
+/** The keys of the panel root's children. */
+function rootKeys(view: Awaited<ReturnType<typeof mount>>) {
+  const root = view.tree()
+  return root && typeof root === 'object' ? (root.children ?? []).map((child) => (child && typeof child === 'object' ? child.key : child)) : []
+}
+
+test("names the focused worktree on the main layout: \"Worktree\" in the header, and its name in the title row above the views", async () => {
+  const view = await mount(panel)
+  set(panelData, { changes: [summary('add-view-switcher', 2, 8), summary('update-readme', 0, 2)], archive: [], specs: [] })
+  await view.settled()
+  const title = () => view.find({ testId: 'worktree-title' })
+  const name = () => view.findAll({ type: 'Text' }).find((text) => text.path.includes('/worktree-title/'))
+  const nameText = () => (title() ? name()?.text : null)
+  const header = () => view.find({ testId: 'title' })?.text
+  const withTitle = ['header', 'worktree-title', 'top-views', 'body']
+  const withoutTitle = ['header', 'top-views', 'body']
+
+  // Until Orca names the focused workspace: no title row, and "OpenSpec" alone in the header.
+  assert.deepEqual([title(), header(), rootKeys(view)], [null, 'OpenSpec', withoutTitle])
+
+  // Then the header names the page, "Worktree", as a change's page's names "Changes"; and the
+  // worktree's name takes the title row between the header and the views, as a change's name does
+  // between the header and its artifacts: pinned with them, 4px apart, above the scrolling body.
+  await view.emit('workspace.changed', workspace('open-change-view'))
+  assert.deepEqual([header(), rootKeys(view)], ['OpenSpec · Worktree', withTitle])
+  // 16px, the full text colour and shortened to fit, in a box that grows from zero width, so it
+  // starts at the left edge and leaves the row's button its room.
+  assert.deepEqual(
+    [name()?.text, name()?.props.size, name()?.props.weight, name()?.props.muted ?? false, name()?.props.truncate],
+    ['open-change-view', 'md', undefined, false, true]
+  )
+  const row = (view.tree() as TreeSnapshot).children?.find((child) => typeof child === 'object' && child?.key === 'worktree-title') as
+    | TreeSnapshot
+    | undefined
+  const nameBox = row?.children?.find((child) => typeof child === 'object' && child?.type === 'Box') as TreeSnapshot | undefined
+  assert.deepEqual([row?.props?.direction, row?.props?.align, nameBox?.props?.grow, nameBox?.props?.width], ['row', 'center', true, 0])
+  assert.ok(!title()?.path.includes('/body/'), 'not in what scrolls')
+  assert.equal(view.find({ testId: 'body' })?.props.scroll, 'y')
+  // The cumulative progress follows, first in the body.
+  assert.equal(view.find({ testId: 'changes-overall' })?.text, '2/10 · 20%')
+  assert.ok(view.find({ testId: 'changes-overall' })?.path.includes('/body/'))
+
+  // A workspace without a name of its own shows its branch; a newly focused one, its own name.
+  await view.emit('workspace.changed', workspace('', 'aleksei/no-name'))
+  assert.equal(nameText(), 'aleksei/no-name')
+  await view.emit('workspace.changed', workspace('main'))
+  assert.equal(nameText(), 'main')
+
+  // In every view: Archive and Specs as well as Changes.
+  for (const other of ['archive', 'specs', 'changes']) {
+    await view.press({ testId: `top-view-${other}` })
+    assert.deepEqual([nameText(), header(), rootKeys(view)], ['main', 'OpenSpec · Worktree', withTitle], other)
+  }
+  // Not on a change's page, which has the change's name for its title and "Changes" in the header,
+  // and not under the component gallery, which names no page.
+  await view.press({ testId: 'changes-link-add-view-switcher' })
+  assert.deepEqual([title(), header()], [null, 'OpenSpec · Changes'])
+  await view.press({ testId: 'change-page-back' })
+  assert.deepEqual([nameText(), header()], ['main', 'OpenSpec · Worktree'])
+  await view.press({ testId: 'gallery-switch' })
+  assert.deepEqual([title(), header()], [null, 'OpenSpec'])
+  await view.press({ testId: 'gallery-switch' })
+  assert.deepEqual([nameText(), header()], ['main', 'OpenSpec · Worktree'])
+
+  // With no workspace focused, the title row goes, and "Worktree" with it.
+  await view.emit('workspace.changed', { context: null })
+  assert.deepEqual([title(), header(), rootKeys(view)], [null, 'OpenSpec', withoutTitle])
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})

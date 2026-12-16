@@ -84,7 +84,7 @@ The plugin SHALL request no Orca capabilities, so that approving it grants no ac
 - **THEN** the approval lists no capabilities
 
 ### Requirement: Views
-The panel SHALL show three views, Changes, Archive and Specs, in that order, as a row directly under the header, and SHALL show the selected view's content below that row. The panel SHALL open on Changes.
+The panel SHALL show three views, Changes, Archive and Specs, in that order, as a row directly under the header, and SHALL show the selected view's content below that row. The panel SHALL open on Changes. While a change's page shows, the views row and the selected view's content SHALL be hidden, and closing the page SHALL show them again with Changes selected.
 
 #### Scenario: Views on first show
 - **WHEN** the panel is shown for the first time
@@ -95,6 +95,12 @@ The panel SHALL show three views, Changes, Archive and Specs, in that order, as 
 - **GIVEN** Changes is the selected view
 - **WHEN** the person presses "Archive"
 - **THEN** Archive becomes the selected view and its content replaces the Changes content
+
+#### Scenario: A change's page
+- **GIVEN** Changes is the selected view
+- **WHEN** the person opens a change's page
+- **THEN** the views row and the Changes content no longer show
+- **AND** closing the page shows them again, with Changes selected
 
 ### Requirement: Selected view marking
 The selected view's item SHALL be filled and its label shown at full strength, while the other views' labels SHALL be muted. The three items SHALL share the row's width equally, and a label that does not fit SHALL be shortened with an ellipsis rather than wrap.
