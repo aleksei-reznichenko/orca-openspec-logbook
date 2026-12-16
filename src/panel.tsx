@@ -1,8 +1,9 @@
-import { Box, IconButton, List, ListItem, Row, Spinner, Text, atom, read, set } from 'orca'
-import type { OrcaNode } from 'orca'
+import { Box, IconButton, List, ListItem, Row, Spinner, Text, atom, on, read, set } from 'orca'
+import type { OrcaNode, PanelContext } from 'orca'
 import type { Change } from './changes'
 import { gallery } from './gallery'
-import { changeList, changeListState } from './change-list'
+import { changeList, changeListState, changesToggle } from './change-list'
+import { changePageArtifacts, changePageContent, changePageTitle } from './change-page'
 import { listRowTable, listRowTableState } from './list-row-table'
 import { listRowTree, listRowTreeState } from './list-row-tree'
 import type { ListRowTreeItem } from './list-row-tree'
@@ -21,6 +22,32 @@ const views: { id: View; label: string }[] = [
 ]
 
 const selectedView = atom<View>('changes')
+
+/**
+ * The name of the change whose page shows in place of the views, or '' while none does. The page
+ * looks the change up by name on every render, so a reload updates it, and a change a reload no
+ * longer finds shows as gone rather than as it was.
+ */
+const openChange = atom('')
+
+/**
+ * The name of the workspace focused in Orca, as Orca's sidebar names it, or '' while none is
+ * focused. `setup` keeps it current.
+ */
+const worktreeName = atom('')
+
+/**
+ * Follows the workspace focused in Orca, which needs the manifest's `workspace:read` capability:
+ * Orca sends a new subscriber the current context first, then a new one each time another workspace
+ * is focused. A workspace without a name of its own shows its branch.
+ */
+export function setup(ctx: PanelContext): void {
+  ctx.subscriptions.push(
+    on('workspace.changed', ({ context }) => {
+      set(worktreeName, context ? context.displayName || context.branch : '')
+    })
+  )
+}
 
 /**
  * What the views show: active and archived changes, and specs. Changes starts with sample changes so
@@ -48,7 +75,8 @@ function viewContent(view: View): OrcaNode {
         id: 'changes',
         changes: data.changes,
         state: changesList,
-        empty: 'Active changes will show up here.'
+        empty: 'Active changes will show up here.',
+        onOpen: (name) => set(openChange, name)
       })
     case 'archive':
       return listRowTable({
@@ -65,13 +93,33 @@ function viewContent(view: View): OrcaNode {
 export default function Panel() {
   const current = read(selectedView)
   const galleryShown = read(showGallery)
+  const openName = read(openChange)
+  // A change's page shows while one is open, unless the gallery is drawn over it.
+  const pageShown = openName !== '' && !galleryShown
+  const worktree = read(worktreeName)
+  // The page the pane shows, named in the header: "Changes" on a change's page, the view the page
+  // came from, and "Worktree" on the main layout while Orca names the focused worktree; none under
+  // the component gallery, or while no worktree is named.
+  const section = pageShown ? 'Changes' : !galleryShown && worktree !== '' ? 'Worktree' : ''
   const header = (
     <Row key="header" justify="between">
       {/* The title and the buttons keep their size when the row runs short of room. */}
-      <Box key="title" direction="row" align="center" shrink={false}>
+      {/* The title goes on with a muted "·" and the page shown, in the regular weight, 4px
+          apart; with no page to name, it reads "OpenSpec" alone. */}
+      <Box key="title" direction="row" align="center" gap="sm" shrink={false}>
         <Text size="xs" weight="semibold">
           OpenSpec
         </Text>
+        {section ? (
+          <Text key="title-dot" size="xs" muted>
+            ·
+          </Text>
+        ) : null}
+        {section ? (
+          <Text key="title-view" size="xs" muted>
+            {section}
+          </Text>
+        ) : null}
       </Box>
       <Box key="header-buttons" direction="row" align="center" gap="none" shrink={false}>
         {/* Switches the pane to the component gallery and back; filled while the gallery shows. */}
@@ -95,10 +143,13 @@ export default function Panel() {
       </Box>
     </Row>
   )
-  // A press on a view: shows it, leaving the gallery if it is open.
+  // A press on a view: shows it, leaving the gallery if it is open. The views row only shows over a
+  // change's page while the gallery hides the page, so the press closes the page too, landing on the
+  // view rather than back on the page.
   const show = (view: View) => {
     set(selectedView, view)
     set(showGallery, false)
+    set(openChange, '')
   }
   // The views under the title, as pressable list rows: the shown view's row is filled and the
   // others' labels are muted. Together they fill the pane's width, each taking an equal share
@@ -145,13 +196,70 @@ export default function Panel() {
       </Box>
     )
   }
+  // The main layout and a change's page share one order, each row 4px from the next: the header,
+  // naming the page; the title; the switchers, pressable list rows (the views, or the change's
+  // artifacts); then the content, in a body of its own that alone scrolls, opening at the top.
+  // In the Changes view and on a change's page, the body starts with the top progress line, which
+  // has no padding: so it sits 4px under the switchers and right on the row under it, as a change's
+  // line in the list sits 4px under its artifacts and right on its first group.
+  // A change's page: its title row with the change's name, then its artifacts, pinned, while the
+  // change is listed; the body starts with its progress line.
+  if (pageShown) {
+    const change = read(panelData).changes.find((item) => item.name === openName)
+    const title = changePageTitle({
+      id: 'change-page',
+      name: openName,
+      change,
+      state: changesList,
+      onBack: () => set(openChange, '')
+    })
+    const body = (
+      <Box key="change-page-body" grow scroll="y">
+        {changePageContent({ id: 'change-page', change, state: changesList })}
+      </Box>
+    )
+    // One array of children, so the rows that only show at times leave no empty slot behind.
+    return (
+      <Box direction="column" height="100%" gap="sm">
+        {[
+          header,
+          title,
+          ...(change ? [changePageArtifacts({ id: 'change-page', change, state: changesList })] : []),
+          body
+        ]}
+      </Box>
+    )
+  }
+  // The main layout: the focused worktree's name as its title, as a change's page shows the change's
+  // name, 16px text from the left edge, shortened with an ellipsis when it is too long. In the
+  // Changes view, 4px on and at its right end, a button that expands or collapses the changes'
+  // details (see `changesToggle`), as the page's expands or collapses the change's groups. Then the
+  // views. Without a worktree named, the views come right under the header.
+  const toggle =
+    current === 'changes'
+      ? changesToggle({ id: 'changes', changes: read(panelData).changes, state: changesList })
+      : null
+  const worktreeTitle =
+    worktree === ''
+      ? []
+      : [
+          <Box key="worktree-title" direction="row" align="center" gap="sm">
+            <Box grow width={0}>
+              <Text size="md" truncate>
+                {worktree}
+              </Text>
+            </Box>
+            {toggle}
+          </Box>
+        ]
+  const body = (
+    <Box key="body" grow scroll="y">
+      {viewContent(current)}
+    </Box>
+  )
   return (
     <Box direction="column" height="100%" gap="sm">
-      {header}
-      {topViews}
-      <Box key="body" grow scroll="y">
-        {viewContent(current)}
-      </Box>
+      {[header, ...worktreeTitle, topViews, body]}
     </Box>
   )
 }
