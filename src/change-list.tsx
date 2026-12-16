@@ -1,13 +1,26 @@
-import { Box, EmptyState, IconButton, Link, List, ListItem, Row, Text, atom, read, set } from 'orca'
-import type { Atom, OrcaNode } from 'orca'
+import {
+  Box,
+  EmptyState,
+  IconButton,
+  Link,
+  List,
+  ListItem,
+  Progress,
+  Row,
+  Separator,
+  Text,
+  atom,
+  read,
+  set
+} from 'orca'
+import type { Atom, BoxProps, OrcaNode } from 'orca'
 import type { Change, Task, TaskGroup } from './changes'
 
 /**
- * What a change list remembers: what was opened last (a change by its name, or an artifact as
- * `<change>/<artifact>`), the changes showing their details, the task groups the person opened
- * (true) or collapsed (false) themselves, by `groupKey`, and the tasks showing their details, as
- * `<change>:<n>:<i>` for the ith task of the nth shown group. Groups missing from `groupChoices`
- * follow the current group.
+ * What a change list remembers: the artifact opened last, as `<change>/<artifact>`, the changes
+ * showing their details, the task groups the person opened (true) or collapsed (false) themselves,
+ * by `groupKey`, and the tasks showing their details, as `<change>:<n>:<i>` for the ith task of the
+ * nth shown group. Groups missing from `groupChoices` follow the current group.
  */
 export type ChangeListState = {
   opened: Atom<string>
@@ -26,14 +39,30 @@ export function changeListState(): ChangeListState {
   }
 }
 
-/** The width of a row's leading chevron or mark: an `xs` icon button. */
+/** The width of a row's leading chevron or of a count's progress line: an `xs` icon button. */
 const slot = 24
 
 /**
- * One level of indent, as Orca's Tree: half a slot, so a task's mark, centred in its slot, sits
- * under the start of its group's title.
+ * The width of a task's mark: the 12px mark, drawn from the box's left edge, then the 4px gap that
+ * also separates a task's number from its text.
  */
-const level = 12
+const markWidth = 16
+
+/**
+ * The height of an empty progress line: 8px, as tall as Orca's Progress, which draws the others,
+ * and about the size of the circle a count's line took the place of.
+ */
+const progressHeight = 8
+
+/**
+ * The tooltip every chevron and expander shares: "Expand" while what it shows is hidden and
+ * "Collapse" while it shows. Its accessible name, the `label`, still says what it shows, for
+ * screen readers. Orca shows an IconButton's `tooltip`, or its `label` when there is none, and
+ * can't hide it: an empty one is drawn as an empty bubble.
+ */
+function expanderTooltip(open: boolean): string {
+  return open ? 'Collapse' : 'Expand'
+}
 
 /** A list row's padding before its content, which Orca sets at 8px. */
 const listRowPadding = 8
@@ -45,6 +74,15 @@ const chevronInset = 10
  * A group's indent: its chevron starts where its change's name does, 24px in.
  */
 const groupIndent = slot - chevronInset
+
+/** Where a group's title starts: after its indent and its chevron, 38px in. */
+const titleStart = groupIndent + slot
+
+/**
+ * Where a task's mark starts: 1px before its group's title, 37px in, which lines the circle's left
+ * edge up with the title's first letter by eye.
+ */
+const markStart = titleStart - 1
 
 /**
  * Keys a group by its change and title, so a choice survives groups added or removed above it. A
@@ -93,7 +131,7 @@ function toggle(state: Atom<readonly string[]>, key: string) {
   set(state, keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key])
 }
 
-/** A task's or a count's mark: a green dot when done, otherwise a muted circle. */
+/** A task's mark: a green dot when done, otherwise a muted circle. */
 function doneMark(done: boolean): OrcaNode {
   return done ? (
     <Text size="xs" tone="success">
@@ -107,21 +145,30 @@ function doneMark(done: boolean): OrcaNode {
 }
 
 /**
+ * A count's 12px text: muted until every task is checked, then in the full text colour, the bright
+ * white of a change's name.
+ */
+function countText(text: string, done: boolean): OrcaNode {
+  return (
+    <Text size="xs" muted={!done}>
+      {text}
+    </Text>
+  )
+}
+
+/**
  * A `<checked>/<total>` count keyed `key`, or only `<total>` when the two are equal (16/16 shows
- * "16"): muted 12px text, then its mark centred in a slot as wide as a task's details expander, so
- * every count's text ends at the same place and its mark sits over the expanders' chevrons: a green
- * "●" once every task is checked, otherwise a muted "○", as a task's. No border or fill. A change
- * without tasks shows no count at all.
+ * "16"): 12px text, muted until every task is checked and then bright white, then,
+ * 8px on, a small progress line as wide as a task's details expander and ending at the right edge
+ * as the expanders do, so every count's text ends at the same place and its line spans the
+ * expanders' column. No border or fill. A change without tasks shows no count at all.
  */
 function countBadge(key: string, checked: number, total: number): OrcaNode {
+  const done = checked === total
   return (
-    <Box key={key} direction="row" align="center" gap="none" shrink={false}>
-      <Text size="xs" muted>
-        {checked === total ? `${total}` : `${checked}/${total}`}
-      </Text>
-      <Box width={slot} align="center" justify="center" shrink={false}>
-        {doneMark(total > 0 && checked === total)}
-      </Box>
+    <Box key={key} direction="row" align="center" gap="sm" shrink={false}>
+      {countText(done ? `${total}` : `${checked}/${total}`, done)}
+      {progressLine(checked, total, { width: slot })}
     </Box>
   )
 }
@@ -132,25 +179,70 @@ function indent(width: number): OrcaNode {
 }
 
 /**
+ * How much of a progress line `checked` of `total` fills, in whole percent. Only an empty count
+ * shows 0 and only a full one 100, so a line never looks finished, or untouched, while its count
+ * says otherwise.
+ */
+export function progressPercent(checked: number, total: number): number {
+  if (checked >= total) return 100
+  if (checked <= 0) return 0
+  return Math.min(99, Math.max(1, Math.round((checked / total) * 100)))
+}
+
+/**
+ * A progress line sized by `size`, 8px tall: once any task is checked, Orca's Progress, its white
+ * fill on a muted grey track with no border, named "<checked> of <total> tasks done" for screen
+ * readers; before then, a plain box of muted background, darker than Progress's track, because
+ * Progress leaves a white hairline at the left end of an empty track, where its hidden fill meets
+ * the rounded edge. A full line stays white, as the count beside it turns: no box can draw an
+ * even, clear green this tall, as a green background is only a faint tint, and green borders
+ * nested to fill the height leave uneven seams at a fractional zoom.
+ */
+function progressLine(checked: number, total: number, size: Pick<BoxProps, 'width' | 'grow'>): OrcaNode {
+  const percent = progressPercent(checked, total)
+  if (percent === 0) {
+    return (
+      <Box
+        grow={size.grow}
+        width={size.width}
+        height={progressHeight}
+        shrink={false}
+        radius="full"
+        background="muted"
+      />
+    )
+  }
+  return (
+    <Box grow={size.grow} width={size.width} shrink={false}>
+      <Progress label={`${checked} of ${total} tasks done`} labelHidden value={percent} />
+    </Box>
+  )
+}
+
+/**
  * Active changes, each a 24px row: a details button at the left edge (a chevron like a group's,
  * right while closed and down while open), the change's name as a 12px link and, at the right edge,
- * its task count, whose dot is green once every task is done. Pressing a name "opens" the change,
- * which for now is only reported under the list. A change without tasks shows no count, and its
- * name as muted text rather than a link. The details button shows the change's details under its
- * row:
+ * its task count and a small progress line. A change without tasks shows no count, and its name as
+ * muted text rather than a link. The details button, or the name's link, shows the change's details
+ * under its row:
  * - its planning artifacts, under the change's name: a pressable list row each, all on one row and
  *   shortened to fit. Tasks is the current row, since the groups below are its content; a blocked
  *   or skipped artifact's row is disabled. Pressing one "opens" it, which for now is only reported
  *   under the list;
+ * - under them and as wide as they are, a progress line filled to the share of the change's tasks
+ *   that are checked, then its checked and total tasks and that share, as "2/11 · 18%". A change
+ *   without tasks shows none, as it shows no count;
  * - its task groups, each with a chevron that opens or collapses it, its title (its number muted)
- *   and its count;
+ *   and its count with its small progress line;
  * - under an open group, its tasks: a mark, the number, the first line of the text and a details
  *   expander, whose details are a placeholder for now. The expander is the only control: the mark
  *   and the text don't react to the pointer, so nothing can check or uncheck a task.
  * The group with the first unchecked task starts open and the others collapsed; a group the person
- * opens or collapses stays that way. A group's chevron starts where its change's name does; a task
- * is one more 12px level in, as in Orca's Tree, so its mark sits under the start of its group's
- * title; "No tasks yet." starts where the group titles do, and counts end at the right edge.
+ * opens or collapses stays that way. A group's chevron starts where its change's name does; a task's
+ * mark starts 1px before its group's title, so its left edge sits under the title's first letter;
+ * "No tasks yet." starts where the title does, and counts end at the right edge. An open change's
+ * details end with a divider, Orca's Separator, with 4px of space above and below it, before the
+ * next change's row.
  *
  * With no changes it shows Orca's empty state, with `empty` as its description.
  *
@@ -158,12 +250,14 @@ function indent(width: number): OrcaNode {
  * and its opened line; `<id>-row-<name>`, `<id>-link-<name>` and `<id>-details-<name>` for a change's
  * row, name and details button; `<id>-count-<name>` for its count; `<id>-artifacts-<name>`,
  * `<id>-artifact-slot-<name>:<artifact>` and `<id>-artifact-<name>:<artifact>` for its artifacts,
- * each artifact's box and its list row; `<id>-group-<name>:<n>`, `<id>-chevron-<name>:<n>` and
+ * each artifact's box and its list row; `<id>-progress-<name>` for its progress line's row;
+ * `<id>-group-<name>:<n>`, `<id>-chevron-<name>:<n>` and
  * `<id>-count-<name>:<n>` for its nth shown group, that group's chevron and its count (from 1);
  * `<id>-task-<name>:<n>:<i>`, `<id>-expander-<name>:<n>:<i>` and `<id>-task-details-<name>:<n>:<i>`
- * for the ith task of that group (from 1), its details expander and its details; and
- * `<id>-no-tasks-<name>` when there are no groups. Tasks are keyed by position, not by number: a
- * `tasks.md` can repeat a number by mistake, and Orca refuses two children with the same key.
+ * for the ith task of that group (from 1), its details expander and its details;
+ * `<id>-no-tasks-<name>` when there are no groups; and `<id>-end-<name>` for the divider after its
+ * details. Tasks are keyed by position, not by number: a `tasks.md` can repeat a number by mistake,
+ * and Orca refuses two children with the same key.
  */
 export function changeList({
   id,
@@ -184,7 +278,8 @@ export function changeList({
   const choices = read(state.groupChoices)
   const taskDetails = read(state.taskDetails)
 
-  // A change without tasks shows no count, and its name is muted.
+  // A change without tasks shows no count, and its name is muted. Otherwise the name shows or hides
+  // the details as the details button does.
   const changeRow = (change: Change, detailsOpen: boolean): OrcaNode => {
     const noTasks = change.totalTasks === 0
     return (
@@ -193,6 +288,7 @@ export function changeList({
           key={`${id}-details-${change.name}`}
           icon={detailsOpen ? 'expand' : 'next'}
           label={`${detailsOpen ? 'Hide' : 'Show'} details for ${change.name}`}
+          tooltip={expanderTooltip(detailsOpen)}
           size="xs"
           variant="ghost"
           onPress={() => toggle(state.details, change.name)}
@@ -201,14 +297,15 @@ export function changeList({
           {/* The count keeps its width at the right edge when the name has to shorten. */}
           <Row justify="between" gap="sm">
             {/* A Link takes the size of the Text around it, so the name stays 12px, but not its
-                muted colour: a change without tasks shows its name as plain muted text. */}
+                muted colour, and holds only text: a change without tasks shows its name as plain
+                muted text, which only the details button opens. */}
             {noTasks ? (
               <Text size="xs" truncate muted>
                 {change.name}
               </Text>
             ) : (
               <Text size="xs" truncate>
-                <Link key={`${id}-link-${change.name}`} onPress={() => set(state.opened, change.name)}>
+                <Link key={`${id}-link-${change.name}`} onPress={() => toggle(state.details, change.name)}>
                   {change.name}
                 </Link>
               </Text>
@@ -264,6 +361,32 @@ export function changeList({
     </Box>
   )
 
+  // The change's progress, under its artifacts and as wide as their strip: the line, then 8px on,
+  // the same gap as in a count, its checked and total tasks and the share they make, as
+  // "2/11 · 18%", 12px text like a count's, bright white once every task is checked, that keeps its
+  // width and ends at the right edge. The dot between the numbers stays muted. Only for a change
+  // with tasks, as only those show a count.
+  const progressRow = (change: Change): OrcaNode => {
+    const { completedTasks: checked, totalTasks: total } = change
+    return (
+      <Box key={`${id}-progress-${change.name}`} direction="row" align="center" gap="none" paddingY="xs">
+        {indent(slot - listRowPadding)}
+        <Box grow width={0} direction="row" align="center" gap="sm">
+          {progressLine(checked, total, { grow: true, width: 0 })}
+          <Box shrink={false}>
+            <Text size="xs" muted={checked !== total}>
+              {`${checked}/${total}`}
+              <Text size="xs" muted>
+                {' · '}
+              </Text>
+              {`${progressPercent(checked, total)}%`}
+            </Text>
+          </Box>
+        </Box>
+      </Box>
+    )
+  }
+
   // A group, 14px in: its chevron starting where the change's name does, then its title, its
   // number muted and the rest in the same colour as a change's name, and its count at the right
   // edge, under the change's count.
@@ -276,6 +399,7 @@ export function changeList({
           key={`${id}-chevron-${change.name}:${n}`}
           icon={open ? 'expand' : 'next'}
           label={`${open ? 'Collapse' : 'Expand'} ${group.title}`}
+          tooltip={expanderTooltip(open)}
           size="xs"
           variant="ghost"
           onPress={() =>
@@ -311,19 +435,18 @@ export function changeList({
     )
   }
 
-  // The ith task of the nth group, one 12px level further in than its group, so its mark sits under
-  // the start of the group's title: the mark, the number, the first line of the text, shortened to
-  // fit, and at the right edge a details expander. The expander is there for what a task will show
-  // later: for now its details are a placeholder line under the task, lined up with its number. It
-  // points down while they are hidden and up while they show, so it reads apart from the chevrons
-  // on the left, as the specs tree's expander does.
+  // The ith task of the nth group, its mark's left edge where the group's title starts: the mark, the
+  // number, the first line of the text, shortened to fit, and at the right edge a details expander.
+  // The expander is there for what a task will show later: for now its details are a placeholder
+  // line under the task, lined up with its number. It points down while they are hidden and up while
+  // they show, so it reads apart from the chevrons on the left, as the specs tree's expander does.
   const taskRow = (change: Change, task: Task, n: number, i: number): OrcaNode[] => {
     const key = `${change.name}:${n}:${i}`
     const open = taskDetails.includes(key)
     return [
       <Box key={`${id}-task-${key}`} direction="row" align="center" gap="none">
-        {indent(groupIndent + level)}
-        <Box width={slot} height={slot} align="center" justify="center" shrink={false}>
+        {indent(markStart)}
+        <Box width={markWidth} height={slot} align="start" justify="center" shrink={false}>
           {doneMark(task.done)}
         </Box>
         <Box grow width={0} direction="row" align="center" gap="xs">
@@ -342,6 +465,7 @@ export function changeList({
           key={`${id}-expander-${key}`}
           icon={open ? 'collapse' : 'expand'}
           label={`${open ? 'Hide' : 'Show'} details for task ${task.id}`}
+          tooltip={expanderTooltip(open)}
           size="xs"
           variant="ghost"
           onPress={() => toggle(state.taskDetails, key)}
@@ -350,7 +474,7 @@ export function changeList({
       ...(open
         ? [
             <Box key={`${id}-task-details-${key}`} direction="row" gap="none" paddingY="xs">
-              {indent(groupIndent + level + slot)}
+              {indent(markStart + markWidth)}
               <Text size="xs" muted>
                 Details will show up here.
               </Text>
@@ -361,12 +485,13 @@ export function changeList({
   }
 
   const detailRows = (change: Change): OrcaNode[] => {
+    const head = [artifactStrip(change), ...(change.totalTasks > 0 ? [progressRow(change)] : [])]
     const groups = shownGroups(change)
     if (groups.length === 0) {
       return [
-        artifactStrip(change),
+        ...head,
         <Box key={`${id}-no-tasks-${change.name}`} direction="row" gap="none" paddingY="xs">
-          {indent(groupIndent + slot)}
+          {indent(titleStart)}
           <Text size="xs" muted>
             No tasks yet.
           </Text>
@@ -374,7 +499,7 @@ export function changeList({
       ]
     }
     return [
-      artifactStrip(change),
+      ...head,
       ...groups.flatMap((group, index) => {
         const open = isOpen(choices, change, group)
         return [
@@ -390,7 +515,17 @@ export function changeList({
       <Box gap="none">
         {changes.flatMap((change) => {
           const detailsOpen = details.includes(change.name)
-          return [changeRow(change, detailsOpen), ...(detailsOpen ? detailRows(change) : [])]
+          return [
+            changeRow(change, detailsOpen),
+            ...(detailsOpen
+              ? [
+                  ...detailRows(change),
+                  <Box key={`${id}-end-${change.name}`} paddingY="xs">
+                    <Separator />
+                  </Box>
+                ]
+              : [])
+          ]
         })}
       </Box>
       {opened ? (
