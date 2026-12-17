@@ -23,6 +23,9 @@ function mountOver(context: unknown, rows: unknown[] = [], truncated = false) {
   return mountWorker(main, { host })
 }
 
+/** Both requests: they look the focused worktree up the same way. */
+const requests = ['openspec.changes', 'openspec.archive'] as const
+
 /** Runs `use` on a new temporary worktree folder holding `files` (path → text), and removes it after. */
 async function withWorktree(files: Record<string, string>, use: (path: string) => Promise<void>): Promise<void> {
   const root = await mkdtemp(`${tmpdir()}/openspec-worker-`)
@@ -41,7 +44,7 @@ async function withWorktree(files: Record<string, string>, use: (path: string) =
 test("answers no-worktree when no workspace is focused, or Orca doesn't give its id", async () => {
   for (const context of [null, focused()]) {
     const worker = await mountOver(context, [row('identity:app::/repo', '/repo')])
-    assert.deepEqual(await worker.request('openspec.changes'), { kind: 'no-worktree' })
+    for (const request of requests) assert.deepEqual(await worker.request(request), { kind: 'no-worktree' })
     assert.deepEqual(worker.logs, [])
     assert.deepEqual(worker.refusals, [])
     await worker.deactivate()
@@ -50,15 +53,18 @@ test("answers no-worktree when no workspace is focused, or Orca doesn't give its
 
 test('answers no-worktree, and logs it, when the workspace list has no row for the focused one', async () => {
   const worker = await mountOver(focused('identity:app::/gone'), [row('identity:app::/repo', '/repo')], true)
-  assert.deepEqual(await worker.request('openspec.changes'), { kind: 'no-worktree' })
-  assert.deepEqual(worker.logs, ['openspec.changes: workspace.list has no workspace identity:app::/gone (the list was cut short)'])
+  for (const request of requests) assert.deepEqual(await worker.request(request), { kind: 'no-worktree' })
+  assert.deepEqual(
+    worker.logs,
+    requests.map((request) => `${request}: workspace.list has no workspace identity:app::/gone (the list was cut short)`)
+  )
   await worker.deactivate()
 })
 
 test('answers remote for a worktree on another host, without reading anything', async () => {
   for (const hostId of ['ssh:build-box', 'runtime:container']) {
     const worker = await mountOver(focused('identity:app::/repo'), [row('identity:app::/repo', '/nowhere', hostId)])
-    assert.deepEqual(await worker.request('openspec.changes'), { kind: 'remote' })
+    for (const request of requests) assert.deepEqual(await worker.request(request), { kind: 'remote' })
     await worker.deactivate()
   }
 })
@@ -66,13 +72,13 @@ test('answers remote for a worktree on another host, without reading anything', 
 test('answers no-openspec when the worktree has no `openspec` folder', async () => {
   await withWorktree({ 'README.md': '# App' }, async (path) => {
     const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
-    assert.deepEqual(await worker.request('openspec.changes'), { kind: 'no-openspec' })
+    for (const request of requests) assert.deepEqual(await worker.request(request), { kind: 'no-openspec' })
     await worker.deactivate()
   })
   // A file of that name is no folder either.
   await withWorktree({ openspec: 'not a folder' }, async (path) => {
     const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
-    assert.deepEqual(await worker.request('openspec.changes'), { kind: 'no-openspec' })
+    for (const request of requests) assert.deepEqual(await worker.request(request), { kind: 'no-openspec' })
     await worker.deactivate()
   })
 })
@@ -123,4 +129,60 @@ test("rejects with the error's message when it can't read a folder", async () =>
       await chmod(changes, 0o755)
     }
   })
+})
+
+test("answers a worktree's archived changes, with how many older ones are left out, and none without an `archive` folder", async () => {
+  await withWorktree(
+    {
+      'openspec/changes/add-scan/tasks.md': '- [ ] 1.1 Not archived\n',
+      'openspec/changes/archive/2026-01-01-old/tasks.md': '- [x] 1.1 Done\n- [ ] 1.2 Left\n',
+      'openspec/changes/archive/2026-01-02-newer/proposal.md': '# Proposal'
+    },
+    async (path) => {
+      const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
+      const answer = await worker.request('openspec.archive')
+      assert.deepEqual(
+        answer.kind === 'changes'
+          ? [answer.changes.map((change) => [change.name, change.archived, change.completedTasks, change.totalTasks]), answer.older]
+          : answer,
+        [[['2026-01-02-newer', true, 0, 0], ['2026-01-01-old', true, 1, 2]], 0]
+      )
+      await worker.deactivate()
+    }
+  )
+  // One more than an answer holds (see src/scan.test.ts).
+  const many = Array.from({ length: 101 }, (_, i) => [`openspec/changes/archive/change-${i}/tasks.md`, '- [x] 1.1 Done\n'])
+  await withWorktree(Object.fromEntries(many), async (path) => {
+    const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
+    const answer = await worker.request('openspec.archive')
+    assert.deepEqual(answer.kind === 'changes' ? [answer.changes.length, answer.older] : answer, [100, 1])
+    await worker.deactivate()
+  })
+  await withWorktree({ 'openspec/changes/add-scan/proposal.md': '# Proposal' }, async (path) => {
+    const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
+    assert.deepEqual(await worker.request('openspec.archive'), { kind: 'changes', changes: [], older: 0 })
+    await worker.deactivate()
+  })
+})
+
+test("still answers the active changes when it can't read the archive", async () => {
+  await withWorktree(
+    {
+      'openspec/changes/add-scan/tasks.md': '- [ ] 1.1 Task\n',
+      'openspec/changes/archive/2026-01-01-old/tasks.md': '- [x] 1.1 Done\n'
+    },
+    async (path) => {
+      const archive = `${path}/openspec/changes/archive`
+      await chmod(archive, 0o000)
+      try {
+        const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
+        await assert.rejects(worker.request('openspec.archive'), /^Error: EACCES: permission denied, scandir '.*\/openspec\/changes\/archive'$/)
+        const answer = await worker.request('openspec.changes')
+        assert.deepEqual(answer.kind === 'changes' ? answer.changes.map((change) => change.name) : answer, ['add-scan'])
+        await worker.deactivate()
+      } finally {
+        await chmod(archive, 0o755)
+      }
+    }
+  )
 })

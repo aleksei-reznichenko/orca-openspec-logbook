@@ -1,10 +1,12 @@
-import { set } from 'orca'
+import { Text, set } from 'orca'
 import { assert, mount, test } from 'orca/testing'
-import type { TestPanel, TreeSnapshot } from 'orca/testing'
-import { artifactName, progressPercent, splitGroupTitle } from './change-list'
+import type { MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
+import { artifactName, changeList, changeListState, progressPercent, splitGroupTitle } from './change-list'
+import type { ArchivedChanges } from './change-list'
 import type { ArtifactStatus, Change, Task, TaskGroup } from './changes'
 import * as panel from './panel'
 import { panelData } from './panel'
+import { sampleArchivedChanges, sampleChanges } from './sample-changes'
 
 // The Changes view's list (src/change-list.tsx), mounted in the panel with chosen changes.
 
@@ -34,6 +36,11 @@ function change(name: string, groups: TaskGroup[] = [], states = artifacts('done
   return { name, completedTasks, totalTasks, lastModified: new Date().toISOString(), status, artifacts: states, taskGroups: groups }
 }
 
+/** An archived change, named as its folder is: usually with its date first. */
+function archived(name: string, groups: TaskGroup[] = []): Change {
+  return { ...change(name, groups), archived: true }
+}
+
 /** A change being applied: group 1 done, group 2 under way, group 3 not started. */
 function worker(groupTwoDone = false): Change {
   return change('add-data-worker', [
@@ -43,15 +50,15 @@ function worker(groupTwoDone = false): Change {
   ])
 }
 
-/** Mounts the panel and replaces its changes, as a reload would. */
-async function mountWith(changes: Change[]): Promise<TestPanel> {
-  const view = await mount(panel)
-  await reload(view, changes)
+/** Mounts the panel and replaces its changes, and its archived ones, as a reload would. */
+async function mountWith(changes: Change[], archive: Change[] = [], options?: MountOptions): Promise<TestPanel> {
+  const view = await mount(panel, options)
+  await reload(view, changes, archive)
   return view
 }
 
-async function reload(view: TestPanel, changes: Change[]): Promise<void> {
-  set(panelData, { changes, archive: [], specs: [] })
+async function reload(view: TestPanel, changes: Change[], archive: Change[] = []): Promise<void> {
+  set(panelData, { changes, archive, specs: [] })
   await view.settled()
 }
 
@@ -176,8 +183,8 @@ test('shows each change as a row with its details button, name and task count', 
     }),
     Array(2).fill(['sm', 24, false, 0])
   )
-  // Each name is a 12px link that shortens with an ellipsis, a change without tasks' too; the count
-  // keeps its width (see above).
+  // Each name is a 12px link that is cut off when its room runs out, a change without tasks' too; the
+  // count keeps its width (see above).
   const names = view.findAll({ type: 'Link' }).filter((link) => link.path.includes('/changes-list/'))
   assert.deepEqual(names.map((link) => link.text), ['add-data-worker', 'add-openspec-panel', 'add-view-switcher'])
   const nameTexts = nodes(view).filter((node) => node.type === 'Text' && node.children?.some((child) => typeof child === 'object' && child?.type === 'Link'))
@@ -507,71 +514,7 @@ test("shows the share of checked tasks as a line under the artifacts, in the lis
   await done(view)
 })
 
-test("shows the cumulative progress of every change above the list, as a change's page shows its own", async () => {
-  const view = await mountWith([
-    worker(),
-    change('add-openspec-panel', [group('1. Work', task('1.1', true), task('1.2', true))]),
-    change('add-view-switcher')
-  ])
-  /** The cumulative row as [its line (see `describeLine`), its text]. */
-  const overall = () => {
-    const row = nodes(view).find((node) => node.key === 'changes-overall')
-    return row ? [describeLine(boxes(boxes(row.children).at(-1)?.children)[0]), text(view, 'changes-overall')] : null
-  }
-  /** The keys of the list's first rows. */
-  const firstRows = () =>
-    boxes(nodes(view).find((node) => node.key === 'changes-rows')?.children)
-      .slice(0, 3)
-      .map((child) => child.key)
-
-  // 2 of 6 tasks, 2 of 2 and none: 4 of 8, half, first among the rows, 4px above the first change's.
-  assert.deepEqual(firstRows(), ['changes-overall', 'changes-overall-space', 'changes-row-add-data-worker'])
-  assert.equal(nodes(view).find((node) => node.key === 'changes-rows')?.props?.gap, 'none')
-  assert.deepEqual(overall(), [[0, ['Progress', '4 of 8 tasks done across all changes', true, 50]], '4/8 · 50%'])
-  // From the left edge across the list, with no padding, as a change's progress row has under its
-  // artifacts: the line grows, and 8px on, the numbers, muted 12px text, keep their width at the
-  // right edge.
-  const row = nodes(view).find((node) => node.key === 'changes-overall')
-  const [gap, rest] = boxes(row?.children)
-  const [line, numbers] = boxes(rest?.children)
-  assert.deepEqual(
-    [gap?.props?.width, row?.props?.paddingY, row?.props?.align, boxes(row?.children).length],
-    [0, 'none', 'center', 2]
-  )
-  // As a change's own progress row in the tree.
-  await showDetails(view, 'add-data-worker')
-  const inTree = nodes(view).find((node) => node.key === 'changes-progress-add-data-worker')
-  assert.deepEqual([inTree?.props?.paddingY, inTree?.props?.align], [row?.props?.paddingY, row?.props?.align])
-  assert.deepEqual(
-    [rest?.props?.grow, rest?.props?.gap, line?.props?.grow, line?.props?.width, numbers?.props?.shrink],
-    [true, 'sm', true, 0, false]
-  )
-  const label = view.findAll({ type: 'Text' }).find((item) => item.path.includes('/changes-overall/'))
-  assert.deepEqual([label?.props.size, label?.props.muted], ['xs', true])
-
-  // It follows reloads: with every task checked, only the total, green.
-  await reload(view, [
-    change('one', [group('1. Work', task('1.1', true))]),
-    change('two', [group('1. Work', task('1.1', true), task('1.2', true))])
-  ])
-  assert.deepEqual(overall(), [[0, ['Progress', '3 of 3 tasks done across all changes', true, 100]], '3'])
-  const total = view.findAll({ type: 'Text' }).find((item) => item.path.includes('/changes-overall/'))
-  assert.equal(total?.props.tone, 'success')
-  // With none checked, the plain muted pill.
-  await reload(view, [change('one', [group('1. Work', task('1.1', false), task('1.2', false))])])
-  assert.deepEqual(overall(), [[0, empty], '0/2 · 0%'])
-
-  // Without any task, there is nothing to count: no row.
-  await reload(view, [change('add-view-switcher')])
-  assert.deepEqual([overall(), firstRows()], [null, ['changes-row-add-view-switcher']])
-  // Without changes, the empty state alone.
-  await reload(view, [])
-  assert.equal(overall(), null)
-  assert.ok(view.find({ testId: 'changes-empty' }))
-  await done(view)
-})
-
-test("keeps the top progress line 4px from the switchers above and from the content below, on every page", async () => {
+test("starts the list right under the views, and keeps a page's progress line 4px from the artifacts above and the groups below", async () => {
   const view = await mountWith([worker()])
   const node = (key: string) => nodes(view).find((item) => item.key === key)
   const childKeys = (key: string) => boxes(node(key)?.children).map((child) => child.key)
@@ -581,15 +524,13 @@ test("keeps the top progress line 4px from the switchers above and from the cont
   const space = (key: string) => [node(key)?.props?.height, node(key)?.props?.shrink, boxes(node(key)?.children).length]
 
   // The Changes view, under the sample changes' title row: the panel's 4px gap between the views and
-  // the body, which the line starts, with no padding; then a 4px space and the first change's row, in
-  // the same box with no gap.
+  // the body, which the first change's row starts, with no padding or row above it.
   assert.deepEqual(root(), [['header', 'worktree-title', 'top-views', 'body'], 'sm'])
   assert.deepEqual([childKeys('body'), childKeys('changes-list')[0], node('body')?.props?.paddingY], [['changes-list'], 'changes-rows', undefined])
   assert.deepEqual(
-    [node('changes-overall')?.props?.paddingY, node('changes-rows')?.props?.gap, childKeys('changes-rows').slice(0, 3)],
-    ['none', 'none', ['changes-overall', 'changes-overall-space', 'changes-row-add-data-worker']]
+    [node('changes-rows')?.props?.gap, node('changes-rows')?.props?.paddingY, childKeys('changes-rows')[0]],
+    ['none', undefined, 'changes-row-add-data-worker']
   )
-  assert.deepEqual(space('changes-overall-space'), [4, false, 0])
 
   // A change's page: the same 4px gap, between its artifacts and its body, which the line starts,
   // with no padding; then a 4px space and the first group, in a box with no gap.
@@ -635,13 +576,14 @@ test("steps the changes' details from the worktree's title row: the first incomp
   const expandAll = ['expand', 'Expand all changes', 'Expand all']
   const collapseAll = ['collapse', 'Collapse all changes', 'Collapse all']
 
-  // At the right end of the worktree's title row, 4px after the name, which takes the rest of the
-  // row: an `xs` ghost icon button, 24px, as the page's groups button is.
+  // At the right end of the worktree's title row, after the Archive button and the name, which takes
+  // the rest of the row: an `xs` ghost icon button, 24px, as the page's groups button is.
   const row = nodes(view).find((node) => node.key === 'worktree-title')
-  const [name, button] = boxes(row?.children)
+  const [name, archive, button] = boxes(row?.children)
   assert.deepEqual([row?.props?.direction, row?.props?.align, row?.props?.gap], ['row', 'center', 'sm'])
-  assert.deepEqual([name?.props?.grow, name?.props?.width, button?.type, button?.key], [true, 0, 'IconButton', 'changes-toggle'])
-  assert.deepEqual([boxes(row?.children).length, toggle()?.props.size, toggle()?.props.variant], [2, 'xs', 'ghost'])
+  assert.deepEqual([name?.props?.grow, name?.props?.width, archive?.key], [true, 0, 'archive-switch'])
+  assert.deepEqual([button?.type, button?.key], ['IconButton', 'changes-toggle'])
+  assert.deepEqual([boxes(row?.children).length, toggle()?.props.size, toggle()?.props.variant], [3, 'xs', 'ghost'])
 
   // The list opens in the middle mode: only the first incomplete change's details show, passing over
   // a change without tasks and a finished one. The next press shows every change's, the one after
@@ -693,12 +635,16 @@ test("steps the changes' details from the worktree's title row: the first incomp
   assert.deepEqual([shown(), describe()], [['add-data-worker'], collapseAll])
 
   // Only in the Changes view, and only with changes to show; the title stays.
-  await view.press({ testId: 'top-view-archive' })
+  await view.press({ testId: 'top-view-specs' })
   assert.deepEqual([toggle(), boxes(nodes(view).find((node) => node.key === 'worktree-title')?.children).length], [null, 1])
   await view.press({ testId: 'top-view-changes' })
   assert.ok(toggle())
   await reload(view, [])
-  assert.deepEqual([toggle(), boxes(nodes(view).find((node) => node.key === 'worktree-title')?.children).length], [null, 1])
+  assert.deepEqual(
+    [toggle(), boxes(nodes(view).find((node) => node.key === 'worktree-title')?.children).map((child) => child.key ?? child.type)],
+    [null, ['Box', 'archive-switch']],
+    'the Archive button then ends the row'
+  )
   await done(view)
 })
 
@@ -974,8 +920,6 @@ test('starts the details of a change without artifacts with its progress row, as
   // change's page; a change without tasks either shows only "No tasks yet.".
   const rows = nodes(view).find((node) => node.key === 'changes-rows')
   assert.deepEqual(boxes(rows?.children).map((row) => row.key), [
-    'changes-overall',
-    'changes-overall-space',
     'changes-row-try-research',
     'changes-progress-try-research',
     'changes-space-try-research',
@@ -1089,5 +1033,352 @@ test("shows the sample changes' details as the spec's cases", async () => {
     [['Tasks', true, false], ['Proposal', false, false], ['Specs', false, true], ['Design', false, false]],
     'specs skipped'
   )
+  await done(view)
+})
+
+// The Archive button, and the archived changes it adds to the list.
+
+const archiveSwitch = (view: TestPanel) => view.find({ testId: 'archive-switch' })
+const pressArchive = (view: TestPanel) => view.press({ testId: 'archive-switch' })
+/** The Archive button as [its type, its text, its size, its variant, its tooltip]. */
+function describeSwitch(view: TestPanel) {
+  const button = archiveSwitch(view)
+  return [button?.type, button?.text, button?.props.size, button?.props.variant, button?.props.tooltip]
+}
+const switchOff = ['Button', 'Archive', 'xs', 'ghost', 'Show archived changes']
+const switchOn = ['Button', 'Archive', 'xs', 'solid', 'Hide archived changes']
+/** The changes listed, by key, in order. */
+const listed = (view: TestPanel) =>
+  rowKeys(view).filter((key) => key.startsWith('changes-row-')).map((key) => key.slice('changes-row-'.length))
+/** The title row's children, by key, or by type for the name's box. */
+const titleRow = (view: TestPanel) =>
+  boxes(nodes(view).find((node) => node.key === 'worktree-title')?.children).map((child) => child.key ?? child.type)
+
+/** Six archived changes, newest first. */
+const sixArchived = () =>
+  ['2026-12-17-f', '2026-12-16-d', '2026-12-16-e', '2026-12-15-b', '2026-12-15-c', '2026-12-14-a'].map((name) =>
+    archived(name, [group('1. Work', task('1.1', true))])
+  )
+
+test('adds the archived changes below the active ones from the Archive button, and takes them away again', async () => {
+  const view = await mountWith([worker(), change('update-readme')], sixArchived().slice(0, 2))
+  const active = ['add-data-worker', 'update-readme']
+  assert.deepEqual([listed(view), describeSwitch(view)], [active, switchOff], 'hidden until a press')
+  await pressArchive(view)
+  assert.deepEqual([listed(view), describeSwitch(view)], [[...active, 'archive/2026-12-17-f', 'archive/2026-12-16-d'], switchOn])
+  await pressArchive(view)
+  assert.deepEqual([listed(view), describeSwitch(view)], [active, switchOff])
+  await done(view)
+})
+
+test('puts the Archive button right before the changes button, or at the end of the row without one, and keeps both in place', async () => {
+  const view = await mountWith([worker()], sixArchived())
+  assert.deepEqual(titleRow(view), ['Box', 'archive-switch', 'changes-toggle'])
+  await pressArchive(view)
+  assert.deepEqual(titleRow(view), ['Box', 'archive-switch', 'changes-toggle'])
+  await pressArchive(view)
+
+  // "No active change": the archived ones take the place of the empty state, and "Only archived
+  // changes": no changes button comes with them.
+  await reload(view, [], sixArchived())
+  assert.deepEqual([titleRow(view), listed(view)], [['Box', 'archive-switch'], []])
+  assert.ok(view.find({ testId: 'changes-empty' }))
+  await pressArchive(view)
+  assert.deepEqual(titleRow(view), ['Box', 'archive-switch'])
+  assert.deepEqual(listed(view), sixArchived().map((item) => `archive/${item.name}`))
+  assert.equal(view.find({ testId: 'changes-empty' }), null)
+  await done(view)
+})
+
+test('shows the Archive button in the Changes view alone, and on no page', async () => {
+  const view = await mountWith([worker()], sixArchived())
+  await pressArchive(view)
+  await view.press({ testId: 'top-view-specs' })
+  assert.deepEqual([archiveSwitch(view), titleRow(view)], [null, ['Box']], 'not in Specs')
+  await view.press({ testId: 'top-view-changes' })
+  assert.deepEqual(describeSwitch(view), switchOn, 'and as it was left')
+  await openPage(view, 'add-data-worker')
+  assert.equal(archiveSwitch(view), null, "not on a change's page")
+  await goBack(view)
+  await view.press({ testId: 'gallery-switch' })
+  assert.equal(archiveSwitch(view), null, 'nor under the component gallery')
+  await done(view)
+})
+
+test('opens with the archived changes shown or hidden as the person last left them, hidden until the first press', async () => {
+  const view = await mount(panel)
+  const samples = sampleChanges.map((item) => item.name)
+  const archivedSamples = sampleArchivedChanges.map((item) => `archive/${item.name}`)
+  assert.deepEqual([listed(view), describeSwitch(view)], [samples, switchOff], '"First show"')
+  await pressArchive(view)
+  // "Showing them": the archived sample changes, each with its date, and nothing read for them.
+  assert.deepEqual([listed(view), view.host.callsOf('plugin.request')], [[...samples, ...archivedSamples], []])
+  assert.deepEqual(
+    archivedSamples.map((key) => text(view, `changes-row-${key}`)),
+    ['2026-12-11 pin-header-and-scroll-body 5', '2026-12-09 try-html-panel 2/3', '2026-12-08 note-panel-limits']
+  )
+  const { plugin } = view.persisted
+  assert.equal(plugin.showArchive, true, 'the choice is kept')
+  await done(view)
+
+  // "After a restart": the next run of the panel opens with them, and once hidden, without them.
+  const again = await mount(panel, { persisted: { plugin } })
+  assert.deepEqual([listed(again), describeSwitch(again)], [[...samples, ...archivedSamples], switchOn])
+  await pressArchive(again)
+  assert.equal(again.persisted.plugin.showArchive, false)
+  await done(again)
+})
+
+/** A row's texts, the count's left out, as [text, size, muted, whether it shortens to fit]. */
+const rowTexts = (view: TestPanel, key: string) =>
+  view
+    .findAll({ type: 'Text' })
+    .filter((item) => item.path.includes(`/changes-row-${key}/`) && !item.path.includes('/changes-count-'))
+    .map((item) => [item.text, item.props.size, item.props.muted ?? false, item.props.truncate ?? false])
+
+test("draws an archived change's row as an active one's, with its date muted before the name", async () => {
+  const fifteen = group('1. Work', ...Array.from({ length: 15 }, (_, n) => task(`1.${n + 1}`, true)))
+  const view = await mountWith([change('tidy-up', [fifteen])], [archived('2026-12-17-show-actual-changes', [fifteen]), archived('old-experiment')])
+  await pressArchive(view)
+  const key = 'archive/2026-12-17-show-actual-changes'
+  assert.equal(text(view, `changes-row-${key}`), '2026-12-17 show-actual-changes 15')
+  assert.deepEqual(rowTexts(view, key), [['2026-12-17', 'xs', true, false], ['show-actual-changes', 'xs', false, true]])
+  assert.deepEqual(rowTexts(view, 'tidy-up'), [['tidy-up', 'xs', false, true]])
+  assert.equal(text(view, `changes-link-${key}`), 'show-actual-changes', 'the name alone is the link')
+  // The count and its line, and the details button at the left edge, are an active row's.
+  for (const item of [key, 'tidy-up']) {
+    assert.deepEqual(count(view, `changes-count-${item}`), [['Box', undefined, undefined, false], ['15', 'xs', 'success']])
+    assert.deepEqual(countLine(view, `changes-count-${item}`), [24, bar(100, 15, 15)])
+    const row = nodes(view).find((node) => node.key === `changes-row-${item}`)
+    assert.deepEqual(boxes(row?.children).map((child) => child.key ?? child.type), [`changes-details-${item}`, 'Box'])
+  }
+  // "The details button's name": the whole folder name, so it tells two dates of one name apart.
+  const details = view.find({ testId: `changes-details-${key}` })
+  assert.deepEqual([details?.label, details?.props.tooltip], ['Show details for 2026-12-17-show-actual-changes', 'Expand'])
+  // "A folder without a date": its name alone.
+  assert.equal(text(view, 'changes-row-archive/old-experiment'), 'old-experiment')
+  assert.deepEqual(rowTexts(view, 'archive/old-experiment'), [['old-experiment', 'xs', false, true]])
+  await done(view)
+})
+
+test('cuts a long archived name off, while its date and its count keep their width', async () => {
+  const name = '2026-12-17-add-a-change-whose-name-is-far-too-long-for-the-sidebar-to-show-in-full'
+  const view = await mountWith([], [archived(name, [group('1. Work', task('1.1', true), task('1.2', false))])])
+  await pressArchive(view)
+  const row = nodes(view).find((node) => node.key === `changes-row-archive/${name}`)
+  const [beforeCount, count] = boxes(boxes(boxes(row?.children)[1]?.children)[0]?.children)
+  const [date, rest] = boxes(beforeCount?.children)
+  assert.deepEqual([beforeCount?.props?.grow, beforeCount?.props?.width], [true, 0], 'the room the count leaves')
+  assert.deepEqual([date?.props?.shrink, boxes(date?.children)[0]?.children], [false, ['2026-12-17']])
+  assert.deepEqual([rest?.props?.grow, rest?.props?.width, boxes(rest?.children)[0]?.props?.truncate], [true, 0, true], 'the name gives way')
+  assert.deepEqual([count?.key, count?.props?.shrink], [`changes-count-archive/${name}`, false])
+  await done(view)
+})
+
+test("shows an archived change's details under its row, as an active change's", async () => {
+  const { taskGroups } = worker()
+  const view = await mountWith([worker()], [archived('2026-12-17-load-changes', [...taskGroups])])
+  await pressArchive(view)
+  const key = 'archive/2026-12-17-load-changes'
+  assert.equal(listed(view).at(-1), key)
+  await pressDetails(view, key)
+  /** The keys of a change's rows in the list, the divider too, with its own key taken out of them. */
+  const rowsOf = (item: string) =>
+    boxes(nodes(view).find((node) => node.key === 'changes-rows')?.children)
+      .map((row) => row.key ?? '')
+      .filter((rowKey) => rowKey.endsWith(`-${item}`) || rowKey.includes(`-${item}:`))
+      .map((rowKey) => rowKey.replace(item, '*'))
+  assert.deepEqual(rowsOf(key), rowsOf('add-data-worker'), 'the same rows, in the same order')
+  assert.deepEqual(rowsOf(key).slice(0, 4), ['changes-row-*', 'changes-artifacts-*', 'changes-progress-*', 'changes-group-*:1'])
+  assert.deepEqual([rowsOf(key).at(-1), openGroups(view, key)], ['changes-end-*', [2]])
+  // Its own divider, groups and tasks: nothing of the active change's moved.
+  await pressChevron(view, key, 1)
+  await view.press({ testId: `changes-expander-${key}:2:1` })
+  assert.deepEqual([openGroups(view, key), openGroups(view, 'add-data-worker')], [[1, 2], [2]])
+  assert.ok(view.find({ testId: `changes-task-details-${key}:2:1` }))
+  assert.equal(view.find({ testId: 'changes-task-details-add-data-worker:2:1' }), null)
+  await pressDetails(view, key)
+  assert.deepEqual([shownDetails(view), rowsOf(key)], [['add-data-worker'], ['changes-row-*']], 'hidden again')
+  await done(view)
+})
+
+test('keeps an active and an archived change in folders of the same name apart', async () => {
+  const name = '2026-12-17-tidy-up'
+  const twoGroups = () => [group('1. One', task('1.1', false)), group('2. Two', task('2.1', false))]
+  const view = await mountWith([change(name, twoGroups())], [archived(name, twoGroups())])
+  await hideDetails(view, name)
+  await pressArchive(view)
+  assert.deepEqual([listed(view), shownDetails(view)], [[name, `archive/${name}`], []])
+  await pressDetails(view, `archive/${name}`)
+  assert.deepEqual([listed(view), shownDetails(view)], [[name, `archive/${name}`], [`archive/${name}`]], "the active one's stay hidden")
+  // Nor do they share their groups.
+  await pressDetails(view, name)
+  await pressChevron(view, `archive/${name}`, 1)
+  assert.deepEqual([openGroups(view, name), openGroups(view, `archive/${name}`)], [[1], []])
+  await done(view)
+})
+
+test("keeps archived changes' details hidden until the person shows them, unchecked tasks or not", async () => {
+  const tried = () => archived('2026-12-09-try-html-panel', [group('1. Trial', task('1.1', true), task('1.2', true), task('1.3', false))])
+  const finished = change('all-done', [group('1. One', task('1.1', true))])
+  const view = await mountWith([finished], [tried()])
+  await pressArchive(view)
+  assert.equal(text(view, 'changes-row-archive/2026-12-09-try-html-panel'), '2026-12-09 try-html-panel 2/3')
+  assert.deepEqual(shownDetails(view), [], 'no active change has an unchecked task, and the archived one stays closed')
+  await reload(view, [], [tried()])
+  assert.deepEqual(shownDetails(view), [], 'nor as the only change listed')
+  await pressDetails(view, 'archive/2026-12-09-try-html-panel')
+  await reload(view, [finished], [tried()])
+  assert.deepEqual(shownDetails(view), ['archive/2026-12-09-try-html-panel'], 'shown, they stay shown across a reload')
+  await done(view)
+})
+
+test('says "No archived changes yet." below the active changes, and shows the empty state without any change', async () => {
+  const active = [change('add-view-switcher'), change('update-readme')]
+  const view = await mountWith(active, [])
+  const line = () => nodes(view).find((node) => node.key === 'changes-no-archived')
+  const empty = () => view.find({ type: 'EmptyState' })?.props.description
+  assert.equal(line(), undefined, 'not while the button is off')
+  await pressArchive(view)
+  assert.deepEqual(
+    boxes(nodes(view).find((node) => node.key === 'changes-rows')?.children).map((row) => row.key),
+    ['changes-row-add-view-switcher', 'changes-row-update-readme', 'changes-no-archived'],
+    'below the two'
+  )
+  assert.equal(text(view, 'changes-no-archived'), 'No archived changes yet.')
+  // Muted 12px text, starting where the names do.
+  const words = view.findAll({ type: 'Text' }).find((item) => item.path.includes('/changes-no-archived/'))
+  assert.deepEqual([words?.props.size, words?.props.muted, boxes(line()?.children)[0]?.props?.width], ['xs', true, 24])
+  await reload(view, active, sixArchived())
+  assert.equal(line(), undefined, 'gone once there is one')
+
+  // "No changes at all", and "Empty state with the Archive button on".
+  await reload(view, [], [])
+  assert.deepEqual([empty(), line(), view.find({ testId: 'changes-list' })], ['Active and archived changes will show up here.', undefined, null])
+  await pressArchive(view)
+  assert.equal(empty(), 'Active changes will show up here.')
+  await done(view)
+})
+
+/** Mounts a list by itself, with what the panel passes it once it reads a worktree's archive. */
+function mountList(archivedPart: ArchivedChanges, changes: Change[] = [change('add-view-switcher')]): Promise<TestPanel> {
+  const state = changeListState()
+  return mount(() => changeList({ id: 'changes', changes, archived: archivedPart, state, empty: 'No changes.', onOpen: () => {} }))
+}
+const listRows = (view: TestPanel) => boxes(nodes(view).find((node) => node.key === 'changes-rows')?.children).map((row) => row.key)
+
+test('counts the older archived changes it leaves out in a line under the others', async () => {
+  const [newest] = sixArchived()
+  const rows = ['changes-row-add-view-switcher', `changes-row-archive/${newest.name}`]
+  const many = await mountList({ changes: [newest], older: 12 })
+  assert.deepEqual(listRows(many), [...rows, 'changes-older'])
+  assert.equal(text(many, 'changes-older'), "12 older archived changes aren't shown.")
+  const words = many.findAll({ type: 'Text' }).find((item) => item.path.includes('/changes-older/'))
+  assert.deepEqual([words?.props.size, words?.props.muted], ['xs', true])
+  await done(many)
+  const one = await mountList({ changes: [newest], older: 1 })
+  assert.equal(text(one, 'changes-older'), "1 older archived change isn't shown.")
+  await done(one)
+  const none = await mountList({ changes: [newest], older: 0 })
+  assert.deepEqual(listRows(none), rows)
+  await done(none)
+  // Even the newest may be too large to read: there are archived changes, only none to show.
+  const tooLarge = await mountList({ changes: [], older: 3 }, [])
+  assert.deepEqual(listRows(tooLarge), ['changes-older'])
+  await done(tooLarge)
+})
+
+test('shows the note between the active and the archived changes, or alone', async () => {
+  const note = <Text key="note">Reading</Text>
+  const [newest] = sixArchived()
+  const between = await mountList({ changes: [newest], older: 0, note })
+  assert.deepEqual(listRows(between), ['changes-row-add-view-switcher', 'note', `changes-row-archive/${newest.name}`])
+  await done(between)
+  // While nothing has been read yet, it doesn't claim that there is none.
+  const unread = await mountList({ changes: [], older: 0, note })
+  assert.deepEqual(listRows(unread), ['changes-row-add-view-switcher', 'note'])
+  await done(unread)
+  const alone = await mountList({ changes: [], older: 0, note }, [])
+  assert.deepEqual([listRows(alone), alone.find({ type: 'EmptyState' })], [['note'], null], "in the empty state's place")
+  await done(alone)
+})
+
+test("lists 100 archived changes the size of this repository's, with room to open some, without Orca refusing the layout", async () => {
+  const groups = ['1. One', '2. Two', '3. Three', '4. Four'].map((title, n) => group(title, ...[1, 2, 3].map((i) => task(`${n + 1}.${i}`, true))))
+  const hundred = Array.from({ length: 100 }, (_, i) => archived(`2026-12-17-change-${String(i).padStart(3, '0')}`, groups))
+  const view = await mountWith([worker(), change('update-readme')], hundred)
+  await pressArchive(view)
+  // Orca refuses a layout past 5,000 elements, which `view.errors` would report, and keeps the last.
+  assert.deepEqual([listed(view).length, view.errors], [102, []])
+  for (const { name } of hundred.slice(0, 10)) await pressDetails(view, `archive/${name}`)
+  assert.equal(shownDetails(view).length, 11)
+  await done(view)
+})
+
+/** The changes button as [its icon, its name, its tooltip]. */
+const describeToggle = (view: TestPanel) => {
+  const button = view.find({ testId: 'changes-toggle' })
+  return [button?.props.icon, button?.label, button?.props.tooltip]
+}
+const pressToggle = (view: TestPanel) => view.press({ testId: 'changes-toggle' })
+const collapseAll = ['collapse', 'Collapse all changes', 'Collapse all']
+const expandAllActive = ['expand', 'Expand all active changes', 'Expand all active']
+
+test('steps the active changes alone while archived ones show, closing those but never opening them', async () => {
+  const oneTask = (done: boolean) => [group('1. Work', task('1.1', done))]
+  const active = [change('all-done', oneTask(true)), change('next-up', oneTask(false)), change('later', oneTask(false))]
+  const three = sixArchived().slice(0, 3)
+  const [newest] = three.map((item) => `archive/${item.name}`)
+  const view = await mountWith(active, three)
+  await pressArchive(view)
+  // "Expanding with archived changes showing" and "Tooltip with archived changes showing".
+  assert.deepEqual([shownDetails(view), describeToggle(view)], [['next-up'], expandAllActive])
+  await pressToggle(view)
+  assert.deepEqual([shownDetails(view), describeToggle(view)], [['all-done', 'next-up', 'later'], collapseAll])
+
+  // "Collapsing with archived changes showing": one the person opened closes with the rest.
+  await pressDetails(view, newest)
+  assert.deepEqual([shownDetails(view), describeToggle(view)], [['all-done', 'next-up', 'later', newest], collapseAll])
+  await pressToggle(view)
+  assert.deepEqual([shownDetails(view), describeToggle(view)], [[], ['expand', 'Expand the first incomplete change', 'Expand first incomplete']])
+  // Showing the first incomplete change's details alone closes it too.
+  await pressDetails(view, newest)
+  await pressToggle(view)
+  assert.deepEqual(shownDetails(view), ['next-up'])
+  // Showing every active change's leaves it as it is.
+  await pressDetails(view, newest)
+  await pressToggle(view)
+  assert.deepEqual(shownDetails(view), ['all-done', 'next-up', 'later', newest])
+
+  // With the archived changes hidden again, "Expand all" needs no "active", and a press closes
+  // their details all the same: none is open once they show again.
+  await pressArchive(view)
+  await pressToggle(view)
+  await pressToggle(view)
+  assert.deepEqual([shownDetails(view), describeToggle(view)], [['next-up'], ['expand', 'Expand all changes', 'Expand all']])
+  await pressArchive(view)
+  assert.deepEqual(shownDetails(view), ['next-up'])
+  await done(view)
+})
+
+test("leaves an archived change's details showing when a press expands the only active change", async () => {
+  const view = await mountWith([worker()], sixArchived())
+  const [newest] = sixArchived().map((item) => `archive/${item.name}`)
+  await pressArchive(view)
+  await pressToggle(view)
+  assert.deepEqual([shownDetails(view), describeToggle(view)], [[], expandAllActive], 'the only change: its details are all of them')
+  await pressDetails(view, newest)
+  await pressToggle(view)
+  assert.deepEqual([shownDetails(view), describeToggle(view)], [['add-data-worker', newest], collapseAll])
+  await done(view)
+})
+
+test('shows every active change when none has an unchecked task', async () => {
+  const finished = ['one', 'two'].map((name) => change(name, [group('1. Work', task('1.1', true))]))
+  const view = await mountWith(finished, sixArchived())
+  await pressArchive(view)
+  assert.deepEqual([shownDetails(view), describeToggle(view)], [[], expandAllActive])
+  await pressToggle(view)
+  assert.deepEqual(shownDetails(view), ['one', 'two'])
   await done(view)
 })

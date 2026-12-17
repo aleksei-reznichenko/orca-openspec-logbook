@@ -1,15 +1,19 @@
 import { Box, Callout, IconButton, Text, read } from 'orca'
 import type { OrcaNode } from 'orca'
-import { artifactStrip, changeDetails, groupsToggle } from './change-list'
+import { artifactStrip, changeDetails, groupsToggle, prefixedText } from './change-list'
 import type { ChangeListState } from './change-list'
+import { readChangeKey } from './changes'
 import type { Change } from './changes'
 
 /**
- * A change's page title row, which takes the views row's place under the header: a back button at
- * the left edge; right after it, the change's name in `md` text, 16px, the largest Orca's Text has
- * and two sizes up from the list's 12px names, shortened with an ellipsis when it is too long; then,
- * 4px on and at the right end, a button that expands or collapses all the change's task groups (see
- * `groupsToggle`). A change without groups, or one the last reload didn't find, has no groups button.
+ * The title row of the page of the change keyed `key` (see `changeKey`), which takes the views row's
+ * place under the header: a back button at the left edge; right after it, the change's name in `md`
+ * text, 16px, the largest Orca's Text has and two sizes up from the list's 12px names, shortened
+ * with an ellipsis when it is too long; then, 4px on and at the right end, a button that expands or
+ * collapses all the change's task groups (see `groupsToggle`). A change without groups, or one the
+ * last reload didn't find, has no groups button. An archived change's date comes before its name, as
+ * in its row in the list and in the same muted 12px text: at 16px it would take a third of a narrow
+ * row.
  *
  * The back button and the name share a box with no gap, as a change's details button and name do
  * in the list's rows. The back button takes the 24px the details button takes there, so the name
@@ -19,22 +23,23 @@ import type { Change } from './changes'
  * and ghost like them. It is named "Back to Changes" for screen readers, with the short tooltip
  * "Back".
  *
- * Keys: `<id>-title` for the row, `<id>-back` for the back button and `<id>-groups-<name>` for the
- * groups button.
+ * Keys: `<id>-title` for the row, `<id>-back` for the back button and `<id>-groups-<change>` for the
+ * groups button, after the change's key (see `changeKey`).
  */
 export function changePageTitle({
   id,
-  name,
+  key,
   change,
   state,
   onBack
 }: {
   id: string
-  name: string
+  key: string
   change: Change | undefined
   state: ChangeListState
   onBack: () => void
 }): OrcaNode {
+  const { date, name } = readChangeKey(key)
   return (
     <Box key={`${id}-title`} direction="row" align="center" gap="sm">
       <Box grow width={0} direction="row" align="center" gap="none">
@@ -47,11 +52,12 @@ export function changePageTitle({
           variant="ghost"
           onPress={onBack}
         />
-        <Box grow width={0}>
+        {prefixedText(
+          date,
           <Text size="md" truncate>
             {name}
           </Text>
-        </Box>
+        )}
       </Box>
       {change ? groupsToggle({ id, change, state }) : null}
     </Box>
@@ -79,7 +85,7 @@ export function changePageArtifacts({
 }
 
 /**
- * A change's page content, under its artifacts: the change's details as the Changes view shows them
+ * The content of that page, under the change's artifacts: its details as the Changes view shows them
  * under the change's row (see `changeDetails`), drawn from the same `state`, so a group opened or a
  * task's details shown on one shows the same way on the other. Unlike the list, the details start
  * at the left edge, without the list's indent under the change's name, leave out the artifacts,
@@ -87,27 +93,36 @@ export function changePageArtifacts({
  * the last task or "No tasks yet.", not a divider. Under them, the artifact opened last is
  * reported as "Opened: <change>/<artifact>", as under the list.
  *
- * Without a `change`, because the last reload no longer found it among the active changes, it shows
- * a warning in place of the details instead. The page stays, so the person sees why the details
- * went, and a later reload that finds the change again brings them back.
+ * Without a `change`, because the last reload no longer found it among the active changes, or among
+ * the archived ones for an archived change, it shows a warning that says so in place of the details
+ * instead. The page stays, so the person sees why the details went, and a later reload that finds
+ * the change again brings them back.
  *
  * Keys: `<id>-content` for the content, `<id>-opened` for the opened line, `<id>-gone` for the
  * warning, and the details' own keys, as `changeDetails` gives them with `id`.
  */
 export function changePageContent({
   id,
+  key,
   change,
   state
 }: {
   id: string
+  key: string
   change: Change | undefined
   state: ChangeListState
 }): OrcaNode {
   if (!change) {
+    const { archived } = readChangeKey(key)
     return (
-      <Callout key={`${id}-gone`} tone="warning" icon="warning" title="No longer active">
+      <Callout
+        key={`${id}-gone`}
+        tone="warning"
+        icon="warning"
+        title={archived ? 'No longer in the archive' : 'No longer active'}
+      >
         <Text size="xs">
-          This change wasn't found in the last reload. It may have been archived or removed.
+          {`This change wasn't found in the last reload. It may have been ${archived ? 'moved' : 'archived'} or removed.`}
         </Text>
       </Callout>
     )

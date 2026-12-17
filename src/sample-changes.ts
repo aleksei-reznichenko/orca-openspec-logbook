@@ -154,6 +154,72 @@ export const sampleChanges: readonly Change[] = [
 ]
 
 /**
+ * Placeholder archived changes, which the Archive button adds below the sample changes. Newest first
+ * by the dates in their names, as the worker lists a worktree's. Each one covers a case of an
+ * archived change's row:
+ * - `pin-header-and-scroll-body`: every task checked, as most changes are when they are archived;
+ * - `try-html-panel`: archived with a task left unchecked, its specs skipped;
+ * - `note-panel-limits`: archived without tasks.
+ */
+export const sampleArchivedChanges: readonly Change[] = [
+  {
+    name: '2026-12-11-pin-header-and-scroll-body',
+    archived: true,
+    completedTasks: 5,
+    totalTasks: 5,
+    lastModified: ago(8 * 24 * 60),
+    status: 'complete',
+    artifacts: artifacts('done', 'done', 'done', 'done'),
+    taskGroups: [
+      {
+        title: '1. Layout',
+        tasks: [
+          { id: '1.1', done: true, text: 'Give the root `Box` a height of 100%. Verify that it fills the panel.' },
+          { id: '1.2', done: true, text: 'Put the header above a body that grows and scrolls. Verify with a list taller than the panel.' },
+          { id: '1.3', done: true, text: 'Add a test that fails if the header moves inside the body.' }
+        ]
+      },
+      {
+        title: '2. Checks',
+        tasks: [
+          { id: '2.1', done: true, text: 'Run `orca plugin check .`. Verify that it reports no refused layout.' },
+          { id: '2.2', done: true, text: 'Scroll the list in Orca, in light and dark themes. Verify that the header stays in place.' }
+        ]
+      }
+    ]
+  },
+  {
+    name: '2026-12-09-try-html-panel',
+    archived: true,
+    completedTasks: 2,
+    totalTasks: 3,
+    lastModified: ago(10 * 24 * 60),
+    status: 'in-progress',
+    artifacts: artifacts('done', 'skipped', 'done', 'done'),
+    taskGroups: [
+      {
+        title: '1. Trial',
+        tasks: [
+          { id: '1.1', done: true, text: 'Draw the change list as an `html` panel. Verify that it shows in Orca.' },
+          { id: '1.2', done: true, text: 'Compare it with the components panel in light and dark themes.' },
+          { id: '1.3', done: false, text: 'Follow Orca\'s theme without a reload. Verify by switching themes while the panel shows.' }
+        ]
+      }
+    ]
+  },
+  {
+    name: '2026-12-08-note-panel-limits',
+    archived: true,
+    completedTasks: 0,
+    totalTasks: 0,
+    lastModified: ago(11 * 24 * 60),
+    status: 'no-tasks',
+    artifacts: artifacts('done', 'ready', 'ready', 'blocked'),
+    taskGroups: []
+  }
+]
+
+/**
  * The task groups of `openspec/changes/archive/2026-12-14-add-openspec-panel/tasks.md`, copied as
  * written: real tasks run over several lines and quote code.
  */
