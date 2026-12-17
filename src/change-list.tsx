@@ -1,8 +1,8 @@
 import {
   Box,
+  Button,
   EmptyState,
   IconButton,
-  Link,
   List,
   ListItem,
   Progress,
@@ -128,11 +128,12 @@ function chooseGroups(state: ChangeListState, change: Change, opens: (group: Tas
 }
 
 /**
- * The first incomplete change among `changes`: the first with an unchecked task, or undefined when
- * every task is checked. A change without tasks has none to check, so it is never the current one.
+ * The first incomplete change among `changes`: the first active one with an unchecked task, or
+ * undefined when there is none. A change without tasks has none to check, and the work on an
+ * archived one is over, so neither is ever the current one.
  */
 export function currentChange(changes: readonly Change[]): Change | undefined {
-  return changes.find((change) => change.completedTasks < change.totalTasks)
+  return changes.find((change) => !change.archived && change.completedTasks < change.totalTasks)
 }
 
 /**
@@ -192,8 +193,8 @@ function doneMark(done: boolean): OrcaNode {
 }
 
 /**
- * A count's 12px text: muted until every task is checked, then green, Orca's success tone, so a
- * finished change or group stands out from the rest.
+ * The 12px text of a count or of a progress row's percentage: muted until every task is checked, then
+ * green, Orca's success tone, so a finished change or group stands out from the rest.
  */
 function countText(text: string, done: boolean): OrcaNode {
   return done ? (
@@ -207,18 +208,23 @@ function countText(text: string, done: boolean): OrcaNode {
   )
 }
 
+/** A count in words: `<checked>/<total>`, or only `<total>` when the two are equal (16/16 shows "16"). */
+export function countLabel(checked: number, total: number): string {
+  return checked === total ? `${total}` : `${checked}/${total}`
+}
+
 /**
- * A `<checked>/<total>` count keyed `key`, or only `<total>` when the two are equal (16/16 shows
- * "16"): 12px text, muted until every task is checked and then green, then,
+ * A count keyed `key` (see `countLabel`): 12px text, muted until every task is checked and then green, then,
  * 8px on, a small progress line as wide as a task's details expander and ending at the right edge
  * as the expanders do, so every count's text ends at the same place and its line spans the
- * expanders' column. No border or fill. A change without tasks shows no count at all.
+ * expanders' column. Among the archived changes, whose rows end with a button, every line ends
+ * before that button's column instead. No border or fill. A change without tasks shows no count at
+ * all.
  */
 function countBadge(key: string, checked: number, total: number): OrcaNode {
-  const done = checked === total
   return (
     <Box key={key} direction="row" align="center" gap="sm" shrink={false}>
-      {countText(done ? `${total}` : `${checked}/${total}`, done)}
+      {countText(countLabel(checked, total), checked === total)}
       {progressLine(checked, total, { width: slot })}
     </Box>
   )
@@ -233,7 +239,7 @@ function indent(width: number): OrcaNode {
  * `text`, a truncating Text, in the room its row has left, and before it, 4px apart, `prefix` in
  * muted 12px text that keeps its width: a group's number or an archived change's date.
  */
-export function prefixedText(prefix: string | undefined, text: OrcaNode): OrcaNode {
+function prefixedText(prefix: string | undefined, text: OrcaNode): OrcaNode {
   const rest = (
     <Box grow width={0}>
       {text}
@@ -306,6 +312,27 @@ function progressLine(checked: number, total: number, size: Pick<BoxProps, 'widt
 }
 
 /**
+ * How many of `changes`, from the first, can show their details at once in a list of them all, their
+ * groups open or collapsed as `groupChoices` has them: at least one. Orca refuses a layout of more
+ * than 5,000 elements and texts and keeps showing the last one it accepted, so a press that goes past
+ * that seems to do nothing. This adds up what each part of the list draws at most, and leaves 500 for
+ * groups and tasks opened after that.
+ */
+function countThatFit(changes: readonly Change[], groupChoices: Readonly<Record<string, boolean>>): number {
+  // The panel around the rows takes less than 100, and a change's own row 17.
+  let room = 5000 - 500 - 100 - 17 * changes.length
+  for (const [index, change] of changes.entries()) {
+    const groups = shownGroups(change)
+    const openTasks = groups.filter((group) => isOpen(groupChoices, change, group)).flatMap(({ tasks }) => tasks)
+    // 7 for each artifact's tab, 18 for each group and 13 for each task, and 16 for the rest: the
+    // boxes around the tabs, the groups button, the progress line and the divider at the end.
+    room -= 16 + 7 * change.artifacts.length + 18 * groups.length + 13 * openTasks.length
+    if (room < 0) return Math.max(index, 1)
+  }
+  return changes.length
+}
+
+/**
  * A button that steps the changes' details through three modes, as `groupsToggle` steps a change's
  * task groups: all hidden, then only the first incomplete change's shown (the current change, with
  * the first unchecked task), then all shown, then all hidden again. A list opens in the middle mode,
@@ -316,59 +343,57 @@ function progressLine(checked: number, total: number, size: Pick<BoxProps, 'widt
  *   `groupsToggle`): the work to do next, as the list first shows it;
  * - once they show, but not every change's, it shows them all;
  * - once every change's show, it hides them all.
- * With no incomplete change (every task checked, or none at all), it skips that step; with one
- * change, showing the first incomplete change's details shows them all.
- *
- * `changes` are the active ones, and the button steps those alone. It never shows an archived
- * change's details: Orca refuses a layout with about 35 changes' details, which an archive soon
- * holds, and a press would then seem to do nothing. A press that shows every active change's details
- * leaves the archived ones' as they are. Any other press hides them too: as they start hidden, it
- * forgets what the person chose for them.
+ * With no incomplete change (every task checked, or none at all), and so in every list of archived
+ * ones, it skips that step; with one change, showing the first incomplete change's details shows them
+ * all. When not all the changes' details fit at once (see `countThatFit`), the first ones that do
+ * stand for all: it shows theirs alone, and once they show, it hides them all.
  *
  * It is an `xs` ghost icon button showing "expand" or "collapse", for what it does next: named
- * "Expand the first incomplete change", "Expand all changes" or "Collapse all changes" for screen
- * readers, with the short tooltip "Expand first incomplete", "Expand all" or "Collapse all". With
- * `archivedShown`, while the list shows archived changes, "Expand all active changes" and "Expand
- * all active" say which ones. Pressing it records the choice for each change in `state`, as pressing
- * each change's details button would, and for each of the first incomplete change's groups when it
- * shows them. Null without active changes, as there is nothing to expand.
+ * "Expand the first incomplete change", "Expand all changes", "Expand the first 17 changes" or
+ * "Collapse all changes" for screen readers, with the short tooltip "Expand first incomplete", "Expand
+ * all", "Expand first 17" or "Collapse all".
+ * Pressing it records the choice for each change in `state`, as pressing each change's details
+ * button would, and for each of the first incomplete change's groups when it shows them. Null
+ * without changes, as there is nothing to expand.
  *
  * Key: `<id>-toggle`.
  */
 export function changesToggle({
   id,
   changes,
-  archivedShown,
   state
 }: {
   id: string
   changes: readonly Change[]
-  archivedShown: boolean
   state: ChangeListState
 }): OrcaNode {
   if (changes.length === 0) return null
   const choices = read(state.detailChoices)
   const shows = (change: Change) => showsDetails(choices, changes, change)
   const current = currentChange(changes)
-  const next = changes.every(shows) ? 'collapse' : !current || shows(current) ? 'all' : 'current'
-  const opens = (change: Change) => next === 'all' || (next === 'current' && change === current)
+  const fitting = changes.slice(0, countThatFit(changes, read(state.groupChoices)))
+  const next = fitting.every(shows) ? 'collapse' : !current || shows(current) ? 'all' : 'current'
+  const opens = (change: Change) => (next === 'all' ? fitting.includes(change) : next === 'current' && change === current)
   // Showing the first incomplete change's details shows them all when it is the only change: say so.
-  const expandAll = next !== 'collapse' && (next === 'all' || changes.length === 1)
-  const all = archivedShown ? 'all active' : 'all'
+  const [label, tooltip] =
+    next === 'collapse'
+      ? ['Collapse all changes', 'Collapse all']
+      : next === 'current' && changes.length > 1
+        ? ['Expand the first incomplete change', 'Expand first incomplete']
+        : fitting.length < changes.length
+          ? [`Expand the first ${fitting.length} changes`, `Expand first ${fitting.length}`]
+          : ['Expand all changes', 'Expand all']
   return (
     <IconButton
       key={`${id}-toggle`}
       icon={next === 'collapse' ? 'collapse' : 'expand'}
-      label={
-        next === 'collapse' ? 'Collapse all changes' : expandAll ? `Expand ${all} changes` : 'Expand the first incomplete change'
-      }
-      tooltip={next === 'collapse' ? 'Collapse all' : expandAll ? `Expand ${all}` : 'Expand first incomplete'}
+      label={label}
+      tooltip={tooltip}
       size="xs"
       variant="ghost"
       onPress={() => {
-        const chosen = Object.entries(read(state.detailChoices))
         set(state.detailChoices, {
-          ...Object.fromEntries(expandAll ? chosen : chosen.filter(([key]) => !readChangeKey(key).archived)),
+          ...read(state.detailChoices),
           ...Object.fromEntries(changes.map((change) => [changeKey(change), opens(change)]))
         })
         if (next === 'current' && current) {
@@ -381,9 +406,9 @@ export function changesToggle({
 }
 
 /**
- * 4px of space under the progress line at the top of a change's page, keyed `key`. Orca's Box pads
- * both sides or neither, and the line already sits 4px under the artifacts, the panel's gap above
- * the body, so a 4px box under it adds the space below alone.
+ * 4px of space, keyed `key`, under the progress line that starts the details of a change without
+ * artifacts. Orca's Box pads both sides or neither, so a 4px box under the line adds the space below
+ * alone.
  */
 function topLineSpace(key: string): OrcaNode {
   return <Box key={key} height={4} shrink={false} />
@@ -392,12 +417,11 @@ function topLineSpace(key: string): OrcaNode {
 /**
  * A full-width progress row keyed `key`, `inset` in, with `paddingY` above and below: a progress
  * line (see `progressLine`) taking the rest of the row, then, 8px on, the same gap as in a count,
- * the checked and total tasks and the share they make, as "2/11 · 18%", in muted 12px text like a
- * count's, that keeps its width and ends at the right edge. Once every task is checked, the full
- * line says the rest, so the numbers give way to the total alone, green, as a count shows it ("16",
- * not "16/16 · 100%"). The dot between the numbers stays muted.
+ * the share of the tasks that are checked, as "18%" (see `progressPercent`), in a count's text (see
+ * `countText`), that keeps its width and ends at the right edge. The number of tasks is left to the
+ * change's row in the list, and to the dashboard on its page.
  */
-function progressRow(
+export function progressRow(
   key: string,
   checked: number,
   total: number,
@@ -408,19 +432,7 @@ function progressRow(
       {indent(inset)}
       <Box grow width={0} direction="row" align="center" gap="sm">
         {progressLine(checked, total, { grow: true, width: 0 })}
-        <Box shrink={false}>
-          {checked === total ? (
-            countText(`${total}`, true)
-          ) : (
-            <Text size="xs" muted>
-              {`${checked}/${total}`}
-              <Text size="xs" muted>
-                {' · '}
-              </Text>
-              {`${progressPercent(checked, total)}%`}
-            </Text>
-          )}
-        </Box>
+        <Box shrink={false}>{countText(`${progressPercent(checked, total)}%`, checked === total)}</Box>
       </Box>
     </Box>
   )
@@ -442,8 +454,8 @@ function progressRow(
  * "Expand the first incomplete group", "Expand all groups" or "Collapse all groups" for screen
  * readers, with the short tooltip "Expand first incomplete", "Expand all" or "Collapse all".
  * Pressing it records the choice for each group in `state`, as pressing each group's chevron would,
- * so the list shows the groups the same way. Null for a change without groups, as there is nothing
- * to open.
+ * so the list and the change's page show the groups the same way. Null for a change without groups,
+ * as there is nothing to open.
  *
  * Key: `<id>-groups-<change>`, after the change's key (see `changeKey`).
  */
@@ -470,23 +482,89 @@ export function groupsToggle({ id, change, state }: { id: string; change: Change
   )
 }
 
+/** A tab of a strip: the keys of its list row and of the box around it, its name, and its press. */
+export type StripTab = {
+  rowKey: string
+  slotKey: string
+  name: string
+  current: boolean
+  disabled?: boolean
+  onPress: () => void
+}
+
 /**
- * A change's planning artifacts, `inset` in, with `paddingY` above and below: a pressable list row
- * each, all on one row, each taking an equal share of it and shortening its name with an ellipsis
- * when the share is too narrow; each name is centred in its row and capitalized. Tasks comes first
- * and is the current row, since the groups below are its content, and the only one whose name isn't
- * muted, as in the panel's view switcher; a blocked or skipped artifact's row is disabled, as there
- * is nothing to open yet. Pressing one "opens" it, reported by the artifact's id as `state.opened`,
- * which for now is only shown under the list or the page. Each row is a one-row list of its own,
- * 24px tall: 6px padding above and below 12px of content, the name's font size. As in the view
- * switcher, the name keeps its 16px line in a box that can't shrink, centred so it overflows the
- * 12px evenly; a truncating name left to itself would shrink to 12px and lose the bottom of its
- * letters. That box is as wide as the name but never wider than the row, so a long name still
- * shortens.
+ * A strip of tabs, `inset` in, with `paddingY` above and below: a pressable list row each, all on one
+ * row, each as wide as its name needs plus an equal share of the room left, and its name centred in
+ * it. (With equal tabs, a narrow panel would cut "Proposal" while "Tasks" has room to spare.) Once
+ * the names don't fit, the longer ones are shortened first, with an ellipsis: a name no longer than
+ * the average keeps its width, until that is more than an equal share of the row. The current tab's
+ * row is filled, and its name is the only one that isn't muted. Each row is a one-row list of its
+ * own, 24px tall: 6px padding above and below 12px of content, the name's font size. The name keeps
+ * its 16px line in a box that can't shrink, centred so it overflows the 12px evenly; a truncating
+ * name left to itself would shrink to 12px and lose the bottom of its letters. That box is as wide as
+ * the name but never wider than the row, so a long name still shortens.
  *
- * Keys: `<id>-artifacts-<change>` for the strip, and `<id>-artifact-slot-<change>:<artifact>` and
+ * `end` is an `xs` icon button for the strip's right end. A vertical divider, a 1px line as tall as
+ * the tabs, comes between the last tab and it, 4px from each. While `end` is null, there is no
+ * divider either, but their room stays empty, so the tabs keep their places when the button comes or
+ * goes.
+ *
+ * The panel's own tabs and a change's artifacts (see `artifactStrip`) are both drawn by it, so they
+ * look the same. Keys: `key` for the strip, and each tab's own.
+ */
+export function tabStrip({
+  key,
+  tabs,
+  end,
+  inset = 0,
+  paddingY = 'none'
+}: {
+  key: string
+  tabs: readonly StripTab[]
+  end: OrcaNode
+  inset?: number
+  paddingY?: BoxProps['paddingY']
+}): OrcaNode {
+  const averageLength = tabs.reduce((sum, { name }) => sum + name.length, 0) / tabs.length
+  const keepsWidth = { shrink: false, maxWidth: `${Math.floor(100 / tabs.length)}%` } as const
+  return (
+    <Box key={key} direction="row" gap="none" paddingY={paddingY}>
+      {indent(inset)}
+      <Box grow width={0} direction="row" align="center" gap="xs">
+        {tabs.map(({ rowKey, slotKey, name, current, disabled = false, onPress }) => (
+          <Box key={slotKey} grow minWidth={0} {...(name.length > averageLength ? {} : keepsWidth)}>
+            <List label={name}>
+              <ListItem key={rowKey} current={current} disabled={disabled} onPress={onPress}>
+                <Box height={12} justify="center" align="center" minWidth={0}>
+                  <Box height={16} shrink={false} justify="center" minWidth={0} maxWidth="100%">
+                    <Text size="xs" muted={!current} truncate>
+                      {name}
+                    </Text>
+                  </Box>
+                </Box>
+              </ListItem>
+            </List>
+          </Box>
+        ))}
+      </Box>
+      <Box direction="row" justify="end" gap="xs" width={4 + 1 + 4 + slot} height={slot} shrink={false}>
+        {end ? <Separator orientation="vertical" /> : null}
+        {end}
+      </Box>
+    </Box>
+  )
+}
+
+/**
+ * A change's planning artifacts, as a strip of tabs (see `tabStrip`), their names capitalized. Tasks
+ * comes first and is the current tab, since the groups below are its content; a blocked or skipped
+ * artifact's tab is disabled, as there is nothing to open yet. Pressing one "opens" it, reported by
+ * the artifact's id as `state.opened`, which for now is only shown under the list or the page. The
+ * strip ends with the button that expands or collapses the change's task groups (see `groupsToggle`).
+ *
+ * Keys: `<id>-artifacts-<change>` for the strip, `<id>-artifact-slot-<change>:<artifact>` and
  * `<id>-artifact-<change>:<artifact>` for each artifact's box and its list row, `<change>` being the
- * change's key (see `changeKey`).
+ * change's key (see `changeKey`), and the groups button's own.
  */
 export function artifactStrip({
   id,
@@ -502,67 +580,49 @@ export function artifactStrip({
   paddingY: BoxProps['paddingY']
 }): OrcaNode {
   const key = changeKey(change)
-  return (
-    <Box key={`${id}-artifacts-${key}`} direction="row" gap="none">
-      {indent(inset)}
-      <Box grow width={0} direction="row" align="center" gap="xs" paddingY={paddingY}>
-        {stripOrder(change.artifacts).map((artifact) => {
-          const current = artifact.id === 'tasks'
-          const name = artifactName(artifact.id)
-          return (
-            <Box key={`${id}-artifact-slot-${key}:${artifact.id}`} grow width={0}>
-              <List label={name}>
-                <ListItem
-                  key={`${id}-artifact-${key}:${artifact.id}`}
-                  current={current}
-                  disabled={artifact.status === 'blocked' || artifact.status === 'skipped'}
-                  onPress={() => set(state.opened, `${key}/${artifact.id}`)}
-                >
-                  <Box height={12} justify="center" align="center" minWidth={0}>
-                    <Box height={16} shrink={false} justify="center" minWidth={0} maxWidth="100%">
-                      <Text size="xs" muted={!current} truncate>
-                        {name}
-                      </Text>
-                    </Box>
-                  </Box>
-                </ListItem>
-              </List>
-            </Box>
-          )
-        })}
-      </Box>
-    </Box>
-  )
+  return tabStrip({
+    key: `${id}-artifacts-${key}`,
+    end: groupsToggle({ id, change, state }),
+    inset,
+    paddingY,
+    tabs: stripOrder(change.artifacts).map((artifact) => ({
+      rowKey: `${id}-artifact-${key}:${artifact.id}`,
+      slotKey: `${id}-artifact-slot-${key}:${artifact.id}`,
+      name: artifactName(artifact.id),
+      current: artifact.id === 'tasks',
+      disabled: artifact.status === 'blocked' || artifact.status === 'skipped',
+      onPress: () => set(state.opened, `${key}/${artifact.id}`)
+    }))
+  })
 }
 
 /**
  * A change's details, as the rows that show under its row in the list:
- * - its planning artifacts, under the change's name (see `artifactStrip`), with 4px above and
- *   below. Without `strip`, as the change's page asks, they are left out: the page pins them
- *   under its title instead, as the views are pinned under the worktree's. A change without
- *   artifacts, such as one on a schema other than spec-driven, has no strip either, and its
- *   details start as a page's do;
+ * - its planning artifacts, under the change's name, and after them a button that expands or collapses
+ *   its task groups (see `artifactStrip`), with 4px above and below. A change without any, such as one
+ *   on a schema other than spec-driven, has no strip;
  * - under them and as wide as their strip, a progress line filled to the share of the change's
- *   tasks that are checked, then its checked and total tasks and that share, as "2/11 · 18%", or
- *   once every task is checked the total alone, as "16", as a count shows it. It has no padding:
- *   it sits right on the groups, and 4px under the strip, the strip's own padding; without the
- *   strip it comes first, as a page's top line, with 4px under it. A change without tasks shows
- *   none, as it shows no count;
+ *   tasks that are checked, then that share, as "18%". It has no padding: it sits right on the
+ *   groups, and 4px under the strip, the strip's own padding; without a strip it comes first, with
+ *   4px under it. A change without tasks shows none, as it shows no count;
  * - its task groups, each with a chevron that opens or collapses it, its title (its number muted)
  *   and its count with its small progress line;
  * - under an open group, its tasks: a mark, the number, the first line of the text and a details
  *   expander, whose details are a placeholder for now. The expander is the only control: the mark
  *   and the text don't react to the pointer, so nothing can check or uncheck a task.
+ * Without `head`, as the change's page asks, the first two are left out: the page pins them above.
  * The group with the first unchecked task starts open and the others collapsed; a group the person
  * opens or collapses stays that way. The artifact strip, the progress line and the groups' chevrons
  * start on `inset` (see `detailIndents`): by default 24px in, where the change's name starts in the
  * list, while the change's page passes 0, so they start at its left edge. A task's mark starts 1px before its
  * group's title, so its left edge sits under the title's first letter; "No tasks yet." starts where
- * the title does, and counts end at the right edge. The rows end with the last task or "No tasks
- * yet.": whoever draws them adds any divider after them.
+ * the title does. The groups' counts end `countInset` in from the right edge: by default at the edge,
+ * and 24px in in the list, where a change's own count comes before a button, so that they stay under
+ * it. The rows end with the last task or "No tasks yet.": whoever draws them adds any divider after
+ * them.
  *
  * Keys start with `id`, and `<change>` in them is the change's key (see `changeKey`): the strip's own
- * (see `artifactStrip`); `<id>-progress-<change>` for its progress line's row and, without the strip,
+ * (see `artifactStrip`); `<id>-progress-<change>` for its progress line's row and, without a strip,
  * `<id>-space-<change>` for the space under it; `<id>-group-<change>:<n>`,
  * `<id>-chevron-<change>:<n>` and `<id>-count-<change>:<n>` for its nth shown group, that group's
  * chevron and its count (from 1); `<id>-task-<change>:<n>:<i>`, `<id>-expander-<change>:<n>:<i>` and
@@ -576,24 +636,24 @@ export function changeDetails({
   change,
   state,
   inset = slot,
-  strip = true
+  countInset = 0,
+  head = true
 }: {
   id: string
   change: Change
   state: ChangeListState
   inset?: number
-  strip?: boolean
+  countInset?: number
+  head?: boolean
 }): OrcaNode[] {
   const key = changeKey(change)
   const choices = read(state.groupChoices)
   const taskDetails = read(state.taskDetails)
   const at = detailIndents(inset)
-  // A change without artifacts has no strip to show, so its details start as a page's do.
-  const withStrip = strip && change.artifacts.length > 0
 
   // A group, 14px in: its chevron starting where the change's name does, then its title, its
-  // number muted and the rest in the same colour as a change's name, and its count at the right
-  // edge, under the change's count.
+  // number muted and the rest in the same colour as a change's name, and its count at the right end,
+  // under the change's count.
   const groupRow = (group: TaskGroup, n: number, open: boolean): OrcaNode => {
     const title = splitGroupTitle(group.title)
     return (
@@ -627,6 +687,7 @@ export function changeDetails({
             )}
           </Row>
         </Box>
+        {countInset > 0 ? indent(countInset) : null}
       </Box>
     )
   }
@@ -635,7 +696,7 @@ export function changeDetails({
   // number, the first line of the text, shortened to fit, and at the right edge a details expander.
   // The expander is there for what a task will show later: for now its details are a placeholder
   // line under the task, lined up with its number. It points down while they are hidden and up while
-  // they show, so it reads apart from the chevrons on the left, as the specs tree's expander does.
+  // they show, so it reads apart from the chevrons on the left.
   const taskRow = (task: Task, n: number, i: number): OrcaNode[] => {
     const taskKey = `${key}:${n}:${i}`
     const open = taskDetails.includes(taskKey)
@@ -673,11 +734,11 @@ export function changeDetails({
     ]
   }
 
-  // The change's progress (see `progressRow`), as wide as the artifact strip, and only for a change
-  // with tasks, as only those show a count. The row has no padding: here it sits right on the
-  // groups, and 4px under the artifacts, the strip's own padding. Without the strip it is a change's
-  // page's top line, which the page keeps 4px under the artifacts it pins above its details, and
-  // which keeps 4px over the groups (see `topLineSpace`).
+  // The artifacts, of a change that has some, then its progress (see `progressRow`), as wide as their
+  // strip, and only for a change with tasks, as only those show a count. The row has no padding: it
+  // sits right on the groups, and 4px under the artifacts, the strip's own padding. Without a strip
+  // it comes first, and keeps 4px over the groups (see `topLineSpace`).
+  const withStrip = change.artifacts.length > 0
   const progress =
     change.totalTasks > 0
       ? [
@@ -688,14 +749,13 @@ export function changeDetails({
           ...(withStrip ? [] : [topLineSpace(`${id}-space-${key}`)])
         ]
       : []
-  const head = [
-    ...(withStrip ? [artifactStrip({ id, change, state, inset: at.strip, paddingY: 'xs' })] : []),
-    ...progress
-  ]
+  const above = head
+    ? [...(withStrip ? [artifactStrip({ id, change, state, inset: at.strip, paddingY: 'xs' })] : []), ...progress]
+    : []
   const groups = shownGroups(change)
-  if (groups.length === 0) return [...head, mutedLine(`${id}-no-tasks-${key}`, at.title, 'No tasks yet.')]
+  if (groups.length === 0) return [...above, mutedLine(`${id}-no-tasks-${key}`, at.title, 'No tasks yet.')]
   return [
-    ...head,
+    ...above,
     ...groups.flatMap((group, index) => {
       const open = isOpen(choices, change, group)
       return [
@@ -706,65 +766,80 @@ export function changeDetails({
   ]
 }
 
-/** The archived changes a list shows below the active ones. */
-export type ArchivedChanges = {
-  /** Newest first. */
-  changes: readonly Change[]
-  /** How many older ones the archive holds beyond `changes`. */
-  older: number
-  /** What shows above them: a spinner until they are first read, or why they can't be. */
-  note?: OrcaNode
+/**
+ * Orca's empty state, in place of a list without changes: the archived ones' with `archived`, and
+ * otherwise the active ones'. Above its text, a box stands for the archive, as Orca has no icon of
+ * one, and a pencil for changes being worked on. The button under the text goes to the other list by
+ * calling `onSwitchArchive`.
+ *
+ * Keys: `<id>-empty`, and `<id>-empty-switch` for its button.
+ */
+function emptyState(id: string, archived: boolean, onSwitchArchive: () => void): OrcaNode {
+  const [title, description, label] = archived
+    ? ['No archived changes', 'Changes you archive will show up here.', 'Active changes']
+    : ['No active changes', 'New changes will show up here.', 'Archived changes']
+  return (
+    <EmptyState key={`${id}-empty`} icon={archived ? 'package' : 'edit'} title={title} description={description}>
+      <Button key={`${id}-empty-switch`} size="xs" variant="outline" onPress={onSwitchArchive}>
+        {label}
+      </Button>
+    </EmptyState>
+  )
 }
 
 /**
- * Active changes, each a 24px row: a details button at the left edge (a chevron like a group's,
- * right while closed and down while open), the change's name as a 12px link and, at the right edge,
- * its task count and a small progress line. A change without tasks shows no count. The name's link
- * calls `onOpen` with the change's key, to open the change's page; the details button shows the
- * change's details (see `changeDetails`) under its row. An open change's details end with a
- * divider, Orca's Separator, with 4px of space above and below it, before the next change's row.
+ * The active changes or, with `archived`, the archived ones: a list holds one kind, never both. Each
+ * is a 24px row: a details button at the left edge (a chevron like a group's, right while closed and
+ * down while open), the change's name in 12px text, shortened with an ellipsis when it is too long,
+ * and, at the right end, its task count, a small progress line and an open button. A change without
+ * tasks shows no count. The details button shows the change's details (see `changeDetails`) under its
+ * row; the open button calls `onOpen` with the change's key, to open the change's page. An open
+ * change's details end with a divider, Orca's Separator, with 4px of space above and below it, before
+ * the next change's row.
  * The first incomplete change (see `currentChange`) starts with its details shown, and in them its
  * current group open, so the list opens on the work to do next. A change whose details the person
  * shows or hides stays that way; the others follow the work, so once a reload finds the current
  * change done, the next incomplete one shows its details in its place.
- * Under the list, the artifact opened last is reported as "Opened: <change>/<artifact>".
+ * Under the list, the artifact opened last is reported as "Opened: <change>/<artifact>", when its
+ * change is of the kind listed.
  *
- * With `archived`, the archived changes follow the active ones, under its `note` if it has one, in
- * rows of the same form: only the date their folders' names start with, muted before the name, sets
- * them apart. Their details start hidden even when a task is unchecked, as the current change is an
- * active one. A muted line after them counts the `older` ones, if any. When `archived` holds none of
- * these, the line "No archived changes yet." stands in their place.
+ * An archived change's row has the same form, with the date its folder's name starts with muted before
+ * the name. Its details start hidden even when a task is unchecked, as it is never the current change.
+ * A muted line after the archived changes counts the `older` ones that `changes` leaves out, if any.
  *
- * With no active change and nothing archived to show, it shows Orca's empty state, with `empty` as
- * its description.
+ * With nothing of either to show, an empty state takes the list's place (see `emptyState`). Its
+ * button calls `onSwitchArchive`, to show the other kind.
  *
  * Keys start with `id`, and `<change>` in them is a change's key (see `changeKey`): `<id>-list`,
  * `<id>-empty` and `<id>-opened` for the list, its empty state and its opened line; `<id>-rows` for
- * the rows' box; `<id>-row-<change>`, `<id>-link-<change>` and `<id>-details-<change>` for a change's
- * row, name and details button; `<id>-count-<change>` for its count; `<id>-end-<change>` for the
- * divider after its details; the details' own keys, as `changeDetails` gives them; and
- * `<id>-older` and `<id>-no-archived` for the lines about archived changes.
+ * the rows' box; `<id>-row-<change>`, `<id>-details-<change>` and `<id>-open-<change>` for a change's
+ * row, its details button and its open button; `<id>-count-<change>` for its count;
+ * `<id>-end-<change>` for the divider after its details; the details' own keys, as `changeDetails`
+ * gives them; and `<id>-older` for the line about older archived changes.
  */
 export function changeList({
   id,
   changes,
   archived,
+  older = 0,
   state,
-  empty,
-  onOpen
+  onOpen,
+  onSwitchArchive
 }: {
   id: string
   changes: readonly Change[]
-  archived?: ArchivedChanges
+  archived: boolean
+  older?: number
   state: ChangeListState
-  empty: string
   onOpen: (key: string) => void
+  onSwitchArchive: () => void
 }): OrcaNode {
+  if (changes.length === 0 && older === 0) return emptyState(id, archived, onSwitchArchive)
   const opened = read(state.opened)
   const choices = read(state.detailChoices)
 
-  // A change without tasks shows no count. Every name is a link that opens the change's page; only
-  // the details button shows or hides the details under the row.
+  // A change without tasks shows no count. The button that starts the row shows or hides the details
+  // under it, and the one that ends it opens the change's page.
   const changeRow = (change: Change, detailsOpen: boolean): OrcaNode => {
     const key = changeKey(change)
     const noTasks = change.totalTasks === 0
@@ -781,35 +856,39 @@ export function changeList({
           onPress={() => set(state.detailChoices, { ...read(state.detailChoices), [key]: !detailsOpen })}
         />
         <Box grow width={0}>
-          {/* The count keeps its width at the right edge, and an archived change's date its own at the
-              left, when the name has to shorten. */}
+          {/* The count keeps its width before the open button, and an archived change's date its own at
+              the left, when the name has to shorten. */}
           <Row justify="between" gap="sm">
             {prefixedText(
               date,
-              // A Link takes the size of the Text around it, so the name stays 12px. Orca draws it as a
-              // button, so that Text cuts a long name off where its room ends, with no ellipsis.
               <Text size="xs" truncate>
-                <Link key={`${id}-link-${key}`} onPress={() => onOpen(key)}>
-                  {name}
-                </Link>
+                {name}
               </Text>
             )}
             {noTasks ? null : countBadge(`${id}-count-${key}`, change.completedTasks, change.totalTasks)}
           </Row>
         </Box>
+        <IconButton
+          key={`${id}-open-${key}`}
+          icon="open-external"
+          label={`Open ${change.name}`}
+          tooltip="Open"
+          size="xs"
+          variant="ghost"
+          onPress={() => onOpen(key)}
+        />
       </Box>
     )
   }
 
   /** A change's row and, while they show, its details and the divider after them. */
   const changeRows = (change: Change): OrcaNode[] => {
-    // The current change is looked for among the active ones alone.
     const detailsOpen = showsDetails(choices, changes, change)
     return [
       changeRow(change, detailsOpen),
       ...(detailsOpen
         ? [
-            ...changeDetails({ id, change, state }),
+            ...changeDetails({ id, change, state, countInset: slot }),
             <Box key={`${id}-end-${changeKey(change)}`} paddingY="xs">
               <Separator />
             </Box>
@@ -818,37 +897,25 @@ export function changeList({
     ]
   }
 
-  const archivedRows = archived
-    ? [
-        ...(archived.note ? [archived.note] : []),
-        ...archived.changes.flatMap(changeRows),
-        ...(archived.older > 0
-          ? [
-              mutedLine(
-                `${id}-older`,
-                slot,
-                archived.older === 1
-                  ? "1 older archived change isn't shown."
-                  : `${archived.older} older archived changes aren't shown.`
-              )
-            ]
-          : [])
-      ]
-    : []
-  if (changes.length === 0 && archivedRows.length === 0) {
-    return <EmptyState key={`${id}-empty`} title="Nothing to show yet" description={empty} />
-  }
-  if (archived && archivedRows.length === 0) {
-    archivedRows.push(mutedLine(`${id}-no-archived`, slot, 'No archived changes yet.'))
-  }
+  const olderLine =
+    older > 0
+      ? [
+          mutedLine(
+            `${id}-older`,
+            slot,
+            older === 1 ? "1 older archived change isn't shown." : `${older} older archived changes aren't shown.`
+          )
+        ]
+      : []
 
   // One array of rows, the box's only child, so every row keeps its key.
   return (
     <Box key={`${id}-list`} gap="xs">
       <Box key={`${id}-rows`} gap="none">
-        {[...changes.flatMap(changeRows), ...archivedRows]}
+        {[...changes.flatMap(changeRows), ...olderLine]}
       </Box>
-      {opened ? (
+      {/* `opened` starts with its change's key, which says which list it belongs to. */}
+      {opened && readChangeKey(opened).archived === archived ? (
         <Text key={`${id}-opened`} size="xs" muted>
           {`Opened: ${opened}`}
         </Text>
