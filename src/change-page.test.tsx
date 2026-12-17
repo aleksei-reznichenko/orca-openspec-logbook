@@ -114,7 +114,8 @@ async function done(view: TestPanel) {
 
 test("opens a change's page from its name, in place of the views and the list", async () => {
   const view = await mountWith([worker(), change('add-view-switcher')])
-  assert.deepEqual(rootKeys(view), ['header', 'top-views', 'body'])
+  // The sample changes' title row, then the views and the list.
+  assert.deepEqual(rootKeys(view), ['header', 'worktree-title', 'top-views', 'body'])
 
   await openPage(view, 'add-data-worker')
   // The page in the place of the views row and the list, in the main layout's order: under the
@@ -199,6 +200,20 @@ test('opens the page of a change without tasks, with its artifact strip and "No 
   assert.equal(text(view, 'change-page-title'), 'add-view-switcher')
   assert.deepEqual(detailKeys(view, 'change-page'), ['artifacts-add-view-switcher', 'no-tasks-add-view-switcher'])
   assert.equal(text(view, 'change-page-no-tasks-add-view-switcher'), 'No tasks yet.')
+  await done(view)
+})
+
+test('opens the page of a change without artifacts with no strip under the title row', async () => {
+  const research = change('try-research', [group('Tasks', task('1', true), task('2', false), task('3', false))])
+  const view = await mountWith([{ ...research, artifacts: [] }, { ...change('try-notes'), artifacts: [] }])
+  await openPage(view, 'try-research')
+  assert.deepEqual(rootKeys(view), ['header', 'change-page-title', 'change-page-body'])
+  assert.deepEqual(detailKeys(view, 'change-page').slice(0, 2), ['progress-try-research', 'group-try-research:1'])
+  assert.equal(text(view, 'change-page-progress-try-research'), '1/3 · 33%')
+  await view.press({ testId: 'change-page-back' })
+  await openPage(view, 'try-notes')
+  assert.deepEqual(rootKeys(view), ['header', 'change-page-title', 'change-page-body'])
+  assert.deepEqual(detailKeys(view, 'change-page'), ['no-tasks-try-notes'])
   await done(view)
 })
 
@@ -357,7 +372,7 @@ test('goes back to the Changes view with its views row, Changes selected and its
   await openPage(view, 'add-data-worker')
 
   await view.press({ testId: 'change-page-back' })
-  assert.deepEqual(rootKeys(view), ['header', 'top-views', 'body'], 'the views row and the list are back')
+  assert.deepEqual(rootKeys(view), ['header', 'worktree-title', 'top-views', 'body'], 'the views row and the list are back')
   const current = view.findAll({ type: 'ListItem' }).filter((item) => item.key?.startsWith('top-view-')).map((item) => item.props.current === true)
   assert.deepEqual(current, [true, false, false], 'with Changes selected')
   assert.ok(view.find({ testId: 'changes-artifacts-update-readme' }), 'a change whose details showed still shows them')
@@ -399,7 +414,13 @@ test('reads "OpenSpec · Changes" in the header on a change\'s page, "· Changes
       .map((item) => [item.text, item.props.size, item.props.weight, item.props.muted ?? false])
   const headerButtons = () =>
     view.findAll({ type: 'IconButton' }).filter((button) => button.path.includes('/header-buttons/')).map((button) => button.label)
-  assert.deepEqual(title(), [['OpenSpec', 'xs', 'semibold', false]], 'the list: "OpenSpec" alone')
+  // The list of the sample changes reads "OpenSpec · Sample".
+  const sample = [
+    ['OpenSpec', 'xs', 'semibold', false],
+    ['·', 'xs', undefined, true],
+    ['Sample', 'xs', undefined, true]
+  ]
+  assert.deepEqual(title(), sample, 'the list: "OpenSpec · Sample"')
 
   await openPage(view, 'add-data-worker')
   // "·" and "Changes" are texts of their own, muted and in the regular weight, 4px apart.
@@ -410,10 +431,14 @@ test('reads "OpenSpec · Changes" in the header on a change\'s page, "· Changes
   ])
   assert.equal(view.find({ testId: 'title' })?.props.gap, 'sm')
   assert.equal(view.find({ testId: 'title' })?.text, 'OpenSpec · Changes')
-  assert.deepEqual(headerButtons(), ['Show component gallery', 'Refresh'], 'the buttons stay as they are')
+  assert.deepEqual(
+    headerButtons(),
+    ['Show component gallery', "Show this worktree's changes", 'Refresh'],
+    'the buttons stay as they are'
+  )
 
   await view.press({ testId: 'change-page-back' })
-  assert.deepEqual(title(), [['OpenSpec', 'xs', 'semibold', false]], 'and "OpenSpec" alone again')
+  assert.deepEqual(title(), sample, 'and "OpenSpec · Sample" again')
   await done(view)
 })
 
@@ -456,7 +481,7 @@ test('goes back from the warning to a list without the change', async () => {
   await openPage(view, 'add-data-worker')
   await reload(view, [other])
   await view.press({ testId: 'change-page-back' })
-  assert.deepEqual(rootKeys(view), ['header', 'top-views', 'body'])
+  assert.deepEqual(rootKeys(view), ['header', 'worktree-title', 'top-views', 'body'])
   assert.equal(view.find({ testId: 'changes-row-add-data-worker' }), null, 'no row for it')
   assert.ok(view.find({ testId: 'changes-row-update-readme' }))
   await done(view)
