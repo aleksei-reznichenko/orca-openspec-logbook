@@ -198,6 +198,17 @@ test('shows each change as a row with its details button, name, task count and o
     ['add-data-worker', 'add-openspec-panel', 'add-view-switcher'].map((name) => `changes-details-${name}`),
     'the details button at the left edge'
   )
+  // The open button comes last, 2px after the rest, a change without tasks' too: an empty box that
+  // keeps its width, so the button's icon sits as far from a count's line as the count's text does.
+  assert.deepEqual(
+    rows.map((row) =>
+      boxes(row.children)
+        .slice(-2)
+        .map((child) => child.key ?? [child.props?.width, child.props?.shrink, boxes(child.children).length])
+    ),
+    ['add-data-worker', 'add-openspec-panel', 'add-view-switcher'].map((name) => [[2, false, 0], `changes-open-${name}`]),
+    'the open button at the right edge, 2px after the rest'
+  )
   // The only controls are the details buttons and, at the rows' ends, the open buttons.
   const buttons = view.findAll({ type: 'IconButton' }).filter((button) => button.path.includes('/changes-list/'))
   assert.deepEqual(
@@ -1293,12 +1304,18 @@ const rowTexts = (view: TestPanel, key: string) =>
 test("draws an archived change's row as an active one's, with its date muted before the name", async () => {
   const fifteen = group('1. Work', ...Array.from({ length: 15 }, (_, n) => task(`1.${n + 1}`, true)))
   const view = await mountWith([change('tidy-up', [fifteen])], [archived('2026-12-17-show-actual-changes', [fifteen]), archived('old-experiment')])
-  /** Checks what is the same in either list: a row's count and its line, then the buttons at its two ends. */
+  /**
+   * Checks what is the same in either list: a row's count and its line, then the buttons at its two
+   * ends, with the name and count's box, growing from zero width, and 2px of space between them.
+   */
   const checkForm = (item: string) => {
     assert.deepEqual(count(view, `changes-count-${item}`), [['Box', undefined, undefined, false], ['15', 'xs', 'success']])
     assert.deepEqual(countLine(view, `changes-count-${item}`), [24, bar(100, 15, 15)])
     const row = nodes(view).find((node) => node.key === `changes-row-${item}`)
-    assert.deepEqual(boxes(row?.children).map((child) => child.key ?? child.type), [`changes-details-${item}`, 'Box', `changes-open-${item}`])
+    assert.deepEqual(
+      boxes(row?.children).map((child) => child.key ?? [child.type, child.props?.width]),
+      [`changes-details-${item}`, ['Box', 0], ['Box', 2], `changes-open-${item}`]
+    )
   }
   assert.deepEqual(rowTexts(view, 'tidy-up'), [['tidy-up', 'xs', false, true]])
   checkForm('tidy-up')
@@ -1360,9 +1377,9 @@ test("keeps a change's groups' counts under its own, which its open button moves
   }
   const checkCounts = async (key: string) => {
     await showDetails(view, key)
-    // An `xs` icon button is 24px wide: each group leaves as much room.
-    assert.deepEqual(afterCount(`changes-row-${key}`), [`changes-open-${key}`])
-    for (const n of [1, 2, 3]) assert.deepEqual(afterCount(`changes-group-${key}:${n}`), [[24, false, 0]])
+    // 2px of space, then an `xs` icon button, 24px wide: each group leaves as much room, 26px.
+    assert.deepEqual(afterCount(`changes-row-${key}`), [[2, false, 0], `changes-open-${key}`])
+    for (const n of [1, 2, 3]) assert.deepEqual(afterCount(`changes-group-${key}:${n}`), [[26, false, 0]])
     // On its page, where its own count isn't drawn, they end at the edge.
     await openPage(view, key)
     assert.deepEqual(afterCount(`change-page-group-${key}:1`), [])
@@ -1388,7 +1405,7 @@ test('shortens a long archived name with an ellipsis, while its date, its count 
   assert.deepEqual([rest?.props?.grow, rest?.props?.width, words?.type, words?.props?.truncate], [true, 0, 'Text', true], 'the name gives way')
   assert.deepEqual(words?.children, [name.slice('2026-12-17-'.length)])
   assert.deepEqual([count?.key, count?.props?.shrink], [`changes-count-archive/${name}`, false])
-  assert.equal(boxes(row?.children)[2]?.key, `changes-open-archive/${name}`)
+  assert.equal(boxes(row?.children).at(-1)?.key, `changes-open-archive/${name}`)
   await done(view)
 })
 

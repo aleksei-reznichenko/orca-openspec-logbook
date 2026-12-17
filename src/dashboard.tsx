@@ -66,11 +66,15 @@ function archiveDate(date: string | undefined): string {
   return day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year, timeZone: 'UTC' })
 }
 
-/** A change's status in words, by the CLI's. An archived change's unchecked tasks are no longer in progress. */
+/**
+ * A change's status in words, by the CLI's: "Done", "Ongoing" or "No tasks", and "Partial" for an
+ * archived change with tasks left, which nobody works on any more. The words are short because the
+ * status cell is among those that give way in a narrow panel (see `dashboard`).
+ */
 function statusLabel({ archived, status }: Change): string {
   const labels: Readonly<Record<string, string>> = {
-    complete: 'Completed',
-    'in-progress': archived ? 'Incomplete' : 'In progress',
+    complete: 'Done',
+    'in-progress': archived ? 'Partial' : 'Ongoing',
     'no-tasks': 'No tasks'
   }
   return labels[status] ?? status
@@ -83,8 +87,8 @@ function statusLabel({ archived, status }: Change): string {
  * - "Archived", in its place: the date an archived change's folder name starts with (see
  *   `archiveDate`);
  * - "Tasks": their number, as the change's row in the list counts them (see `countLabel`);
- * - "Status": "Completed", "No tasks" or, with tasks left, "In progress", and "Incomplete" once
- *   archived;
+ * - "Status": "Done", "No tasks" or, with tasks left, "Ongoing", and "Partial" once archived (see
+ *   `statusLabel`);
  * - "Next": the number of an active change's first unchecked task, while it has one.
  *
  * Its progress, keyed `<id>-progress-<change>` after the change's key (see `changeKey`), is the

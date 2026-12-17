@@ -584,9 +584,9 @@ test("shows an active change's last update, number of tasks, status, next task a
     { ...change('add-view-switcher'), lastModified: daysAgo(11) }
   ])
   // The next task is the first one left, in the order of the list.
-  assert.equal(await readDashboard(view, 'add-data-worker'), 'Updated 3d ago Tasks 2/5 Status In progress Next 2.2 40%')
+  assert.equal(await readDashboard(view, 'add-data-worker'), 'Updated 3d ago Tasks 2/5 Status Ongoing Next 2.2 40%')
   // With none left, or none at all, the status says so, and there is no next one.
-  assert.equal(await readDashboard(view, 'tidy-up'), 'Updated 8d ago Tasks 2 Status Completed 100%')
+  assert.equal(await readDashboard(view, 'tidy-up'), 'Updated 8d ago Tasks 2 Status Done 100%')
   assert.equal(await readDashboard(view, 'add-view-switcher'), 'Updated 11d ago Tasks 0 Status No tasks')
   await done(view)
 })
@@ -603,13 +603,14 @@ test("shows an archived change's date, number of tasks, status and progress in i
   await view.press({ testId: 'tab-archived' })
   const dashboard = (name: string) => readDashboard(view, `archive/${name}`)
   // The date as Orca writes its own, without the year while it is the current one.
-  assert.equal(await dashboard(`${year}-12-17-show-actual-changes`), 'Archived Dec 17 Tasks 2 Status Completed 100%')
-  // Archived with tasks left: the number says how many were done, as in the change's row in the list.
-  assert.equal(await dashboard(`${year}-03-09-try-html-panel`), 'Archived Mar 9 Tasks 1/3 Status Incomplete 33%')
+  assert.equal(await dashboard(`${year}-12-17-show-actual-changes`), 'Archived Dec 17 Tasks 2 Status Done 100%')
+  // Archived with tasks left: the number says how many were done, as in the change's row in the list,
+  // and the status that the work stopped part way, not that it goes on.
+  assert.equal(await dashboard(`${year}-03-09-try-html-panel`), 'Archived Mar 9 Tasks 1/3 Status Partial 33%')
   assert.equal(await dashboard('2019-01-01-note-panel-limits'), 'Archived Jan 1, 2019 Tasks 0 Status No tasks')
   // A folder named by hand may have a date that isn't one, shown as it is, or none.
   assert.equal(await dashboard(`${year}-13-01-slip-of-the-pen`), `Archived ${year}-13-01 Tasks 0 Status No tasks`)
-  assert.equal(await dashboard('old-experiment'), 'Archived Unknown Tasks 0/1 Status Incomplete 0%')
+  assert.equal(await dashboard('old-experiment'), 'Archived Unknown Tasks 0/1 Status Partial 0%')
   await done(view)
 })
 
