@@ -154,9 +154,9 @@ export const sampleChanges: readonly Change[] = [
 ]
 
 /**
- * Placeholder archived changes, which the Archive button adds below the sample changes. Newest first
- * by the dates in their names, as the worker lists a worktree's. Each one covers a case of an
- * archived change's row:
+ * Placeholder archived changes, which the Archived tab lists in place of the sample changes.
+ * Newest first by the dates in their names, as the worker lists a worktree's. Each one covers a case
+ * of an archived change's row:
  * - `pin-header-and-scroll-body`: every task checked, as most changes are when they are archived;
  * - `try-html-panel`: archived with a task left unchecked, its specs skipped;
  * - `note-panel-limits`: archived without tasks.

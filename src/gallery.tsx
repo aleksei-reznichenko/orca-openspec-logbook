@@ -48,7 +48,7 @@ import { listRowTree, listRowTreeState } from './list-row-tree'
 import type { ListRowTreeItem } from './list-row-tree'
 import { sampleChanges } from './sample-changes'
 
-// The component gallery, which the header's gallery button shows in place of the views: one sample
+// The component gallery, which the header's gallery button shows in place of the list: one sample
 // of every component in Orca's catalog, in the order of docs/reference/plugin-declarative-ui.md
 // (Orca's repository), except that the trees and tables come first: Orca's Tree and the hand-built
 // ones to compare with it, then a hand-built table and Orca's Table, both with the sample changes.

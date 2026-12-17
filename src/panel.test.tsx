@@ -48,7 +48,7 @@ function endsHeaderRow(tree: Drawn, matches: Matcher): boolean {
   return row.children?.at(-1) === chain[chain.indexOf(row) + 1]
 }
 
-test('pins the header, with its title, and the views under it above the scrolling body', async () => {
+test('pins the header, with its title, and the title row, the tabs and the dashboard under it above the scrolling body', async () => {
   const view = await mount(panel)
   const chain = chainTo(view.tree(), isHeader)
   assert.ok(chain, 'the header is drawn')
@@ -56,15 +56,15 @@ test('pins the header, with its title, and the views under it above the scrollin
     element?.children?.map((child) => (typeof child === 'object' ? child?.key : child))
 
   // The root fills the panel, so the body, not Orca's container, is what scrolls. It holds the
-  // header, the sample changes' title row, the views under it and the body; there is no footer.
+  // header, the sample changes' title row, the tabs, the dashboard and the body; there is no footer.
   assert.equal(chain[0].props?.height, '100%')
-  assert.deepEqual(keys(chain[0]), ['header', 'worktree-title', 'top-views', 'body'])
+  assert.deepEqual(keys(chain[0]), ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body'])
   assert.equal(view.find({ testId: 'footer' }), null, 'no footer')
-  // A header or the views inside anything that scrolls would scroll out of view with it.
-  const topChain = chainTo(view.tree(), (element) => element.key === 'top-views') ?? []
-  const scrollingAncestors = [...chain, ...topChain].filter((element) => element.props?.scroll !== undefined)
+  // Any of those rows inside anything that scrolls would scroll out of view with it.
+  const pinned = ['worktree-title', 'tabs', 'changes-dashboard'].flatMap((key) => chainTo(view.tree(), (element) => element.key === key) ?? [])
+  const scrollingAncestors = [...chain, ...pinned].filter((element) => element.props?.scroll !== undefined)
   assert.deepEqual(scrollingAncestors.map((element) => element.key ?? element.type), [])
-  assert.equal(view.find({ testId: 'body' })?.props.scroll, 'y')
+  assert.equal(view.find({ testId: 'active-body' })?.props.scroll, 'y')
   // The header holds the title and, at the other end, its icon buttons.
   assert.deepEqual(keys(chain.at(-1)), ['title', 'header-buttons'])
   assert.equal(chain.at(-1)?.props?.justify, 'between')
@@ -80,67 +80,6 @@ test('pins the header, with its title, and the views under it above the scrollin
   )
   assert.equal(view.findAll({ type: 'Separator' }).filter((line) => line.path.includes('/header/')).length, 0, 'no divider')
 
-  assert.deepEqual(view.errors, [])
-  assert.deepEqual(view.warnings, [])
-  await view.unmount()
-})
-
-test('switches between Changes and Specs with list rows under the title', async () => {
-  const view = await mount(panel)
-  const items = () => view.findAll({ type: 'ListItem' }).filter((item) => item.key?.startsWith('top-view-'))
-  const current = () => items().map((item) => item.props.current === true)
-  const labels = () =>
-    view
-      .findAll({ type: 'Text' })
-      .filter((text) => text.path.includes('/top-views/'))
-      .map((text) => [text.text, text.props.size, text.props.weight, text.props.muted, text.props.truncate])
-  const empty = () => view.find({ type: 'EmptyState' })?.props.description
-  const title = () => view.find({ testId: 'title' })?.text
-
-  assert.deepEqual(items().map((item) => item.text), ['Changes', 'Specs'])
-  assert.deepEqual(view.findAll({ type: 'Button' }).map((button) => button.text), ['Archive'], 'no buttons for the views, only the Archive button')
-  assert.ok(items().every((item) => !item.path.includes('/body/')), 'outside the scrolling body')
-  // 12px labels, muted unless their view shows, that truncate when the row runs short of room.
-  assert.deepEqual(labels(), [
-    ['Changes', 'xs', 'medium', false, true],
-    ['Specs', 'xs', 'medium', true, true]
-  ])
-  // Each row takes an equal share of the width; its content is 12px tall, so the row is 24px.
-  assert.equal(
-    nodesUnder(view.tree(), 'top-views', (node) => node.props?.grow === true && node.props?.width === 0).length,
-    2
-  )
-  assert.equal(nodesUnder(view.tree(), 'top-views', (node) => node.props?.height === 12).length, 2)
-  // Labels sit in the middle of their rows, in boxes no wider than the row, so they still truncate.
-  assert.equal(
-    nodesUnder(view.tree(), 'top-views', (node) => node.props?.height === 12 && node.props?.align === 'center').length,
-    2
-  )
-  assert.equal(
-    nodesUnder(view.tree(), 'top-views', (node) => node.props?.height === 16 && node.props?.maxWidth === '100%').length,
-    2
-  )
-  assert.deepEqual(current(), [true, false], 'Changes is shown first, its row current')
-  assert.ok(view.find({ testId: 'changes-list' })?.path.includes('/body/'), 'its list in the scrolling body')
-
-  // A press shows the view and makes its row current; the title stays as it is.
-  await view.press({ testId: 'top-view-specs' })
-  assert.deepEqual(current(), [false, true])
-  assert.deepEqual(labels().map(([text, , , muted]) => [text, muted]), [['Changes', true], ['Specs', false]])
-  assert.equal(empty(), 'Specs will show up here.')
-  assert.equal(view.find({ testId: 'changes-list' }), null, "Specs' content replaces the Changes list")
-  assert.ok(view.find({ testId: 'specs-tree-empty' })?.path.includes('/body/'), 'below the views, in the body')
-  assert.equal(title(), 'OpenSpec · Sample')
-
-  // They stay over the gallery, with none current, and a press leaves it.
-  await view.press({ testId: 'gallery-switch' })
-  assert.ok(view.find({ testId: 'top-views' }), 'over the gallery too')
-  assert.deepEqual(current(), [false, false])
-  assert.equal(title(), 'OpenSpec')
-  await view.press({ testId: 'top-view-changes' })
-  assert.equal(view.find({ testId: 'gallery' }), null, 'the gallery closes')
-  assert.ok(view.find({ testId: 'changes-list' }), 'and Changes shows')
-  assert.deepEqual(current(), [true, false])
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -169,51 +108,24 @@ test('pressing Refresh reloads without errors', async () => {
   await view.unmount()
 })
 
-test('shows the empty state in a view without data, also after a refresh', async () => {
+test('shows the empty state without changes, the same after a refresh, until there is one', async () => {
   const view = await mount(panel)
-  const emptyState = () => view.find({ type: 'EmptyState', label: 'Nothing to show yet' })
-
-  // Changes opens on its sample changes; Specs has no data yet.
-  assert.equal(emptyState(), null, 'Changes shows its list, not the empty state')
-  await view.press({ testId: 'top-view-specs' })
-  assert.ok(emptyState(), 'the empty state is drawn for Specs')
-  assert.equal(emptyState()?.props.description, 'Specs will show up here.')
-  // Below the header, in the scrolling body.
-  assert.match(view.find({ testId: 'body' })?.text ?? '', /Nothing to show yet/)
-
-  await view.press({ role: 'button', label: 'Refresh' })
-  assert.ok(emptyState(), 'the empty state is drawn after a refresh')
-
-  assert.deepEqual(view.errors, [])
-  assert.deepEqual(view.warnings, [])
-  await view.unmount()
-})
-
-test("shows each view's own empty state, from the first show on", async () => {
-  // Nothing in any view, set before any press while the panel still shows the view it opened on.
-  // (Mounting starts every atom over, so setting it beforehand would not stick.)
-  const view = await mount(panel)
-  set(panelData, { changes: [], archive: [], specs: [] })
-  await view.settled()
   const emptyStates = () => view.findAll({ type: 'EmptyState' })
   const shown = () => emptyStates().map((state) => [state.props.title, state.props.description])
-  const inBody = () => emptyStates().every((state) => state.path.includes('/body/'))
-
-  assert.deepEqual(shown(), [['Nothing to show yet', 'Active changes will show up here.']], 'Changes, on first show')
-  assert.ok(inBody(), 'below the header and the views row')
-  await view.press({ testId: 'top-view-specs' })
-  assert.deepEqual(shown(), [['Nothing to show yet', 'Specs will show up here.']])
-  assert.ok(inBody())
+  assert.deepEqual(shown(), [], 'not over the sample changes it opens on')
+  set(panelData, { changes: [], archive: [] })
+  await view.settled()
+  const noChanges = [['No active changes', 'New changes will show up here.']]
+  assert.deepEqual(shown(), noChanges)
+  assert.ok(emptyStates().every((state) => state.path.includes('/active-body/')), 'below the tabs, in the scrolling body')
 
   // A reload that brings nothing leaves the same empty state.
   await view.press({ role: 'button', label: 'Refresh' })
-  assert.deepEqual(shown(), [['Nothing to show yet', 'Specs will show up here.']], 'the same after a reload')
+  assert.deepEqual(shown(), noChanges, 'the same after a reload')
 
-  // A view with something to show has no empty state.
-  set(panelData, { changes: [summary('add-change-list', 0, 13)], archive: [], specs: [] })
+  set(panelData, { changes: [summary('add-change-list', 0, 13)], archive: [] })
   await view.settled()
-  await view.press({ testId: 'top-view-changes' })
-  assert.deepEqual(shown(), [], 'Changes, now with a change')
+  assert.deepEqual(shown(), [], 'gone once there is a change')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -237,13 +149,9 @@ test('shows a spinner in place of the button while refreshing', async () => {
   await view.unmount()
 })
 
-test('shows loaded changes as links and specs as a list-row tree', async () => {
+test('shows loaded changes as rows', async () => {
   const view = await mount(panel)
-  set(panelData, {
-    changes: [summary('add-view-switcher', 2, 8)],
-    archive: [],
-    specs: [{ key: 'sidebar-panel', label: 'sidebar-panel', count: '6' }]
-  })
+  set(panelData, { changes: [summary('add-view-switcher', 2, 8)], archive: [] })
   await view.settled()
   assert.equal(view.find({ type: 'EmptyState' }), null, 'no empty state once there are rows')
   assert.equal(view.find({ testId: 'changes-row-add-view-switcher' })?.text, 'add-view-switcher 2/8')
@@ -252,20 +160,17 @@ test('shows loaded changes as links and specs as a list-row tree', async () => {
   assert.ok(view.find({ testId: 'changes-progress-add-view-switcher' }), 'its details show')
   await view.press({ testId: 'changes-details-add-view-switcher' })
   assert.equal(view.find({ testId: 'changes-progress-add-view-switcher' }), null, 'a pressed details button hides them')
-
-  await view.press({ testId: 'top-view-specs' })
-  assert.equal(view.find({ testId: 'specs-tree-item-sidebar-panel' })?.text, 'sidebar-panel 6')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
 })
 
-test('switches the pane between the views and the component gallery from the header', async () => {
+test('switches the pane between the changes and the component gallery from the header', async () => {
   const view = await mount(panel)
   const switchButton = () => view.find({ testId: 'gallery-switch' })
   const headerButtons = () =>
     view.findAll({ type: 'IconButton' }).filter((button) => button.path.includes('/header-buttons/')).map((button) => button.label)
-  assert.ok(view.find({ testId: 'body' }), 'the views show first')
+  assert.ok(view.find({ testId: 'active-body' }), 'the changes show first')
   assert.equal(view.find({ testId: 'gallery' }), null, 'without the gallery')
   assert.deepEqual([switchButton()?.type, switchButton()?.props.icon, switchButton()?.props.size], ['IconButton', 'package', 'xs'])
   assert.deepEqual(
@@ -277,13 +182,13 @@ test('switches the pane between the views and the component gallery from the hea
 
   await view.press({ testId: 'gallery-switch' })
   assert.ok(view.find({ testId: 'gallery' }), 'the gallery shows')
-  assert.equal(view.find({ testId: 'body' }), null, 'in place of the views')
+  assert.equal(view.find({ testId: 'active-body' }), null, 'in place of the changes')
   assert.equal(view.find({ testId: 'gallery-body' })?.props.scroll, 'y', 'it scrolls below the header')
   assert.equal(switchButton()?.label, 'Hide component gallery')
   assert.equal(switchButton()?.props.variant, 'solid', 'the switch is filled while the gallery shows')
 
   await view.press({ testId: 'gallery-switch' })
-  assert.ok(view.find({ testId: 'body' }), 'the views come back')
+  assert.ok(view.find({ testId: 'active-body' }), 'the changes come back')
   assert.equal(view.find({ testId: 'gallery' }), null)
   assert.equal(switchButton()?.props.variant, 'ghost')
   assert.deepEqual(view.errors, [])
@@ -291,45 +196,23 @@ test('switches the pane between the views and the component gallery from the hea
   await view.unmount()
 })
 
-/** The drawn nodes under the one keyed `key` (itself included) that pass `match`. Unlike find and
- *  findAll, the drawn tree also holds layout boxes. */
-function nodesUnder(node: Drawn, key: string, match: Matcher, inside = false): TreeSnapshot[] {
-  if (node === null || typeof node === 'string') return []
-  const within = inside || node.key === key
-  return [
-    ...(within && match(node) ? [node] : []),
-    ...(node.children ?? []).flatMap((child) => nodesUnder(child, key, match, within))
-  ]
-}
-
-test("draws the component gallery over a change's page and back, or leaves for a pressed view", async () => {
+test("draws the component gallery over a change's page and back", async () => {
   const view = await mount(panel)
-  set(panelData, { changes: [summary('add-view-switcher', 2, 8)], archive: [], specs: [] })
+  set(panelData, { changes: [summary('add-view-switcher', 2, 8)], archive: [] })
   await view.settled()
   const titleText = () => view.find({ testId: 'title' })?.text
 
   // Hiding the gallery returns to the page it was drawn over.
-  await view.press({ testId: 'changes-link-add-view-switcher' })
+  await view.press({ testId: 'changes-open-add-view-switcher' })
   assert.ok(view.find({ testId: 'change-page-title' }), 'the page shows')
   await view.press({ testId: 'gallery-switch' })
   assert.ok(view.find({ testId: 'gallery' }), 'the gallery shows')
   assert.equal(view.find({ testId: 'change-page-title' }), null, 'over the page')
-  assert.ok(view.find({ testId: 'top-views' }), 'under the views row, as anywhere')
   assert.equal(titleText(), 'OpenSpec', 'no " · Changes" while the gallery shows')
   await view.press({ testId: 'gallery-switch' })
   assert.equal(view.find({ testId: 'gallery' }), null)
   assert.equal(view.find({ testId: 'change-page-title' })?.text, 'add-view-switcher', 'back on the page')
   assert.equal(titleText(), 'OpenSpec · Changes')
-
-  // Pressing a view from the gallery closes the page as well, landing on that view.
-  await view.press({ testId: 'gallery-switch' })
-  await view.press({ testId: 'top-view-specs' })
-  assert.equal(view.find({ testId: 'gallery' }), null, 'the gallery closes')
-  assert.equal(view.find({ testId: 'change-page-title' }), null, 'and the page with it')
-  assert.ok(view.find({ testId: 'specs-tree-empty' }), 'Specs shows')
-  assert.equal(titleText(), 'OpenSpec · Sample')
-  await view.press({ testId: 'top-view-changes' })
-  assert.ok(view.find({ testId: 'changes-list' }), 'Changes shows its list, not the page')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -346,25 +229,26 @@ function rootKeys(view: Awaited<ReturnType<typeof mount>>) {
   return root && typeof root === 'object' ? (root.children ?? []).map((child) => (child && typeof child === 'object' ? child.key : child)) : []
 }
 
-test("names the focused worktree on the main layout while its changes show: \"Worktree\" in the header, and its name in the title row above the views", async () => {
+test("names the focused worktree on the main layout while its changes show: \"Worktree\" in the header, and its name in the title row above the tabs", async () => {
   const view = await mountOnWorktree({ kind: 'changes', changes: [summary('add-view-switcher', 2, 8), summary('update-readme', 0, 2)] })
   const title = () => view.find({ testId: 'worktree-title' })
   const name = () => view.findAll({ type: 'Text' }).find((text) => text.path.includes('/worktree-title/'))
   const nameText = () => (title() ? name()?.text : null)
   const header = () => view.find({ testId: 'title' })?.text
-  const withTitle = ['header', 'worktree-title', 'top-views', 'body']
-  const withoutTitle = ['header', 'top-views', 'body']
+  const withTitle = ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body']
+  const withoutTitle = ['header', 'tabs', 'changes-dashboard', 'active-body']
 
-  // Until Orca names the focused workspace: no title row, and "OpenSpec" alone in the header.
+  // Until Orca names the focused workspace: no title row, so the tabs come right under the header, and
+  // "OpenSpec" alone in it. The button that expands the changes ends the tabs all the same.
   assert.deepEqual([title(), header(), rootKeys(view)], [null, 'OpenSpec', withoutTitle])
+  assert.ok(view.find({ testId: 'changes-toggle' })?.path.includes('/tabs/'))
 
   // Then the header names the page, "Worktree", as a change's page's names "Changes"; and the
-  // worktree's name takes the title row between the header and the views, as a change's name does
-  // between the header and its artifacts: pinned with them, 4px apart, above the scrolling body.
+  // worktree's name takes the title row under the header, as a change's name does: pinned with it,
+  // 8px apart, above the tabs, the dashboard and the scrolling body.
   await view.emit('workspace.changed', workspace('open-change-view'))
   assert.deepEqual([header(), rootKeys(view)], ['OpenSpec · Worktree', withTitle])
-  // 16px, the full text colour and shortened to fit, in a box that grows from zero width, so it
-  // starts at the left edge and leaves the row's button its room.
+  // 16px, the full text colour and shortened to fit, alone in its row.
   assert.deepEqual(
     [name()?.text, name()?.props.size, name()?.props.weight, name()?.props.muted ?? false, name()?.props.truncate],
     ['open-change-view', 'md', undefined, false, true]
@@ -372,12 +256,11 @@ test("names the focused worktree on the main layout while its changes show: \"Wo
   const row = (view.tree() as TreeSnapshot).children?.find((child) => typeof child === 'object' && child?.key === 'worktree-title') as
     | TreeSnapshot
     | undefined
-  const nameBox = row?.children?.find((child) => typeof child === 'object' && child?.type === 'Box') as TreeSnapshot | undefined
-  assert.deepEqual([row?.props?.direction, row?.props?.align, nameBox?.props?.grow, nameBox?.props?.width], ['row', 'center', true, 0])
-  assert.ok(!title()?.path.includes('/body/'), 'not in what scrolls')
-  assert.equal(view.find({ testId: 'body' })?.props.scroll, 'y')
+  assert.deepEqual(row?.children?.map((child) => (typeof child === 'object' ? child?.type : child)), ['Text'])
+  assert.ok(!title()?.path.includes('/active-body/'), 'not in what scrolls')
+  assert.equal(view.find({ testId: 'active-body' })?.props.scroll, 'y')
   // The list of its changes follows, in the body.
-  assert.ok(view.find({ testId: 'changes-row-add-view-switcher' })?.path.includes('/body/'))
+  assert.ok(view.find({ testId: 'changes-row-add-view-switcher' })?.path.includes('/active-body/'))
 
   // A workspace without a name of its own shows its branch; a newly focused one, its own name.
   await view.emit('workspace.changed', workspace('', 'aleksei/no-name'))
@@ -385,14 +268,9 @@ test("names the focused worktree on the main layout while its changes show: \"Wo
   await view.emit('workspace.changed', workspace('main'))
   assert.equal(nameText(), 'main')
 
-  // In every view: Specs as well as Changes.
-  for (const other of ['specs', 'changes']) {
-    await view.press({ testId: `top-view-${other}` })
-    assert.deepEqual([nameText(), header(), rootKeys(view)], ['main', 'OpenSpec · Worktree', withTitle], other)
-  }
   // Not on a change's page, which has the change's name for its title and "Changes" in the header,
   // and not under the component gallery, which names no page.
-  await view.press({ testId: 'changes-link-add-view-switcher' })
+  await view.press({ testId: 'changes-open-add-view-switcher' })
   assert.deepEqual([title(), header()], [null, 'OpenSpec · Changes'])
   await view.press({ testId: 'change-page-back' })
   assert.deepEqual([nameText(), header()], ['main', 'OpenSpec · Worktree'])
@@ -450,12 +328,10 @@ async function redrawn(view: TestPanel): Promise<void> {
   await drawn()
 }
 
-/** The names of the changes the Changes view lists, in order. */
+/** The changes listed, by key, in order: each row ends with a button that opens its change. */
 function listed(view: TestPanel): string[] {
-  return view
-    .findAll({ type: 'Link' })
-    .filter((link) => link.key?.startsWith('changes-link-'))
-    .map((link) => link.text)
+  const open = 'changes-open-'
+  return view.findAll({ type: 'IconButton' }).flatMap(({ key }) => (key?.startsWith(open) ? [key.slice(open.length)] : []))
 }
 
 /** The spinners drawn, by label: "Reading changes" in the body, "Refreshing" in the header. */
@@ -533,12 +409,12 @@ test('opens on the changes the person chose last, across panel runs', async () =
 test("closes a change's page when the data switch is pressed, showing the other changes", async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
   const view = await mount(panel, { host })
-  await view.press({ testId: 'changes-link-add-data-worker' })
+  await view.press({ testId: 'changes-open-add-data-worker' })
   assert.equal(view.find({ testId: 'change-page-title' })?.text, 'add-data-worker')
   await view.press({ testId: 'data-switch' })
   assert.equal(view.find({ testId: 'change-page-title' }), null, 'the page closes')
   assert.deepEqual(listed(view), ['show-actual-changes'], "the worktree's changes show")
-  await view.press({ testId: 'changes-link-show-actual-changes' })
+  await view.press({ testId: 'changes-open-show-actual-changes' })
   await view.press({ testId: 'data-switch' })
   assert.equal(view.find({ testId: 'change-page-title' }), null)
   assert.deepEqual(listed(view), sampleChanges.map((change) => change.name))
@@ -546,26 +422,21 @@ test("closes a change's page when the data switch is pressed, showing the other 
   await view.unmount()
 })
 
-test('marks the sample changes: "OpenSpec · Sample" in the header and "Sample changes" above the views, focused worktree or not', async () => {
+test('marks the sample changes: "OpenSpec · Sample" in the header and "Sample changes" above the tabs, focused worktree or not', async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
   const view = await mount(panel, { host })
   const titleRow = () => view.findAll({ type: 'Text' }).find((text) => text.path.includes('/worktree-title/'))
   const sample = [['OpenSpec', false], ['·', true], ['Sample', true]]
   const marked = () => [headerTitle(view), titleRow()?.text, titleRow()?.props.size, rootKeys(view)]
-  const withTitle = ['header', 'worktree-title', 'top-views', 'body']
+  const withTitle = ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body']
 
-  // The title row comes right under the header, and the views row right under it, with the
-  // changes' expand button at its end in the Changes view.
+  // The title row comes right under the header.
   assert.deepEqual(marked(), [sample, 'Sample changes', 'md', withTitle])
-  assert.ok(view.find({ testId: 'changes-toggle' })?.path.includes('/worktree-title/'))
   // A focused worktree doesn't name the sample changes.
   await view.emit('workspace.changed', workspace('show-actual-changes'))
   assert.deepEqual(marked(), [sample, 'Sample changes', 'md', withTitle])
-  await view.press({ testId: 'top-view-specs' })
-  assert.deepEqual(marked(), [sample, 'Sample changes', 'md', withTitle], 'in every view')
-  await view.press({ testId: 'top-view-changes' })
   // Not on a change's page, which names the page "Changes".
-  await view.press({ testId: 'changes-link-add-data-worker' })
+  await view.press({ testId: 'changes-open-add-data-worker' })
   assert.deepEqual([headerTitle(view), titleRow()], [[['OpenSpec', false], ['·', true], ['Changes', true]], undefined])
   await view.press({ testId: 'change-page-back' })
 
@@ -585,7 +456,7 @@ test('reads the worktree\'s changes at once on a switch, with "Reading changes" 
   const pressing = view.press({ testId: 'data-switch' })
   await drawn()
   assert.deepEqual([spinners(view), requests(view)], [['Reading changes'], ['openspec.changes']])
-  assert.ok(view.find({ type: 'Spinner' })?.path.includes('/body/'), 'in the body, in place of the list')
+  assert.ok(view.find({ type: 'Spinner' })?.path.includes('/active-body/'), 'in the body, in place of the list')
   assert.deepEqual([listed(view), view.find({ type: 'EmptyState' })], [[], null])
   assert.ok(view.find({ role: 'button', label: 'Refresh' }), 'Refresh stays')
   // "Empty state on first show": a worktree without active changes.
@@ -594,7 +465,7 @@ test('reads the worktree\'s changes at once on a switch, with "Reading changes" 
   assert.deepEqual(spinners(view), [])
   assert.deepEqual(
     [view.find({ type: 'EmptyState' })?.props.title, view.find({ type: 'EmptyState' })?.props.description],
-    ['Nothing to show yet', 'Active changes will show up here.']
+    ['No active changes', 'New changes will show up here.']
   )
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
@@ -606,21 +477,21 @@ test('says in the empty state why there is nothing to read', async () => {
     [{ kind: 'no-worktree' }, 'Open a worktree to see its changes.'],
     [{ kind: 'no-openspec' }, 'This worktree has no openspec folder.'],
     [{ kind: 'remote' }, "Changes in remote worktrees can't be read yet."],
-    [{ kind: 'changes', changes: [] }, 'Active changes will show up here.']
+    [{ kind: 'changes', changes: [] }, 'New changes will show up here.']
   ]
   for (const [answer, reason] of cases) {
     const view = await mountOnWorktree(answer)
     assert.deepEqual([view.find({ type: 'EmptyState' })?.props.description, spinners(view)], [reason, []], answer.kind)
-    // The other view keeps its own.
-    await view.press({ testId: 'top-view-specs' })
-    assert.equal(view.find({ type: 'EmptyState' })?.props.description, 'Specs will show up here.')
+    // There is an archive to go to only where the changes can be read.
+    assert.equal(view.find({ testId: 'changes-empty-switch' }) !== null, answer.kind === 'changes', answer.kind)
     assert.deepEqual(view.errors, [])
     await view.unmount()
     if (answer.kind === 'changes') continue
-    // The same with the Archive button on.
+    // The same on the Archived tab.
     const host = mockHost({ requests: { 'openspec.changes': answer, 'openspec.archive': answer } })
-    const on = await mount(panel, { host, persisted: { plugin: { dataSource: 'worktree', showArchive: true } } })
+    const on = await mount(panel, { host, persisted: { plugin: { dataSource: 'worktree', shownTab: 'archived' } } })
     assert.deepEqual([on.find({ type: 'EmptyState' })?.props.description, spinners(on)], [reason, []], `${answer.kind}, with the archive`)
+    assert.equal(on.find({ testId: 'changes-empty-switch' }), null, `${answer.kind}, with the archive`)
     assert.deepEqual(on.errors, [])
     await on.unmount()
   }
@@ -651,10 +522,10 @@ test('refreshes the sample changes without asking the worker', async () => {
 
 // Read failures.
 
-/** The warning that a read failed, of the active changes or of the archive, as [tone, title, the reason under the title], or null. */
-function failure(view: TestPanel, key: 'changes-error' | 'archive-error' = 'changes-error') {
-  const callout = view.find({ testId: key })
-  const reason = view.findAll({ type: 'Text' }).find((text) => text.path.includes(`/${key}/`))
+/** The warning that a read of the list shown failed, as [tone, title, the reason under the title], or null. */
+function failure(view: TestPanel) {
+  const callout = view.find({ testId: 'changes-error' })
+  const reason = view.findAll({ type: 'Text' }).find((text) => text.path.includes('/changes-error/'))
   return callout ? [callout.props.tone, callout.props.title, reason?.text] : null
 }
 
@@ -677,7 +548,7 @@ test('warns "Couldn\'t read changes" with the reason above the last changes when
     ['changes-error', 'changes-list'],
     'above the list'
   )
-  assert.ok(view.find({ testId: 'changes-error' })?.path.includes('/body/'))
+  assert.ok(view.find({ testId: 'changes-error' })?.path.includes('/active-body/'))
   fail = false
   await view.press({ role: 'button', label: 'Refresh' })
   assert.deepEqual([failure(view), listed(view)], [null, ['add-data-worker']], 'the warning goes once a read works')
@@ -723,7 +594,7 @@ test("reads the newly focused worktree's changes at once, closing an open page, 
   // Orca first sends the context the panel opened on, already read.
   await view.emit('workspace.changed', workspace('show-actual-changes'))
   assert.deepEqual(requests(view).length, 1)
-  await view.press({ testId: 'changes-link-show-actual-changes' })
+  await view.press({ testId: 'changes-open-show-actual-changes' })
   assert.ok(view.find({ testId: 'change-page-title' }))
 
   const focusing = view.emit('workspace.changed', workspace('main'))
@@ -764,7 +635,7 @@ test('drops a read that lands after another worktree is focused', async () => {
 test('ignores a context whose terminals alone changed', async () => {
   const view = await mountOnWorktree(changesAnswer('show-actual-changes'))
   await view.emit('workspace.changed', workspace('show-actual-changes'))
-  await view.press({ testId: 'changes-link-show-actual-changes' })
+  await view.press({ testId: 'changes-open-show-actual-changes' })
   const { context } = workspace('show-actual-changes')
   await view.emit('workspace.changed', { context: { ...context, terminals: [{ id: 'terminal-1', title: 'zsh' }] } })
   assert.deepEqual([requests(view).length, view.find({ testId: 'change-page-title' })?.text], [1, 'show-actual-changes'])
@@ -775,7 +646,7 @@ test('leaves the sample changes and their open page as they are when another wor
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
   const view = await mount(panel, { host })
   await view.emit('workspace.changed', workspace('show-actual-changes'))
-  await view.press({ testId: 'changes-link-add-data-worker' })
+  await view.press({ testId: 'changes-open-add-data-worker' })
   await view.emit('workspace.changed', workspace('main'))
   assert.deepEqual([view.find({ testId: 'change-page-title' })?.text, requests(view)], ['add-data-worker', []])
   await view.press({ testId: 'change-page-back' })
@@ -796,72 +667,76 @@ test("reads the worktree's changes when Orca no longer focuses any, and says to 
   await view.unmount()
 })
 
-// The worktree's archived changes, read while the Archive button is on.
+// The worktree's archived changes, read while the Archived tab shows.
 
 /** The worker's answer listing archived changes in folders of the given names, with `older` left out. */
 function archiveAnswer(names: string[], older = 0): ArchiveAnswer {
   return { kind: 'changes', changes: names.map((name) => ({ ...summary(name, 2, 2), archived: true })), older }
 }
 
+type Tab = 'active' | 'archived' | 'specs'
+const showTab = (view: TestPanel, tab: Tab) => view.press({ testId: `tab-${tab}` })
+
 /**
- * Mounts the panel as `mountOnWorktree` does, with the Archive button on, or off, and the worker's
- * answer for the archive. Orca then names the focused worktree, "show-actual-changes": the title row,
- * which holds the button, shows from then on.
+ * Mounts the panel as `mountOnWorktree` does, on the Archived tab or the one given, with the worker's
+ * answer for the archive. Orca then names the focused worktree, "show-actual-changes", so that naming
+ * another one later switches to it.
  */
 async function mountWithArchive(
   changes: MockRequests['openspec.changes'],
   archive: MockRequests['openspec.archive'],
-  { showArchive = true, ...options }: MountOptions & { showArchive?: boolean } = {}
+  { tab = 'archived', ...options }: MountOptions & { tab?: Tab } = {}
 ): Promise<TestPanel> {
   const host = mockHost({ requests: { 'openspec.changes': changes, 'openspec.archive': archive } })
-  const view = await mount(panel, { ...options, host, persisted: { plugin: { dataSource: 'worktree', showArchive } } })
+  const view = await mount(panel, { ...options, host, persisted: { plugin: { dataSource: 'worktree', shownTab: tab } } })
   await view.emit('workspace.changed', workspace('show-actual-changes'))
   return view
 }
 
-const pressArchive = (view: TestPanel) => view.press({ testId: 'archive-switch' })
-
 /**
- * What the Changes view shows in the body, from top to bottom: each change by its key, and a spinner,
- * a warning, an empty state or a line about the archive by its words.
+ * What the tab that shows has in its body, from top to bottom: each change by its key, and a spinner,
+ * a warning, an empty state or the line about older archived changes by its words.
  */
 function bodyLines(view: TestPanel): string[] {
   const lines = (node: Drawn): string[] => {
     if (node === null || typeof node === 'string') return []
     const { key = '', type, props, children = [] } = node
     if (key.startsWith('changes-row-')) return [key.slice('changes-row-'.length)]
-    if (key === 'changes-older' || key === 'changes-no-archived') return [view.find({ testId: key })?.text ?? '']
+    if (key === 'changes-older') return [view.find({ testId: key })?.text ?? '']
     if (type === 'Spinner') return [String(props?.label)]
     if (type === 'Callout') return [String(props?.title)]
     if (type === 'EmptyState') return [String(props?.description)]
     return children.flatMap(lines)
   }
-  return lines(chainTo(view.tree(), (element) => element.key === 'body')?.at(-1) ?? null)
+  const isBody: Matcher = ({ key = '' }) => ['active-body', 'archived-body', 'specs-body'].includes(key)
+  return lines(chainTo(view.tree(), isBody)?.at(-1) ?? null)
 }
 
-test('reads the archived changes at once from a press on "Archive", with "Reading archived changes" below the active ones until the answer', async () => {
+test('reads the archived changes at once from a press on "Archived", with "Reading archived changes" in place of the active ones until the answer', async () => {
   const archive = answersInTurn<ArchiveAnswer>()
   const active = ['add-data-worker', 'update-readme']
-  const view = await mountWithArchive(changesAnswer(...active), archive.answer, { showArchive: false })
-  assert.deepEqual([bodyLines(view), requests(view)], [active, ['openspec.changes']], 'not read while the button is off')
-  const pressing = pressArchive(view)
+  const view = await mountWithArchive(changesAnswer(...active), archive.answer, { tab: 'active' })
+  assert.deepEqual([bodyLines(view), requests(view)], [active, ['openspec.changes']], 'not read while the active ones show')
+  const pressing = showTab(view, 'archived')
   await drawn()
-  assert.deepEqual(bodyLines(view), [...active, 'Reading archived changes'])
+  assert.deepEqual(bodyLines(view), ['Reading archived changes'])
   assert.deepEqual(requests(view), ['openspec.changes', 'openspec.archive'], 'the active ones are not read again')
   archive.land(0, archiveAnswer(['2026-12-17-tidy-up', '2026-12-16-add-notes']))
   await pressing
-  const both = [...active, 'archive/2026-12-17-tidy-up', 'archive/2026-12-16-add-notes']
-  assert.deepEqual(bodyLines(view), both)
+  const archived = ['archive/2026-12-17-tidy-up', 'archive/2026-12-16-add-notes']
+  assert.deepEqual(bodyLines(view), archived)
+  await showTab(view, 'archived')
+  assert.equal(requests(view).length, 2, 'a press on the tab that shows does nothing')
 
-  // "Pressing it again": those of the last read show at once, while they are read again.
-  await pressArchive(view)
-  assert.deepEqual([bodyLines(view), requests(view).length], [active, 2], 'hiding them reads nothing')
-  const again = pressArchive(view)
+  // Back to it from another tab: those of the last read show at once, while they are read again.
+  await showTab(view, 'active')
+  assert.deepEqual([bodyLines(view), requests(view).length], [active, 2], 'switching back reads nothing')
+  const again = showTab(view, 'archived')
   await drawn()
-  assert.deepEqual([bodyLines(view), requests(view).slice(2)], [both, ['openspec.archive']])
+  assert.deepEqual([bodyLines(view), requests(view).slice(2)], [archived, ['openspec.archive']])
   archive.land(1, archiveAnswer(['2026-12-17-tidy-up']))
   await again
-  assert.deepEqual(bodyLines(view), [...active, 'archive/2026-12-17-tidy-up'])
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-17-tidy-up'])
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -869,73 +744,148 @@ test('reads the archived changes at once from a press on "Archive", with "Readin
 
 test('shows the archive\'s busy indicator in the empty state\'s place, but not where there is nothing to read', async () => {
   const cases: [ChangesAnswer, string, string][] = [
-    [changesAnswer(), 'Active changes will show up here.', 'Reading archived changes'],
+    [changesAnswer(), 'New changes will show up here.', 'Reading archived changes'],
     [{ kind: 'no-openspec' }, 'This worktree has no openspec folder.', 'This worktree has no openspec folder.']
   ]
   for (const [answer, before, meanwhile] of cases) {
     const archive = answersInTurn<ArchiveAnswer>()
-    const view = await mountWithArchive(answer, archive.answer, { showArchive: false })
+    const view = await mountWithArchive(answer, archive.answer, { tab: 'active' })
     assert.deepEqual(bodyLines(view), [before])
-    const pressing = pressArchive(view)
+    const pressing = showTab(view, 'archived')
     await drawn()
     assert.deepEqual(bodyLines(view), [meanwhile])
     archive.land(0, answer.kind === 'changes' ? archiveAnswer([]) : answer)
     await pressing
-    assert.deepEqual(bodyLines(view), [answer.kind === 'changes' ? 'Active and archived changes will show up here.' : before])
+    assert.deepEqual(bodyLines(view), [answer.kind === 'changes' ? 'Changes you archive will show up here.' : before])
     assert.deepEqual(view.errors, [])
     await view.unmount()
   }
 })
 
-test("reads both at once when the panel opens with the Archive button on, and counts the older changes the worker left out", async () => {
+/** The dashboard under the tabs, from its number of changes on, or null without one. */
+const dashboard = (view: TestPanel) => view.find({ testId: 'changes-dashboard' })?.text.replace(/^.*?(?=Changes)/, '') ?? null
+
+test("sums up a worktree's list under the tabs once a read of it works", async () => {
+  const changes = answersInTurn()
+  const archive = answersInTurn<ArchiveAnswer>()
+  const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
+  const view = await mount(panel, { host })
+  /** Presses what asks the worker, then lets it answer, and gives the dashboard before and after the answer. */
+  const around = async (press: () => Promise<unknown>, answer: () => void) => {
+    const pressing = press()
+    await drawn()
+    const before = dashboard(view)
+    answer()
+    await pressing
+    return [before, dashboard(view)]
+  }
+  const refreshPanel = () => view.press({ role: 'button', label: 'Refresh' })
+  assert.deepEqual(await around(() => view.press({ testId: 'data-switch' }), () => changes.fail(0, denied)), [null, null], 'a first read that fails')
+  const two = 'Changes 2 Done 0 Tasks 2/4 50%'
+  assert.deepEqual(await around(refreshPanel, () => changes.land(1, changesAnswer('add-data-worker', 'update-readme'))), [null, two])
+  // The last numbers stay while a read runs, and when it fails, as the list under them does.
+  assert.deepEqual(await around(refreshPanel, () => changes.fail(2, denied)), [two, two])
+  // The archive goes by its own read, and its number of changes includes those left out of the list.
+  const three = archiveAnswer(['2026-12-17-tidy-up', '2026-12-16-add-notes', '2026-12-15-try-it'], 12)
+  assert.deepEqual(await around(() => showTab(view, 'archived'), () => archive.land(0, three)), [null, 'Changes 15 Tasks 6 100%'])
+  await showTab(view, 'specs')
+  assert.equal(dashboard(view), null, 'nothing reads the specs')
+  await showTab(view, 'active')
+  assert.equal(dashboard(view), two)
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})
+
+test('shows no dashboard on any tab where there is nothing to read changes from', async () => {
+  for (const kind of ['no-worktree', 'no-openspec', 'remote'] as const) {
+    const archive = answersInTurn<ArchiveAnswer>()
+    const view = await mountWithArchive({ kind }, archive.answer, { tab: 'active' })
+    const shown = [dashboard(view)]
+    const pressing = showTab(view, 'archived')
+    await drawn()
+    shown.push(dashboard(view))
+    archive.land(0, { kind })
+    await pressing
+    shown.push(dashboard(view))
+    await showTab(view, 'specs')
+    shown.push(dashboard(view))
+    assert.deepEqual(shown, [null, null, null, null], `${kind}: active, archived before and after its answer, specs`)
+    assert.deepEqual(view.errors, [])
+    await view.unmount()
+  }
+})
+
+test("goes from the empty state to the worktree's archive, read at once, and back from an empty one, keeping the choice", async () => {
+  const archive = answersInTurn<ArchiveAnswer>()
+  const view = await mountWithArchive(changesAnswer(), archive.answer, { tab: 'active' })
+  const go = () => view.press({ testId: 'changes-empty-switch' })
+  const going = go()
+  await drawn()
+  assert.deepEqual([bodyLines(view), requests(view)], [['Reading archived changes'], ['openspec.changes', 'openspec.archive']])
+  archive.land(0, archiveAnswer([]))
+  await going
+  assert.deepEqual([bodyLines(view), view.persisted.plugin.shownTab], [['Changes you archive will show up here.'], 'archived'])
+  await go()
+  assert.deepEqual([bodyLines(view), view.persisted.plugin.shownTab], [['New changes will show up here.'], 'active'])
+  assert.equal(requests(view).length, 2, 'going back reads nothing')
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})
+
+test("reads both at once when the panel opens on the archived changes, and counts the older changes the worker left out", async () => {
   const changes = answersInTurn()
   const archive = answersInTurn<ArchiveAnswer>()
   const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
   // Mounting waits for both answers. The next test looks at the panel between them.
-  const mounting = mount(panel, { host, persisted: { plugin: { dataSource: 'worktree', showArchive: true } } })
+  const mounting = mount(panel, { host, persisted: { plugin: { dataSource: 'worktree', shownTab: 'archived' } } })
   await drawn()
   assert.equal(host.callsOf('plugin.request').length, 2)
   changes.land(0, changesAnswer('add-data-worker'))
   archive.land(0, archiveAnswer(['2026-12-17-tidy-up'], 12))
   const view = await mounting
   assert.deepEqual(requests(view), ['openspec.changes', 'openspec.archive'])
-  assert.deepEqual(bodyLines(view), ['add-data-worker', 'archive/2026-12-17-tidy-up', "12 older archived changes aren't shown."])
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-17-tidy-up', "12 older archived changes aren't shown."])
+  // The active ones were read too, so they show at once. The tabs don't wait for the worktree's name.
+  await showTab(view, 'active')
+  assert.deepEqual([bodyLines(view), requests(view).length], [['add-data-worker'], 2])
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
 })
 
-test("shows the worktree's archived changes in place of the sample ones after a switch, below its active ones, whichever are read first", async () => {
+test("shows the worktree's archived changes in place of the sample ones after a switch, as soon as they are read themselves", async () => {
   const changes = answersInTurn()
   const archive = answersInTurn<ArchiveAnswer>()
   const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
-  const view = await mount(panel, { host, persisted: { plugin: { showArchive: true } } })
-  const samples = [...sampleChanges, ...sampleArchivedChanges].map(changeKey)
+  const view = await mount(panel, { host, persisted: { plugin: { shownTab: 'archived' } } })
+  const samples = sampleArchivedChanges.map(changeKey)
   assert.deepEqual([bodyLines(view), requests(view)], [samples, []], 'nothing read for the sample changes')
 
-  // The archive's answer first: "Reading changes" stays alone until the active ones are there.
+  // The archive's answer first: its changes don't wait for the active ones.
   const switching = view.press({ testId: 'data-switch' })
   await drawn()
-  assert.deepEqual([bodyLines(view), requests(view)], [['Reading changes'], ['openspec.changes', 'openspec.archive']])
+  assert.deepEqual([bodyLines(view), requests(view)], [['Reading archived changes'], ['openspec.changes', 'openspec.archive']])
   archive.land(0, archiveAnswer(['2026-12-17-tidy-up']))
   await redrawn(view)
-  assert.deepEqual(bodyLines(view), ['Reading changes'])
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-17-tidy-up'])
   changes.land(0, changesAnswer('add-data-worker'))
   await switching
-  assert.deepEqual(bodyLines(view), ['add-data-worker', 'archive/2026-12-17-tidy-up'])
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-17-tidy-up'], 'nor do those join them')
 
-  // The sample changes again, then the worktree's with the active changes' answer first: they show
-  // without waiting for the archive, which starts over too.
+  // The sample changes again, then the worktree's with the active changes' answer first: it says
+  // nothing about the archive, which starts over too.
   await view.press({ testId: 'data-switch' })
   assert.deepEqual([bodyLines(view), requests(view).length], [samples, 2])
   const back = view.press({ testId: 'data-switch' })
   await drawn()
   changes.land(1, changesAnswer('add-data-worker'))
   await redrawn(view)
-  assert.deepEqual(bodyLines(view), ['add-data-worker', 'Reading archived changes'])
+  assert.deepEqual(bodyLines(view), ['Reading archived changes'])
   archive.land(1, archiveAnswer(['2026-12-17-tidy-up']))
   await back
-  assert.deepEqual(bodyLines(view), ['add-data-worker', 'archive/2026-12-17-tidy-up'])
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-17-tidy-up'])
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -949,24 +899,25 @@ test("shows the newly focused worktree's archived changes, dropping a read of th
   changes.land(0, changesAnswer('show-actual-changes'))
   archive.land(0, archiveAnswer(['2026-12-16-add-notes']))
   const view = await mounting
-  assert.deepEqual(bodyLines(view), ['show-actual-changes', 'archive/2026-12-16-add-notes'])
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-16-add-notes'])
 
   // A read of its archive is still running when Orca focuses "main".
-  await pressArchive(view)
-  const pressing = pressArchive(view)
+  await showTab(view, 'active')
+  const pressing = showTab(view, 'archived')
   await drawn()
   const focusing = view.emit('workspace.changed', workspace('main'))
   await drawn()
-  assert.deepEqual([bodyLines(view), requests(view).slice(3)], [['Reading changes'], ['openspec.changes', 'openspec.archive']])
+  assert.deepEqual(requests(view).slice(3), ['openspec.changes', 'openspec.archive'])
+  assert.deepEqual(bodyLines(view), ['Reading archived changes'], 'nothing left of the last archive')
   changes.land(1, changesAnswer('add-main-only'))
-  await redrawn(view)
-  assert.deepEqual(bodyLines(view), ['add-main-only', 'Reading archived changes'], 'nothing left of the last archive')
   archive.land(1, archiveAnswer(['2026-12-17-late', '2026-12-16-add-notes']))
   await redrawn(view)
-  assert.deepEqual(bodyLines(view), ['add-main-only', 'Reading archived changes'], 'the late read changes nothing')
+  assert.deepEqual(bodyLines(view), ['Reading archived changes'], 'the late read changes nothing')
   archive.land(2, archiveAnswer(['2026-12-15-main-archived']))
   await Promise.all([pressing, focusing])
-  assert.deepEqual(bodyLines(view), ['add-main-only', 'archive/2026-12-15-main-archived'])
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-15-main-archived'])
+  await showTab(view, 'active')
+  assert.deepEqual(bodyLines(view), ['add-main-only'], 'its active ones, read with them')
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -974,23 +925,23 @@ test("shows the newly focused worktree's archived changes, dropping a read of th
 test('drops late reads also when no new ones follow them', async () => {
   const changes = answersInTurn()
   const archive = answersInTurn<ArchiveAnswer>()
-  const mounting = mountWithArchive(changes.answer, archive.answer, { showArchive: false })
+  const mounting = mountWithArchive(changes.answer, archive.answer, { tab: 'active' })
   await drawn()
   changes.land(0, changesAnswer('show-actual-changes'))
   const view = await mounting
-  // The archive is being read, but the button is off again when Orca focuses "main", so that one's
-  // archive isn't read yet.
-  const pressing = pressArchive(view)
+  // The archive is being read, but the active changes show again when Orca focuses "main", so that
+  // one's archive isn't read yet.
+  const pressing = showTab(view, 'archived')
   await drawn()
-  const hiding = pressArchive(view)
+  const hiding = showTab(view, 'active')
   const focusing = view.emit('workspace.changed', workspace('main'))
   await drawn()
   changes.land(1, changesAnswer('add-main-only'))
   archive.land(0, archiveAnswer(['2026-12-17-late']))
   await Promise.all([pressing, hiding, focusing])
-  const again = pressArchive(view)
+  const again = showTab(view, 'archived')
   await drawn()
-  assert.deepEqual(bodyLines(view), ['add-main-only', 'Reading archived changes'], 'nothing of the last archive')
+  assert.deepEqual(bodyLines(view), ['Reading archived changes'], 'nothing of the last archive')
   archive.land(1, archiveAnswer(['2026-12-15-main-archived']))
   await again
 
@@ -1002,7 +953,9 @@ test('drops late reads also when no new ones follow them', async () => {
   changes.land(2, changesAnswer('late-change'))
   archive.land(2, archiveAnswer(['2026-12-17-late']))
   await Promise.all([reloading, switching])
-  assert.deepEqual(bodyLines(view), [...sampleChanges, ...sampleArchivedChanges].map(changeKey))
+  assert.deepEqual(bodyLines(view), sampleArchivedChanges.map(changeKey))
+  await showTab(view, 'active')
+  assert.deepEqual(bodyLines(view), sampleChanges.map(changeKey))
   assert.equal(requests(view).length, 6, 'and nothing was read for them')
   assert.deepEqual(view.errors, [])
   await view.unmount()
@@ -1016,7 +969,7 @@ test("reads the archived changes again from Refresh too, whose spinner stays unt
   changes.land(0, changesAnswer('add-data-worker'))
   archive.land(0, archiveAnswer(['2026-12-16-add-notes']))
   const view = await mounting
-  const rows = ['add-data-worker', 'archive/2026-12-16-add-notes']
+  const rows = ['archive/2026-12-16-add-notes']
   // On the first press the active changes' read finishes first, on the second the archive's.
   for (const n of [1, 2]) {
     const pressing = view.press({ role: 'button', label: 'Refresh' })
@@ -1042,42 +995,44 @@ test("reads the archived changes again from Refresh too, whose spinner stays unt
 
 const archiveDenied = "EACCES: permission denied, scandir '/repo/openspec/changes/archive'"
 
-test('warns "Couldn\'t read archived changes" with the reason below the active changes when a read of the archive fails, until one works', async () => {
+test('warns "Couldn\'t read archived changes" with the reason over the archived changes alone when a read of them fails, until one works', async () => {
   const archive = answersInTurn<ArchiveAnswer>()
-  const view = await mountWithArchive(changesAnswer('add-data-worker'), archive.answer, { showArchive: false })
+  const view = await mountWithArchive(changesAnswer('add-data-worker'), archive.answer, { tab: 'active' })
   // "A failed first read": the warning takes the busy indicator's place.
-  const first = pressArchive(view)
+  const first = showTab(view, 'archived')
   await drawn()
-  assert.deepEqual(bodyLines(view), ['add-data-worker', 'Reading archived changes'])
+  assert.deepEqual(bodyLines(view), ['Reading archived changes'])
   archive.fail(0, archiveDenied)
   await first
-  assert.deepEqual(bodyLines(view), ['add-data-worker', "Couldn't read archived changes"])
-  assert.deepEqual(failure(view, 'archive-error'), ['warning', "Couldn't read archived changes", archiveDenied])
+  assert.deepEqual(bodyLines(view), ["Couldn't read archived changes"])
+  assert.deepEqual(failure(view), ['warning', "Couldn't read archived changes", archiveDenied])
+
+  // The active changes show without it.
+  await showTab(view, 'active')
+  assert.deepEqual([bodyLines(view), failure(view)], [['add-data-worker'], null])
 
   // "A read that works again": the warning stays until then.
-  await pressArchive(view)
-  const second = pressArchive(view)
+  const second = showTab(view, 'archived')
   await drawn()
-  assert.deepEqual(bodyLines(view), ['add-data-worker', "Couldn't read archived changes"])
+  assert.deepEqual(bodyLines(view), ["Couldn't read archived changes"])
   archive.land(1, archiveAnswer(['2026-12-17-tidy-up'], 3))
   await second
   const archived = ['archive/2026-12-17-tidy-up', "3 older archived changes aren't shown."]
-  assert.deepEqual(bodyLines(view), ['add-data-worker', ...archived])
+  assert.deepEqual(bodyLines(view), archived)
 
   // "A failed read": above what the last read that worked found.
-  await pressArchive(view)
-  const third = pressArchive(view)
+  await showTab(view, 'active')
+  const third = showTab(view, 'archived')
   await drawn()
   archive.fail(2, archiveDenied)
   await third
-  assert.deepEqual(bodyLines(view), ['add-data-worker', "Couldn't read archived changes", ...archived])
-  assert.equal(failure(view), null, 'no warning about the active changes')
+  assert.deepEqual(bodyLines(view), ["Couldn't read archived changes", ...archived])
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
 })
 
-test("still shows the archived changes, under the warning, when the active ones can't be read", async () => {
+test('warns "Couldn\'t read changes" over the active changes alone, not over the archived ones', async () => {
   let fail = false
   const view = await mountWithArchive(() => {
     if (fail) throw hostError('action_failed', denied)
@@ -1085,32 +1040,34 @@ test("still shows the archived changes, under the warning, when the active ones 
   }, archiveAnswer(['2026-12-17-tidy-up']))
   fail = true
   await view.press({ role: 'button', label: 'Refresh' })
-  assert.deepEqual(bodyLines(view), ["Couldn't read changes", 'add-data-worker', 'archive/2026-12-17-tidy-up'])
-  assert.deepEqual([failure(view), failure(view, 'archive-error')], [['warning', "Couldn't read changes", denied], null])
+  assert.deepEqual([bodyLines(view), failure(view)], [['archive/2026-12-17-tidy-up'], null])
+  await showTab(view, 'active')
+  assert.deepEqual(bodyLines(view), ["Couldn't read changes", 'add-data-worker'])
+  assert.deepEqual(failure(view), ['warning', "Couldn't read changes", denied])
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
 
-test('shows what it knows of the archive under "Couldn\'t read changes" when the first read of the active ones fails', async () => {
+test("shows what it knows of the archive alone when the first read of the active changes fails", async () => {
   const changes = answersInTurn()
   const archive = answersInTurn<ArchiveAnswer>()
   const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
-  const view = await mount(panel, { host, persisted: { plugin: { showArchive: true } } })
+  const view = await mount(panel, { host, persisted: { plugin: { shownTab: 'archived' } } })
   // Each case switches to the worktree's changes, whose first reads start over, and back.
   const cases: [(n: number) => void, string][] = [
     [(n) => archive.fail(n, archiveDenied), "Couldn't read archived changes"],
     [(n) => archive.land(n, archiveAnswer(['2026-12-17-tidy-up'])), 'archive/2026-12-17-tidy-up'],
-    [(n) => archive.land(n, archiveAnswer([])), 'Active and archived changes will show up here.']
+    [(n) => archive.land(n, archiveAnswer([])), 'Changes you archive will show up here.']
   ]
-  for (const [n, [answer, below]] of cases.entries()) {
+  for (const [n, [answer, shown]] of cases.entries()) {
     const switching = view.press({ testId: 'data-switch' })
     await drawn()
     changes.fail(n, denied)
     await redrawn(view)
-    assert.deepEqual(bodyLines(view), ["Couldn't read changes", 'Reading archived changes'])
+    assert.deepEqual(bodyLines(view), ['Reading archived changes'])
     answer(n)
     await switching
-    assert.deepEqual(bodyLines(view), ["Couldn't read changes", below])
+    assert.deepEqual(bodyLines(view), [shown])
     await view.press({ testId: 'data-switch' })
   }
   assert.deepEqual(view.errors, [])
@@ -1213,17 +1170,17 @@ test('reads nothing from the worktree while the sample changes show', async () =
     await view.settled()
     assert.equal(requests(view).length, 1)
     // Nor with the archived ones showing, on Refresh either.
-    await pressArchive(view)
+    await showTab(view, 'archived')
     await view.press({ role: 'button', label: 'Refresh' })
     beat(12)
     await view.settled()
     assert.equal(requests(view).length, 1)
-    assert.deepEqual(bodyLines(view), [...sampleChanges, ...sampleArchivedChanges].map(changeKey))
+    assert.deepEqual(bodyLines(view), sampleArchivedChanges.map(changeKey))
     await view.unmount()
   })
 })
 
-test('reads the archived changes with the active ones every five heartbeats while the Archive button is on, with no busy indicator', async () => {
+test('reads the archived changes with the active ones every five heartbeats while they show, with no busy indicator', async () => {
   await withHeartbeats(async (beat) => {
     const changes = answersInTurn()
     const archive = answersInTurn<ArchiveAnswer>()
@@ -1232,7 +1189,7 @@ test('reads the archived changes with the active ones every five heartbeats whil
     changes.land(0, changesAnswer('tidy-up', 'update-readme'))
     archive.land(0, archiveAnswer(['2026-12-17-add-notes']))
     const view = await mounting
-    const before = ['tidy-up', 'update-readme', 'archive/2026-12-17-add-notes']
+    const before = ['archive/2026-12-17-add-notes']
     assert.deepEqual([bodyLines(view), requests(view).length], [before, 2])
     beat(4)
     await view.settled()
@@ -1245,16 +1202,43 @@ test('reads the archived changes with the active ones every five heartbeats whil
     changes.land(1, changesAnswer('update-readme'))
     archive.land(1, archiveAnswer(['2026-12-18-tidy-up', '2026-12-17-add-notes']))
     await view.settled()
-    assert.deepEqual(bodyLines(view), ['update-readme', 'archive/2026-12-18-tidy-up', 'archive/2026-12-17-add-notes'])
+    assert.deepEqual(bodyLines(view), ['archive/2026-12-18-tidy-up', 'archive/2026-12-17-add-notes'])
 
-    // "Archive button off": the active changes only.
-    await pressArchive(view)
+    // It is gone from the active ones, which were read too. While those show, it reads them only.
+    await showTab(view, 'active')
+    assert.deepEqual([bodyLines(view), requests(view).length], [['update-readme'], 4])
     beat(5)
     await drawn()
     assert.deepEqual(requests(view).slice(4), ['openspec.changes'])
     changes.land(2, changesAnswer('update-readme'))
     await view.settled()
     assert.deepEqual(view.errors, [])
+    await view.unmount()
+  })
+})
+
+test('reads the active changes alone while the specs show, which no read changes, so either list is current on a press', async () => {
+  await withHeartbeats(async (beat) => {
+    let checked = 0
+    const view = await mountWithArchive(
+      () => ({ kind: 'changes', changes: [summary('add-data-worker', checked++, 11)] }),
+      archiveAnswer(['2026-12-17-tidy-up']),
+      { tab: 'specs' }
+    )
+    const placeholder = ['Specs will show up here.']
+    assert.deepEqual([bodyLines(view), requests(view)], [placeholder, ['openspec.changes']], 'as the panel opens')
+    await view.press({ role: 'button', label: 'Refresh' })
+    beat(5)
+    await view.settled()
+    assert.deepEqual([bodyLines(view), requests(view).slice(1)], [placeholder, ['openspec.changes', 'openspec.changes']])
+    await showTab(view, 'active')
+    assert.equal(view.find({ testId: 'changes-row-add-data-worker' })?.text, 'add-data-worker 2/11')
+    assert.equal(requests(view).length, 3, 'from the last read')
+    await showTab(view, 'specs')
+    await showTab(view, 'archived')
+    assert.deepEqual([bodyLines(view), requests(view).slice(3)], [['archive/2026-12-17-tidy-up'], ['openspec.archive']])
+    assert.deepEqual(view.errors, [])
+    assert.deepEqual(view.warnings, [])
     await view.unmount()
   })
 })
@@ -1266,23 +1250,21 @@ test("doesn't hold back the active changes' reads for a slow archive, or ask for
     const view = await mountWithArchive(
       () => ({ kind: 'changes', changes: [summary('add-data-worker', checked++, 11)] }),
       archive.answer,
-      { showArchive: false }
+      { tab: 'active' }
     )
-    const row = () => view.find({ testId: 'changes-row-add-data-worker' })?.text
-    const pressing = pressArchive(view)
-    for (const count of ['1/11', '2/11']) {
+    const pressing = showTab(view, 'archived')
+    for (let i = 0; i < 2; i++) {
       beat(5)
       await drawn()
       // The answer just read starts the count to the next read; the press still waits for the archive.
       await redrawn(view)
-      assert.equal(row(), `add-data-worker ${count}`)
     }
     assert.deepEqual(requests(view), ['openspec.changes', 'openspec.archive', 'openspec.changes', 'openspec.changes'])
-    assert.deepEqual(bodyLines(view), ['add-data-worker', 'Reading archived changes'])
+    assert.deepEqual(bodyLines(view), ['Reading archived changes'])
     // Its answer still lands, and the next read asks for both again.
     archive.land(0, archiveAnswer(['2026-12-17-tidy-up']))
     await pressing
-    assert.deepEqual(bodyLines(view), ['add-data-worker', 'archive/2026-12-17-tidy-up'])
+    assert.deepEqual(bodyLines(view), ['archive/2026-12-17-tidy-up'])
     beat(5)
     await drawn()
     assert.deepEqual(requests(view).slice(4), ['openspec.changes', 'openspec.archive'])
@@ -1294,7 +1276,13 @@ test("doesn't hold back the active changes' reads for a slow archive, or ask for
     assert.deepEqual(requests(view).slice(6), ['openspec.changes', 'openspec.archive'])
     archive.land(2, archiveAnswer(['2026-12-17-tidy-up']))
     await view.settled()
-    assert.deepEqual(bodyLines(view), ['add-data-worker', 'archive/2026-12-17-tidy-up'])
+    assert.deepEqual(bodyLines(view), ['archive/2026-12-17-tidy-up'])
+    // Back among the active changes, the last of their five reads shows at once.
+    await showTab(view, 'active')
+    assert.deepEqual(
+      [view.find({ testId: 'changes-row-add-data-worker' })?.text, requests(view).length],
+      ['add-data-worker 4/11', 8]
+    )
     assert.deepEqual(view.errors, [])
     await view.unmount()
   })
@@ -1307,18 +1295,15 @@ test('reads the archive no more than the active changes while the panel is hidde
     const view = await mountWithArchive(changes.answer, archive.answer, { visible: false })
     beat(12)
     await view.settled()
-    assert.deepEqual([bodyLines(view), requests(view)], [['Reading changes'], []], 'opened hidden')
+    assert.deepEqual([bodyLines(view), requests(view)], [['Reading archived changes'], []], 'opened hidden')
     await view.setVisible(true)
     beat()
     await drawn()
     assert.deepEqual(requests(view), ['openspec.changes', 'openspec.archive'])
-    // "Opening with the button on": the active changes don't wait for the archive.
     changes.land(0, changesAnswer('show-actual-changes'))
-    await redrawn(view)
-    assert.deepEqual(bodyLines(view), ['show-actual-changes', 'Reading archived changes'])
     archive.land(0, archiveAnswer(['2026-12-17-tidy-up']))
     await view.settled()
-    assert.deepEqual(bodyLines(view), ['show-actual-changes', 'archive/2026-12-17-tidy-up'])
+    assert.deepEqual(bodyLines(view), ['archive/2026-12-17-tidy-up'])
 
     // Hidden again, then shown.
     await view.setVisible(false)
@@ -1346,7 +1331,7 @@ test('reads the archive no more than the active changes while the panel is hidde
       archive.land(n, archiveAnswer([n === 1 ? '2026-12-17-tidy-up' : '2026-12-15-main-archived']))
     }
     await Promise.all([hiding, focusing, showing])
-    assert.deepEqual(bodyLines(view), ['add-main-only', 'archive/2026-12-15-main-archived'])
+    assert.deepEqual(bodyLines(view), ['archive/2026-12-15-main-archived'])
     assert.deepEqual(view.errors, [])
     await view.unmount()
   })

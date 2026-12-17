@@ -1,7 +1,7 @@
 # sidebar-panel Specification
 
 ## Purpose
-The OpenSpec panel in Orca's right sidebar: the place where people follow OpenSpec work without leaving Orca. This capability covers the panel's tab, header and Refresh control, the Changes and Specs views under the header, and each view's empty state. What the Changes view lists belongs to the `change-list` capability.
+The OpenSpec panel in Orca's right sidebar: the place where people follow OpenSpec work without leaving Orca. This capability covers the panel's own tab in the sidebar, its header and Refresh control, the Active, Archived and Specs tabs under the header, and each tab's empty state. What the Active and Archived tabs list belongs to the `change-list` capability.
 
 ## Requirements
 
@@ -54,49 +54,52 @@ Pressing Refresh SHALL reload the panel's content and, until that reload finishe
 - **GIVEN** a reload is in progress
 - **THEN** the Refresh button is unavailable until that reload finishes
 
-### Requirement: Empty state
-A view with nothing to show SHALL show, below the header and the views row, an empty state titled "Nothing to show yet" whose description names what the view will list. While the Changes view shows the focused worktree's changes and there is nowhere to read them from, the description SHALL say why instead: "Open a worktree to see its changes.", "This worktree has no openspec folder." or "Changes in remote worktrees can't be read yet."
+### Requirement: Empty states
+A tab with nothing to show SHALL show, below the tabs, an empty state that says so and names what the tab will list. On the Active and Archived tabs, a button under that text SHALL select the other of the two.
 
-#### Scenario: Empty state on first show
-- **GIVEN** the person chose the worktree's changes
-- **AND** the Archive button is off
+#### Scenario: An empty list on first show
+- **GIVEN** the person chose the worktree's changes, and the Active tab is selected
 - **AND** the focused worktree's `openspec/changes` folder holds no active change
 - **WHEN** the panel is shown for the first time after Orca starts, and its first read finishes
-- **THEN** an empty state titled "Nothing to show yet" appears below the views row, with the description "Active changes will show up here."
+- **THEN** an empty state titled "No active changes" appears below the tabs, with the description "New changes will show up here."
 
-#### Scenario: Empty state for each view
-- **WHEN** the selected view has nothing to show
-- **THEN** an empty state titled "Nothing to show yet" appears below the views row
-- **AND** its description reads "Active changes will show up here." for Changes, unless the Archive button is on or it says why there is nothing to read, and "Specs will show up here." for Specs
+#### Scenario: Each tab's empty state
+- **WHEN** the selected tab has nothing to show, and there is somewhere to read changes from
+- **THEN** the Active tab's empty state reads "No active changes" and "New changes will show up here.", over a button reading "Archived changes"
+- **AND** the Archived tab's reads "No archived changes" and "Changes you archive will show up here.", over a button reading "Active changes"
+- **AND** the Specs tab's reads "Nothing to show yet" and "Specs will show up here.", with no button
 
-#### Scenario: Empty state with the Archive button on
-- **GIVEN** the Archive button is on
-- **WHEN** the Changes view has no active change and no archived one to show
-- **THEN** its empty state's description reads "Active and archived changes will show up here.", unless it says why there is nothing to read
+#### Scenario: To the other list
+- **GIVEN** the Active tab shows its empty state
+- **WHEN** the person presses "Archived changes" in it
+- **THEN** the Archived tab is selected, as it is when the person presses the tab itself
 
-#### Scenario: Empty state after a reload
-- **GIVEN** the selected view has nothing to show
-- **WHEN** a reload finishes and the view still has nothing to show
+#### Scenario: After a reload
+- **GIVEN** the selected tab has nothing to show
+- **WHEN** a reload finishes and the tab still has nothing to show
 - **THEN** the panel shows the same empty state
 
-#### Scenario: A view with content
-- **WHEN** the selected view has something to show
+#### Scenario: A tab with content
+- **WHEN** the selected tab has something to show
 - **THEN** no empty state appears
 
+### Requirement: Nowhere to read changes from
+While the focused worktree's changes show and there is nowhere to read them from, the Active and Archived tabs SHALL both show an empty state titled "Nothing to show yet" that says why, with no button: "Open a worktree to see its changes.", "This worktree has no openspec folder." or "Changes in remote worktrees can't be read yet."
+
 #### Scenario: No worktree focused
-- **GIVEN** the worktree's changes show
+- **GIVEN** the worktree's changes show, on the Active or the Archived tab
 - **WHEN** Orca focuses no worktree
-- **THEN** the Changes view's empty state reads "Open a worktree to see its changes."
+- **THEN** the tab's empty state reads "Open a worktree to see its changes."
 
 #### Scenario: No openspec folder
-- **GIVEN** the worktree's changes show
+- **GIVEN** the worktree's changes show, on the Active or the Archived tab
 - **WHEN** a read finds no `openspec` folder in the focused worktree
-- **THEN** the Changes view's empty state reads "This worktree has no openspec folder."
+- **THEN** the tab's empty state reads "This worktree has no openspec folder."
 
 #### Scenario: A remote worktree
-- **GIVEN** the worktree's changes show
+- **GIVEN** the worktree's changes show, on the Active or the Archived tab
 - **WHEN** Orca focuses a worktree on another machine, such as one reached over SSH
-- **THEN** the Changes view's empty state reads "Changes in remote worktrees can't be read yet."
+- **THEN** the tab's empty state reads "Changes in remote worktrees can't be read yet."
 
 ### Requirement: Requested access
 The plugin SHALL ask Orca for one capability, reading the person's projects and workspaces, and SHALL run its own code in a separate process only to read the `openspec` folder of the worktree focused in Orca. It SHALL change no file, and SHALL read no file outside that folder.
@@ -113,49 +116,74 @@ The plugin SHALL ask Orca for one capability, reading the person's projects and 
 - **AND** no file outside the worktree's `openspec` folder is read
 
 ### Requirement: Views
-The panel SHALL show two views, Changes and Specs, in that order, as a row under the header, or under the title row while one shows there, and SHALL show the selected view's content below that row. The panel SHALL open on Changes. While a change's page shows, the views row and the selected view's content SHALL be hidden, and closing the page SHALL show them again with Changes selected.
+The panel SHALL show three tabs, Active, Archived and Specs, in that order, as a row under the header, or under the title row while one shows there, and SHALL show the selected tab's content below that row, from its top. Active lists the active changes and Archived the archived ones, never both; the two together are the Changes view. While a change's page shows, the tabs and the selected tab's content SHALL be hidden, and closing the page SHALL show them again with the same tab selected.
 
 #### Scenario: Views on first show
 - **WHEN** the panel is shown for the first time
-- **THEN** a row under the header shows "Changes" and "Specs", in that order, and no other view
-- **AND** Changes is the selected view and its content shows below the row
+- **THEN** a row under the header shows "Active", "Archived" and "Specs", in that order, and no other tab
+- **AND** the Active tab is selected and its content shows below the row
 
 #### Scenario: Switching views
-- **GIVEN** Changes is the selected view
-- **WHEN** the person presses "Specs"
-- **THEN** Specs becomes the selected view and its content replaces the Changes content
+- **GIVEN** the Active tab is selected, its list scrolled down
+- **WHEN** the person presses "Archived"
+- **THEN** the Archived tab is selected, and the archived changes show in place of the active ones
+- **AND** their list shows from its top
 
 #### Scenario: A change's page
-- **GIVEN** Changes is the selected view
+- **GIVEN** the Archived tab is selected
 - **WHEN** the person opens a change's page
-- **THEN** the views row and the Changes content no longer show
-- **AND** closing the page shows them again, with Changes selected
+- **THEN** the tabs and the Archived tab's content no longer show
+- **AND** closing the page shows them again, with the Archived tab selected
 
 #### Scenario: Under a title row
 - **GIVEN** a title row shows under the header, such as "Sample changes"
 - **WHEN** the panel is shown
-- **THEN** the views row comes directly under the title row
+- **THEN** the tabs come directly under the title row
+
+### Requirement: Remembered tab
+The panel SHALL open on the Active tab until the person first presses another one. From then on it SHALL open on the tab the person chose last, across panel reloads and Orca restarts. One choice SHALL cover both the sample changes and the worktree's changes.
+
+#### Scenario: First show
+- **GIVEN** the person has never pressed a tab
+- **WHEN** the panel is shown
+- **THEN** the Active tab is selected
+
+#### Scenario: After a restart
+- **GIVEN** the person left the Archived tab selected
+- **WHEN** Orca restarts and the panel is shown again
+- **THEN** the Archived tab is selected
+
+#### Scenario: Switching the data
+- **GIVEN** the Archived tab lists the archived sample changes
+- **WHEN** the person switches to the worktree's changes
+- **THEN** the Archived tab stays selected
 
 ### Requirement: Selected view marking
-The selected view's item SHALL be filled and its label shown at full strength, while the other view's label SHALL be muted. The two items SHALL share the row's width equally, and a label that does not fit SHALL be shortened with an ellipsis rather than wrap.
+The selected tab SHALL be filled and its label shown at full strength, while the other tabs' labels SHALL be muted. Each tab SHALL be as wide as its label needs, plus an equal share of the room left. When the labels don't all fit, the longer ones SHALL be shortened first, with an ellipsis rather than by wrapping. The tabs SHALL keep their places when the changes button at the row's end comes or goes.
 
 #### Scenario: Marking the selected view
-- **GIVEN** Specs is the selected view
-- **WHEN** the views row is shown
-- **THEN** the Specs item is filled
-- **AND** the "Changes" label is muted
+- **GIVEN** the Specs tab is selected
+- **WHEN** the tabs are shown
+- **THEN** the Specs tab is filled
+- **AND** the "Active" and "Archived" labels are muted
 
 #### Scenario: A narrow panel
-- **GIVEN** the panel is too narrow for the two labels
-- **WHEN** the views row is shown
-- **THEN** each item keeps an equal share of the row
-- **AND** a label that does not fit ends in an ellipsis on a single line
+- **GIVEN** the panel is too narrow for the three labels
+- **WHEN** the tabs are shown
+- **THEN** they stay on one row, each label on a single line
+- **AND** "Archived", the longest label, ends in an ellipsis before "Active" and "Specs" are shortened
+
+#### Scenario: Without the changes button
+- **GIVEN** the Active tab lists changes, so the row ends with the changes button
+- **WHEN** the person presses "Specs"
+- **THEN** the button no longer shows
+- **AND** each tab keeps its place and its width
 
 ### Requirement: Fixed views
-The views row SHALL stay under the header, at the top of the panel, while the content below it scrolls.
+The tabs SHALL stay under the header, at the top of the panel, with any title row above them and any dashboard right below them, while the content below those scrolls.
 
 #### Scenario: Scrolling a long view
-- **GIVEN** the selected view's content is taller than the space the panel gives it
+- **GIVEN** the selected tab's list is taller than the space the panel gives it
 - **WHEN** the person scrolls the panel
-- **THEN** the header and the views row stay visible at the top of the panel
-- **AND** only the view's content moves
+- **THEN** the header, the title row, the tabs and the dashboard stay visible at the top of the panel
+- **AND** only the list moves

@@ -1,0 +1,204 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Opening a change's page
+Pressing the open button in a change's row in the Changes view SHALL open that change's page, which takes the place of the tabs, the dashboard under them and the list. Every change, active or archived, SHALL have a page, whether or not it has tasks.
+
+#### Scenario: Opening from the Changes view
+- **GIVEN** the Changes view lists "add-data-worker"
+- **WHEN** the person presses the open button in its row
+- **THEN** the page for "add-data-worker" shows
+- **AND** the tabs, the dashboard under them and the list no longer show
+
+#### Scenario: A change without tasks
+- **GIVEN** the Changes view lists "add-view-switcher", which has no tasks
+- **WHEN** the person presses the open button in its row
+- **THEN** the page for "add-view-switcher" shows
+
+### Requirement: Change page title row
+A change's page SHALL show a title row directly under the header: a back button, then the change's name, in larger text than the names in the list. The name SHALL start right after the back button, where an active change's name starts in its row in the Changes view, and SHALL be shortened with an ellipsis when it is too long. The row SHALL show no task count.
+
+#### Scenario: Title row contents
+- **GIVEN** the page for "add-data-worker", which has artifacts and 2 of its 11 tasks checked
+- **WHEN** the page shows
+- **THEN** the row under the header shows a back button, then "add-data-worker", and nothing else
+- **AND** the row shows no "2/11" count
+
+#### Scenario: Name lined up with the list
+- **GIVEN** the Changes view lists "add-data-worker"
+- **WHEN** the person opens its page
+- **THEN** the name in the title row starts as far from the panel's left edge as the name in its row did in the list
+
+#### Scenario: A long name
+- **GIVEN** a change whose name is longer than the title row has room for
+- **WHEN** its page shows
+- **THEN** the name is shortened with an ellipsis on a single line
+
+### Requirement: Expanding the change's groups
+While a change with task groups shows on its page, its artifact strip SHALL end with the groups button, after a divider. The button steps the groups through three states: only the group holding the first unchecked task open, then every group open, then every group collapsed, and round again. A change without artifacts has no strip, so its title row SHALL end with the button instead. A change without task groups, or one the last reload no longer found, SHALL show no groups button.
+
+#### Scenario: Stepping through the groups
+- **GIVEN** the page for a change with three groups, whose second group holds its first unchecked task, with only that group open
+- **WHEN** the person presses the groups button three times
+- **THEN** the first press opens every group
+- **AND** the second press collapses every group
+- **AND** the third press opens only the second group
+
+#### Scenario: At the end of the artifacts
+- **GIVEN** a change with the four artifacts and task groups
+- **WHEN** its page shows
+- **THEN** a divider and then the groups button come after "Design" in its artifact strip
+
+#### Scenario: No artifacts
+- **GIVEN** a change on a schema other than spec-driven, with task groups
+- **WHEN** its page shows
+- **THEN** its title row ends with the groups button
+
+#### Scenario: No groups
+- **GIVEN** a change without task groups
+- **WHEN** its page shows
+- **THEN** neither its artifact strip nor its title row shows a groups button
+
+### Requirement: Fixed title row and artifacts
+A change's page SHALL keep its title row and, under it, the change's dashboard and artifact strip at the top of the panel, under the header, while the content below them scrolls.
+
+#### Scenario: Scrolling a long page
+- **GIVEN** a change's page whose content is taller than the space the panel gives it
+- **WHEN** the person scrolls the panel
+- **THEN** the header, the title row, the dashboard and the artifact strip stay visible at the top of the panel
+- **AND** only the content below the artifact strip moves
+
+### Requirement: Going back
+Pressing the back button SHALL close the change's page and show the Changes view, with the tab the page was opened from selected and its list as it was when the page opened. Changes whose details showed in the list SHALL still show them.
+
+#### Scenario: Back to the Changes view
+- **GIVEN** the person opened the page for "add-data-worker" from the Active tab, where "update-readme" showed its details
+- **WHEN** the person presses the back button
+- **THEN** the Active tab shows, selected
+- **AND** "update-readme" still shows its details
+
+#### Scenario: Back to the archived changes
+- **GIVEN** the person opened an archived change's page from the Archived tab
+- **WHEN** the person presses the back button
+- **THEN** the Archived tab shows, selected
+
+### Requirement: Change page content
+Below its dashboard, which ends with its progress row, a change's page SHALL show the change's details as the Changes view shows them under the change's row: its artifact strip, which stays in place (see "Fixed title row and artifacts"), then its task groups and their tasks. The details SHALL start at the page's left edge, without the indent they have under a change's name in the list, and SHALL not end with the divider that ends them in the list.
+
+#### Scenario: Details on the page
+- **GIVEN** a change with tasks, whose second group holds its first unchecked task
+- **WHEN** its page shows
+- **THEN** the page shows its dashboard, which ends with its progress row, then its artifact strip, then its task groups
+- **AND** the second group is open and the others are collapsed
+
+#### Scenario: Details from the left edge
+- **GIVEN** the page for a change with tasks
+- **WHEN** the page shows
+- **THEN** its progress row, its artifact strip and its groups' buttons start at the page's left edge
+
+#### Scenario: A change without tasks
+- **GIVEN** a change without tasks
+- **WHEN** its page shows
+- **THEN** the page shows its artifact strip followed by "No tasks yet."
+
+### Requirement: An archived change's page
+An archived change's page SHALL show the change's name in its title row without the archive date that starts its folder's name, and that date in its dashboard (see "Change dashboard"). In everything but the dashboard's cells the page SHALL work as an active change's does.
+
+#### Scenario: The archive date
+- **GIVEN** the year is 2026, and an archived change is in the folder `2026-12-17-show-actual-changes`
+- **WHEN** its page shows
+- **THEN** the title row shows the back button, then "show-actual-changes"
+- **AND** the dashboard shows "Dec 17" under "Archived"
+
+#### Scenario: A long name
+- **GIVEN** an archived change whose name is longer than the title row has room for
+- **WHEN** its page shows
+- **THEN** the name is shortened with an ellipsis
+
+#### Scenario: Details on the page
+- **GIVEN** an archived change with every task checked
+- **WHEN** its page shows
+- **THEN** the page shows its dashboard, its artifact strip and its task groups, every group collapsed
+
+#### Scenario: An active change in a folder of the same name
+- **GIVEN** an active change and an archived one, both in a folder named `2026-12-17-tidy-up`
+- **WHEN** the person presses the open button in the archived change's row
+- **THEN** the page that opens shows the archived change's tasks, not the active one's
+
+### Requirement: A change no longer in the archive
+When the page of an archived change shows and a reload no longer finds the change among the archived ones, the page SHALL stay open, keep its title row and show, in place of the details, a warning titled "No longer in the archive" that reads "This change wasn't found in the last reload. It may have been moved or removed." When a later reload finds the change again, the page SHALL show its details again.
+
+#### Scenario: The change was moved
+- **GIVEN** the page of the archived change "show-actual-changes" shows
+- **WHEN** a reload finishes without it among the archived changes
+- **THEN** the page still shows "show-actual-changes" in its title row
+- **AND** a warning titled "No longer in the archive" takes the place of the details
+
+#### Scenario: The change comes back
+- **GIVEN** the page of the archived change "show-actual-changes" shows the "No longer in the archive" warning
+- **WHEN** a reload finishes with it among the archived changes
+- **THEN** the warning goes and the change's details show again
+
+## ADDED Requirements
+
+### Requirement: Change dashboard
+Between its title row and its artifact strip, a change's page SHALL show a dashboard: a row of cells, each a muted heading over a larger value, then the change's progress row. An active change's cells are "Updated", "Tasks", "Status" and, while it has an unchecked task, "Next"; an archived one's are "Archived", "Tasks" and "Status". In a narrow panel, the other values SHALL be shortened before "Tasks" or "Next". Once a reload no longer finds the change, no dashboard SHALL show.
+
+#### Scenario: A change under way
+- **GIVEN** an active change last edited three days ago, with 2 of its 11 tasks checked, the first unchecked one being 2.1
+- **WHEN** its page shows
+- **THEN** its dashboard shows "3d ago" under "Updated", "2/11" under "Tasks", "In progress" under "Status" and "2.1" under "Next"
+- **AND** the progress row under them reads "18%"
+
+#### Scenario: An archived change
+- **GIVEN** the year is 2026, and an archived change in the folder `2026-12-17-show-actual-changes` has 15 of its 15 tasks checked
+- **WHEN** its page shows
+- **THEN** its dashboard shows "Dec 17" under "Archived", "15" under "Tasks" and "Completed" under "Status", and nothing more but its progress row
+
+#### Scenario: A narrow panel
+- **GIVEN** a panel too narrow for every cell's text
+- **WHEN** a change's page shows
+- **THEN** the number of tasks and the next task's number show in full
+- **AND** the values that don't fit end in an ellipsis
+
+#### Scenario: A change no longer found
+- **GIVEN** the page for "add-data-worker" shows
+- **WHEN** a reload finishes without "add-data-worker" among the active changes
+- **THEN** its dashboard no longer shows
+
+### Requirement: Change dashboard's values
+"Updated" SHALL say how long ago a file in the change's folder last changed, and "Archived" the change's archive date (see "Archive dates in words"), or "Unknown" without one. "Tasks" SHALL show the task count as the change's row does, or "0" without tasks. "Status" SHALL read "Completed" once every task is checked, "No tasks" without tasks and "In progress" otherwise, or "Incomplete" for an archived change. "Next" SHALL show the number of the change's first unchecked task.
+
+#### Scenario: Every task checked
+- **GIVEN** an active change with 16 of its 16 tasks checked
+- **WHEN** its page shows
+- **THEN** its dashboard shows "16" under "Tasks" and "Completed" under "Status", with no "Next"
+
+#### Scenario: A change without tasks
+- **GIVEN** an active change without tasks
+- **WHEN** its page shows
+- **THEN** its dashboard shows "0" under "Tasks" and "No tasks" under "Status", with no "Next" and no progress row
+
+#### Scenario: Archived with tasks left
+- **GIVEN** an archived change with 2 of its 3 tasks checked
+- **WHEN** its page shows
+- **THEN** its dashboard shows "2/3" under "Tasks" and "Incomplete" under "Status", with no "Next"
+
+#### Scenario: A folder without a date
+- **GIVEN** an archived change in the folder `old-experiment`
+- **WHEN** its page shows
+- **THEN** its dashboard shows "Unknown" under "Archived"
+
+### Requirement: Archive dates in words
+A dashboard SHALL write an archive date as the short name of its month and its day, such as "Dec 17". The year SHALL follow when it isn't the current one, as in "Dec 17, 2025". A date in a folder's name that isn't a real one SHALL show as the name has it.
+
+#### Scenario: Archived in another year
+- **GIVEN** the year is 2027, and an archived change is in the folder `2026-12-17-show-actual-changes`
+- **WHEN** its page shows
+- **THEN** its dashboard shows "Dec 17, 2026" under "Archived"
+
+#### Scenario: A date that isn't a real one
+- **GIVEN** an archived change in the folder `2026-13-01-try-it`
+- **WHEN** its page shows
+- **THEN** its dashboard shows "2026-13-01" under "Archived"

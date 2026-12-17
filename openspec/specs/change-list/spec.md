@@ -1,16 +1,16 @@
 # change-list Specification
 
 ## Purpose
-The list of OpenSpec changes in the panel's Changes view: the active ones and, while the Archive button is on, the archived ones below them. It shows each change's progress at a glance and, on request, its planning artifacts and the tasks it is working through.
+The lists of OpenSpec changes in the panel's Changes view: the active ones on the Active tab and the archived ones on the Archived tab, each under a dashboard that sums it up. They show each change's progress at a glance and, on request, its planning artifacts and the tasks it is working through.
 
 ## Requirements
 
 ### Requirement: Change rows
-The Changes view SHALL show one row per active change. Each row shows a details button at the row's start, the change's name and, at the row's end, its task count followed by the count's progress line. The count reads `<checked>/<total>` in muted text, or only `<total>` in full color once every task is checked. Every change's name SHALL show as a link. A change without tasks SHALL show neither a count nor a progress line.
+The Active tab SHALL show one row per active change. Each row shows a details button at the row's start, the change's name and, at the row's end, its task count, the count's progress line and an open button. The count reads `<checked>/<total>` in muted text, or only `<total>` in the success color once every task is checked. The name SHALL show as plain text on one line, ending in an ellipsis when it is too long. A change without tasks SHALL show neither a count nor a progress line.
 
 #### Scenario: A row per change
 - **GIVEN** the panel has three active changes
-- **WHEN** the Changes view is shown
+- **WHEN** the Active tab is shown
 - **THEN** it shows three rows, one per change
 
 #### Scenario: Details button first
@@ -27,22 +27,22 @@ The Changes view SHALL show one row per active change. Each row shows a details 
 - **GIVEN** a change with 16 of its 16 tasks checked
 - **WHEN** its row is shown
 - **THEN** the row shows "16" after the change's name, not "16/16"
-- **AND** "16" shows in full color
+- **AND** "16" shows in the success color
 
 #### Scenario: A change without tasks
 - **GIVEN** a change with no tasks
 - **WHEN** its row is shown
 - **THEN** the row shows no count and no progress line
-- **AND** the change's name shows as a link, as other changes' names do
+- **AND** it still ends with an open button, as other changes' rows do
 
 #### Scenario: Long names
 - **GIVEN** a change whose name is longer than the row has room for
 - **WHEN** its row is shown
-- **THEN** the name is cut off where its room ends
-- **AND** the task count and its progress line keep their full width
+- **THEN** the name ends in an ellipsis, on a single line
+- **AND** the task count, its progress line and the open button keep their full width
 
 ### Requirement: Expanding a change
-Pressing a change row's details button SHALL show the change's details under its row, and pressing it again SHALL hide them. The button's accessible name SHALL read "Show details for <name>" while the details are hidden and "Hide details for <name>" while they show. Several changes can show their details at once. Pressing a change's name SHALL not show or hide its details; it opens the change's page instead.
+Pressing a change row's details button SHALL show the change's details under its row, and pressing it again SHALL hide them. The button's accessible name SHALL read "Show details for <name>" while the details are hidden and "Hide details for <name>" while they show. Several changes can show their details at once. Pressing a change's name SHALL do nothing.
 
 #### Scenario: Showing details
 - **GIVEN** a change whose details are hidden
@@ -59,42 +59,81 @@ Pressing a change row's details button SHALL show the change's details under its
 #### Scenario: Pressing the name
 - **GIVEN** a change whose details are hidden
 - **WHEN** the person presses the change's name
-- **THEN** the change's page opens
-- **AND** when the person goes back, the change's details are still hidden under its row
+- **THEN** the change's details stay hidden
+- **AND** its page does not open
 
 #### Scenario: The name of a change without tasks
 - **GIVEN** a change without tasks whose details are hidden
 - **WHEN** the person presses the change's name
-- **THEN** the change's page opens, as it does for a change with tasks
-- **AND** the change's details stay hidden under its row
+- **THEN** nothing changes, as for a change with tasks
 
 #### Scenario: Several changes expanded
 - **GIVEN** one change's details show
 - **WHEN** the person shows a second change's details
 - **THEN** both changes' details show
 
+### Requirement: Open button
+Every change's row, active or archived, SHALL end with an icon-only open button that opens the change's page. Its tooltip SHALL read "Open" and its accessible name "Open <name>", with the change's whole folder name. The open buttons SHALL sit in one column at the list's right edge, whether or not the changes have tasks.
+
+#### Scenario: Opening a change's page
+- **GIVEN** a change whose details are hidden
+- **WHEN** the person presses the open button in its row
+- **THEN** the change's page opens
+- **AND** when the person goes back, the change's details are still hidden under its row
+
+#### Scenario: Tooltip and name
+- **GIVEN** the archived change in the folder `2026-12-17-show-actual-changes`
+- **WHEN** the person points at or focuses its open button
+- **THEN** the button's tooltip reads "Open"
+- **AND** its accessible name reads "Open 2026-12-17-show-actual-changes"
+
+#### Scenario: A change without tasks
+- **GIVEN** one change with tasks and one without
+- **WHEN** their rows are shown
+- **THEN** both rows end with an open button, one right under the other
+
 ### Requirement: Artifact strip
-A change's details SHALL start with its planning artifacts (proposal, specs, design and tasks), in that order, on one row, each a pressable entry named after its artifact. Each entry SHALL take an equal share of the row and shorten its name with an ellipsis when its share is too narrow. The tasks entry SHALL show as the current one, its name in full color and the others' names muted. The entries of blocked and skipped artifacts SHALL be disabled.
+A change's details SHALL start with its planning artifacts on one row, each a pressable entry named after its artifact: Tasks first, then Proposal, Specs and Design. Each entry SHALL be as wide as its name needs, plus an equal share of the room left. When the names don't all fit, the longer ones SHALL be shortened first, with an ellipsis. The Tasks entry SHALL show as the current one, its name in full color and the others' muted. The entries of blocked and skipped artifacts SHALL be disabled.
 
 #### Scenario: Artifacts in progress
 - **GIVEN** a change whose proposal, specs and design are done and whose tasks artifact is ready
 - **WHEN** the person shows its details
-- **THEN** the details start with "proposal", "specs", "design" and "tasks" in that order, on one row
-- **AND** the tasks entry shows as the current one
+- **THEN** the details start with "Tasks", "Proposal", "Specs" and "Design" in that order, on one row
+- **AND** the Tasks entry shows as the current one
 - **AND** no entry is disabled
 
 #### Scenario: Blocked and skipped artifacts
 - **GIVEN** a change that skips specs and whose tasks artifact is blocked
 - **WHEN** the person shows its details
-- **THEN** the specs and tasks entries are disabled
-- **AND** the proposal and design entries are not
-- **AND** the tasks entry still shows as the current one
+- **THEN** the Specs and Tasks entries are disabled
+- **AND** the Proposal and Design entries are not
+- **AND** the Tasks entry still shows as the current one
 
 #### Scenario: A narrow panel
 - **GIVEN** a panel too narrow for every artifact's full name
 - **WHEN** the person shows a change's details
-- **THEN** the four entries stay on one row, equally wide
-- **AND** each name that does not fit ends in an ellipsis
+- **THEN** the four entries stay on one row
+- **AND** "Proposal", the longest name, ends in an ellipsis before the others are shortened
+
+### Requirement: Groups button in the list
+While a change's details show in the list, its artifact strip SHALL end with the groups button, after a divider. A press SHALL step that change's groups alone, as the groups button on its page does (see "Groups button's next step" in `change-page`). Without task groups, the strip SHALL show neither the button nor the divider, and its entries SHALL keep their places. A change without an artifact strip SHALL show no groups button in the list.
+
+#### Scenario: Stepping one change's groups
+- **GIVEN** two changes show their details, each with only the group holding its first unchecked task open
+- **WHEN** the person presses the first change's groups button
+- **THEN** every group of the first change opens
+- **AND** the second change's groups stay as they are
+
+#### Scenario: No task groups
+- **GIVEN** a change with artifacts and no task groups
+- **WHEN** the person shows its details
+- **THEN** its artifact strip shows no groups button and no divider
+- **AND** its entries are as wide as those of a change with task groups
+
+#### Scenario: No artifact strip
+- **GIVEN** a change on a schema other than spec-driven, with task groups
+- **WHEN** the person shows its details in the list
+- **THEN** they show no groups button
 
 ### Requirement: Task groups
 Below the artifact strip and the change's progress row, a change's details SHALL list the change's task groups in their order in the change's task list. Each group row shows the group's title, its leading number muted, and at the row's end its count of checked tasks and the count's progress line, in the same form as a change row's. A group without any tasks SHALL not be shown.
@@ -102,7 +141,7 @@ Below the artifact strip and the change's progress row, a change's details SHALL
 #### Scenario: Group rows
 - **GIVEN** a change whose task list has the groups "1. Worker entry" with 2 of 2 tasks checked and "2. Load changes" with 0 of 4 tasks checked
 - **WHEN** the person shows its details
-- **THEN** a row for "1. Worker entry" showing "2" in full color and a full progress line comes before a row for "2. Load changes" showing a muted "0/4" and an empty progress line
+- **THEN** a row for "1. Worker entry" showing "2" in the success color and a full progress line comes before a row for "2. Load changes" showing a muted "0/4" and an empty progress line
 
 #### Scenario: A group's number
 - **GIVEN** a group titled "1. Worker entry"
@@ -177,18 +216,18 @@ When a change has no task groups to show, its details SHALL show the line "No ta
 - **THEN** the details show the artifact strip followed by "No tasks yet."
 
 ### Requirement: Changes without artifacts
-A change without artifacts to show, such as one on a schema other than spec-driven, SHALL show no artifact strip, in the list or on its page. Its details SHALL start with its progress row, or with "No tasks yet." when it has no tasks.
+A change without artifacts to show, such as one on a schema other than spec-driven, SHALL show no artifact strip, in the list or on its page. In the list, its details SHALL start with its progress row, or with "No tasks yet." when it has no tasks.
 
 #### Scenario: A change on another schema
 - **GIVEN** a change on a schema other than spec-driven, with 1 of its 3 tasks checked
 - **WHEN** the person shows its details
 - **THEN** no artifact strip shows
-- **AND** its details start with its progress row, reading "1/3 · 33%"
+- **AND** its details start with its progress row, reading "33%"
 
 #### Scenario: On its page
 - **GIVEN** a change on a schema other than spec-driven
 - **WHEN** the person opens its page
-- **THEN** no artifact strip shows under the title row
+- **THEN** no artifact strip shows under its dashboard
 
 #### Scenario: Without tasks either
 - **GIVEN** a change on a schema other than spec-driven, without tasks
@@ -271,33 +310,39 @@ Each count in the list, a change's and its groups' alike, SHALL be followed by a
 - **THEN** its line is not full
 
 ### Requirement: Progress lines in one column
-The progress lines of every count in the list, a change's and its groups' alike, SHALL sit in one column at the list's right edge, the column of the tasks' details expanders, so counts of different lengths end at the same place.
+The progress lines of every count in the list, a change's and its groups' alike, SHALL sit in one column, right before the open buttons at the list's right edge, so counts of different lengths end at the same place. The tasks' details expanders SHALL sit in the open buttons' column. On a change's page, which has no open buttons, the groups' progress lines SHALL sit at the right edge, in the expanders' column.
 
 #### Scenario: Progress lines lined up
 - **GIVEN** a change showing "2/11", whose details show a group showing "2" and an open group showing "0/4"
 - **WHEN** the list is shown
 - **THEN** the three counts' progress lines line up in one column
+- **AND** the change's open button and the open group's tasks' details expanders line up in the next one, at the right edge
+
+#### Scenario: On a change's page
+- **GIVEN** a change with an open group
+- **WHEN** its page shows
+- **THEN** its groups' progress lines line up at the right edge
 - **AND** the open group's tasks' details expanders sit in that same column
 
 ### Requirement: Change progress row
-Below the artifact strip, the details of a change with tasks SHALL show a progress row: a progress line as wide as the strip, filled as a count's line is, followed by "<checked>/<total> · <percent>%", where the percent is the share the line shows, rounded to a whole number. The numbers SHALL be muted until every task is checked and then show in full color, and the dot between them SHALL stay muted. A change without tasks SHALL show no progress row.
+Below the artifact strip, the details of a change with tasks SHALL show a progress row in the list: a progress line filled as a count's line is, then "<percent>%", the share the line shows, rounded to a whole number. The two together SHALL be as wide as the strip. The percentage SHALL be muted until every task is checked and then show in the success color. A change without tasks SHALL show no progress row. On a change's page, the row SHALL show in the dashboard instead.
 
 #### Scenario: Work under way
 - **GIVEN** a change with 2 of its 11 tasks checked
 - **WHEN** the person shows its details
-- **THEN** a progress row reading "2/11 · 18%" comes directly after the artifact strip and before the first group
-- **AND** its numbers are muted
+- **THEN** a progress row reading "18%" comes directly after the artifact strip and before the first group
+- **AND** "18%" is muted
 
 #### Scenario: Every task checked
 - **GIVEN** a change with 16 of its 16 tasks checked
 - **WHEN** the person shows its details
-- **THEN** the progress row shows a full line and reads "16/16 · 100%"
-- **AND** "16/16" and "100%" show in full color while the dot between them is muted
+- **THEN** the progress row shows a full line and reads "100%"
+- **AND** "100%" shows in the success color
 
 #### Scenario: A share that rounds to an end
 - **GIVEN** a change with 1 of its 300 tasks checked, and another with 299 of its 300 tasks checked
 - **WHEN** the person shows both changes' details
-- **THEN** their progress rows read "1/300 · 1%" and "299/300 · 99%"
+- **THEN** their progress rows read "1%" and "99%"
 
 #### Scenario: A change without tasks
 - **GIVEN** a change with no tasks
@@ -343,60 +388,13 @@ While a change's details show, they SHALL end with a divider across the list, be
 - **WHEN** the list is shown
 - **THEN** its details end with a divider
 
-### Requirement: Archive button
-The Changes view's title row SHALL hold a text button reading "Archive", at the row's end or right before the changes button while that shows. Pressing it SHALL add the archived changes to the list, and pressing it again SHALL take them away. It SHALL be filled while they show. Its tooltip SHALL read "Show archived changes" while they are hidden and "Hide archived changes" while they show. It SHALL show in no other view and on no change's page.
-
-#### Scenario: Showing archived changes
-- **GIVEN** the Changes view lists active changes, with the archived ones hidden
-- **WHEN** the person presses "Archive"
-- **THEN** the archived changes show below the active ones
-- **AND** the button is filled
-
-#### Scenario: Hiding archived changes
-- **GIVEN** the archived changes show
-- **WHEN** the person presses "Archive"
-- **THEN** the list shows the active changes only
-- **AND** the button is no longer filled
-
-#### Scenario: The button's tooltip
-- **GIVEN** the archived changes are hidden
-- **WHEN** the person points at or focuses the Archive button
-- **THEN** its tooltip reads "Show archived changes"
-
-#### Scenario: No active change
-- **GIVEN** a worktree with no active change and six archived ones
-- **WHEN** the person presses "Archive"
-- **THEN** the six archived changes take the place of the empty state
-
-#### Scenario: Elsewhere in the panel
-- **WHEN** the Specs view or a change's page shows
-- **THEN** no Archive button shows
-
-### Requirement: Remembered Archive choice
-Archived changes SHALL stay hidden until the person first presses the Archive button. From then on the panel SHALL open with them shown or hidden as the person last left them, across panel reloads and Orca restarts. One choice SHALL cover both the sample changes and the worktree's changes.
-
-#### Scenario: First show
-- **GIVEN** the person has never pressed the Archive button
-- **WHEN** the panel is shown
-- **THEN** the list shows active changes only
-
-#### Scenario: After a restart
-- **GIVEN** the person left the archived changes showing
-- **WHEN** Orca restarts and the panel is shown again
-- **THEN** the archived changes show
-
-#### Scenario: Switching the data
-- **GIVEN** the sample changes show, the archived ones included
-- **WHEN** the person switches to the worktree's changes
-- **THEN** the worktree's archived changes show below its active ones
-
 ### Requirement: Archived change rows
-While archived changes show, the list SHALL show one row per archived change below the active changes, in the same form as an active change's row: a details button, the name as a link that opens the change's page, and the task count with its progress line. Before the name, the row SHALL show the archive date, muted, taken from the start of the change's folder name. The details button's accessible name SHALL use the whole folder name.
+The Archived tab SHALL show one row per archived change, in the same form as an active change's row: a details button, the name, the task count with its progress line, and an open button. Before the name, the row SHALL show the archive date, muted, taken from the start of the change's folder name. The accessible names of the two buttons SHALL use the whole folder name.
 
 #### Scenario: An archived change's row
 - **GIVEN** an archived change in the folder `2026-12-17-show-actual-changes`, with 15 of its 15 tasks checked
-- **WHEN** the archived changes show
-- **THEN** its row shows "2026-12-17" muted, then "show-actual-changes" as a link, then "15" and a full progress line
+- **WHEN** the Archived tab is shown
+- **THEN** its row shows "2026-12-17" muted, then "show-actual-changes", then "15", a full progress line and an open button
 
 #### Scenario: The details button's name
 - **GIVEN** the archived change in the folder `2026-12-17-show-actual-changes`, whose details are hidden
@@ -405,14 +403,14 @@ While archived changes show, the list SHALL show one row per archived change bel
 
 #### Scenario: A folder without a date
 - **GIVEN** an archived change in the folder `old-experiment`
-- **WHEN** the archived changes show
+- **WHEN** the Archived tab is shown
 - **THEN** its row shows the name "old-experiment" with no date before it
 
 #### Scenario: A long name
 - **GIVEN** an archived change whose name is longer than the row has room for
 - **WHEN** its row is shown
-- **THEN** the name is cut off where its room ends
-- **AND** the date and the task count keep their full width
+- **THEN** the name ends in an ellipsis, on a single line
+- **AND** the date, the task count and the open button keep their full width
 
 #### Scenario: Showing its details
 - **GIVEN** an archived change whose details are hidden
@@ -420,14 +418,14 @@ While archived changes show, the list SHALL show one row per archived change bel
 - **THEN** its artifact strip, progress row and task groups show under its row, as an active change's do
 
 #### Scenario: Opening its page
-- **WHEN** the person presses an archived change's name
+- **WHEN** the person presses an archived change's open button
 - **THEN** the change's page opens
 
 #### Scenario: An active change in a folder of the same name
 - **GIVEN** an active change and an archived one, both in a folder named `2026-12-17-tidy-up`, and both with their details hidden
 - **WHEN** the person shows the archived change's details
-- **THEN** both changes still have their rows
-- **AND** the active change's details stay hidden
+- **THEN** they show on the Archived tab
+- **AND** the active change's details stay hidden on the Active tab
 
 ### Requirement: Archived changes start closed
 An archived change's details SHALL stay hidden until the person shows them, even when it has unchecked tasks and no active change does.
@@ -437,20 +435,6 @@ An archived change's details SHALL stay hidden until the person shows them, even
 - **WHEN** the archived changes show
 - **THEN** its row shows "2/3"
 - **AND** its details stay hidden
-
-### Requirement: No archived changes
-While the Archive button is on and there is no archived change, the list SHALL show the line "No archived changes yet." below the active changes. With no active change either, the Changes view SHALL show its empty state instead of that line.
-
-#### Scenario: Active changes only
-- **GIVEN** a worktree with two active changes and no archived one
-- **WHEN** the person presses "Archive"
-- **THEN** the line "No archived changes yet." shows below the two changes
-
-#### Scenario: No changes at all
-- **GIVEN** a worktree with no active change and no archived one
-- **WHEN** the person presses "Archive"
-- **THEN** the Changes view shows its empty state
-- **AND** the line "No archived changes yet." doesn't show
 
 ### Requirement: Limit on archived changes
 The list SHALL show at most the 100 newest archived changes, or fewer when their task lists are too large to read at once. While some are left out, a muted line under the archived changes SHALL say how many older ones there are.
@@ -478,7 +462,7 @@ The list SHALL show at most the 100 newest archived changes, or fewer when their
 - **AND** the line under them counts the rest
 
 ### Requirement: Changes button
-While the list shows an active change, the Changes view's title row SHALL end with the changes button. It steps the active changes' details through three states: only the first incomplete change's shown, then every active change's, then none, and round again. The first incomplete change is the first active one with an unchecked task. Without one, a press SHALL show every active change's details while any are hidden.
+While the Active or the Archived tab lists a change, the row of tabs SHALL end with the changes button, after a divider. It steps the details of the changes listed there through three states: only the first incomplete change's shown, then every change's, then none, and round again. The first incomplete change is the first active one with an unchecked task. Without one, and so always on the Archived tab, a press SHALL show every change's details while any are hidden.
 
 #### Scenario: Stepping through the changes
 - **GIVEN** three active changes, the second of which has the first unchecked task, with only that change's details shown
@@ -492,27 +476,137 @@ While the list shows an active change, the Changes view's title row SHALL end wi
 - **WHEN** the person presses the changes button
 - **THEN** both changes' details show
 
+#### Scenario: Stepping through the archived changes
+- **GIVEN** three archived changes, one of them with an unchecked task, whose details are all hidden
+- **WHEN** the person presses the changes button on the Archived tab twice
+- **THEN** the first press shows every archived change's details
+- **AND** the second press hides them all
+
 #### Scenario: Only archived changes
-- **GIVEN** a worktree with no active change, whose archived changes show
-- **WHEN** the person looks at the title row
-- **THEN** it ends with the Archive button, and no changes button shows
+- **GIVEN** a worktree with no active change and six archived ones
+- **WHEN** the person looks at the Active tab and then at the Archived one
+- **THEN** the row of tabs ends with the changes button on the Archived tab
+- **AND** it shows neither the button nor a divider on the Active tab
 
-### Requirement: Changes button and archived changes
-The changes button SHALL never show an archived change's details. When a press shows every active change's details, the archived changes' SHALL stay as they are; any other press SHALL hide them. While archived changes show, the button's tooltip SHALL read "Expand all active" in place of "Expand all", and its accessible name "Expand all active changes" in place of "Expand all changes".
+### Requirement: Changes button's next step
+A press of the changes button SHALL move on from the details as they show, however they were last shown or hidden: while the first incomplete change's are hidden, it SHALL show them, with only that change's current group open, and hide the others'; while they show and another change's don't, it SHALL show every change's; while every change's show, it SHALL hide them all. It SHALL leave the changes on the other tab as they are.
 
-#### Scenario: Expanding with archived changes showing
-- **GIVEN** two active changes and three archived ones show, with only the first incomplete change's details shown
+#### Scenario: Following the changes' own buttons
+- **GIVEN** three active changes, the second of which has the first unchecked task
+- **AND** the person hid that change's details and showed the first one's with their own buttons
 - **WHEN** the person presses the changes button
-- **THEN** both active changes' details show
-- **AND** the archived changes' details stay hidden
+- **THEN** the second change's details show
+- **AND** the first change's details are hidden
 
-#### Scenario: Collapsing with archived changes showing
-- **GIVEN** every active change's details and one archived change's details show
+#### Scenario: Back to the current group
+- **GIVEN** every change's details are hidden, and the person had opened every group of the first incomplete change
 - **WHEN** the person presses the changes button
-- **THEN** no change's details show, active or archived
+- **THEN** that change's details show, with only the group holding its first unchecked task open
 
-#### Scenario: Tooltip with archived changes showing
-- **GIVEN** two active changes, with only the first incomplete one's details shown
-- **AND** the archived changes show
+#### Scenario: The other tab's changes
+- **GIVEN** every active change's details show
+- **WHEN** the person shows every archived change's details on the Archived tab and then hides them again
+- **THEN** the active changes' details still show on the Active tab
+
+### Requirement: Changes button's tooltip and name
+The changes button's tooltip SHALL name what a press does next, "Expand first incomplete", "Expand all" or "Collapse all", and its accessible name SHALL read "Expand the first incomplete change", "Expand all changes" or "Collapse all changes". With a single change listed, showing the first incomplete change's details shows every change's, so the button SHALL say "Expand all".
+
+#### Scenario: Tooltip and name
+- **GIVEN** three active changes, with only the first incomplete one's details shown
+- **WHEN** the person points at or focuses the changes button
+- **THEN** its tooltip reads "Expand all"
+- **AND** its accessible name reads "Expand all changes"
+
+#### Scenario: A single change
+- **GIVEN** one active change, with unchecked tasks and its details hidden
 - **WHEN** the person points at the changes button
-- **THEN** its tooltip reads "Expand all active"
+- **THEN** its tooltip reads "Expand all", not "Expand first incomplete"
+
+### Requirement: Expanding only what fits
+Orca draws a panel only up to a certain size. When the details of every listed change wouldn't fit in it, a press of the changes button that shows every change's SHALL show those of the first changes that fit, at least one, and hide the others'. Its tooltip SHALL then read "Expand first <number>" and its accessible name "Expand the first <number> changes". Once those changes' details show, a press SHALL hide every change's.
+
+#### Scenario: Many archived changes
+- **GIVEN** 100 archived changes, with room for the details of only the first 17
+- **WHEN** the person points at the changes button and presses it
+- **THEN** its tooltip read "Expand first 17"
+- **AND** the first 17 changes' details show, and the others' stay hidden
+
+#### Scenario: Hiding them again
+- **GIVEN** the changes button showed the details of the first 17 of 100 changes
+- **WHEN** the person presses it again
+- **THEN** no change's details show
+
+### Requirement: List dashboard
+Between the tabs and the list, the Active and Archived tabs SHALL show a dashboard that sums up the list: a row of cells, each a muted heading over a larger value, and under them a progress row for the tasks of all the changes listed, in the form of a change's own. The Active tab's cells are "Updated", "Changes", "Done" and "Tasks"; the Archived tab's are "Last archived", "Changes" and "Tasks". In a narrow panel, the time or the date SHALL end in an ellipsis before any number is shortened.
+
+#### Scenario: The active changes' dashboard
+- **GIVEN** three active changes, one of them with every task checked, the last of them edited two days ago, and 5 of their 9 tasks checked
+- **WHEN** the Active tab is shown
+- **THEN** its dashboard shows "2d ago" under "Updated", "3" under "Changes", "1" under "Done" and "5/9" under "Tasks"
+- **AND** the progress row under them reads "56%"
+
+#### Scenario: The archived changes' dashboard
+- **GIVEN** four archived changes, the newest archived on December 17 of the current year, with 6 of their 8 tasks checked
+- **WHEN** the Archived tab is shown
+- **THEN** its dashboard shows "Dec 17" under "Last archived", "4" under "Changes" and "6/8" under "Tasks"
+- **AND** the progress row under them reads "75%"
+
+#### Scenario: An empty list
+- **GIVEN** a worktree with no active change
+- **WHEN** the Active tab is shown
+- **THEN** its dashboard shows "–" under "Updated", and "0" under "Changes", "Done" and "Tasks"
+- **AND** the progress row shows an empty line and a muted "0%"
+
+#### Scenario: A narrow panel
+- **GIVEN** a panel too narrow for every cell's text
+- **WHEN** the Active tab is shown
+- **THEN** the time under "Updated" ends in an ellipsis
+- **AND** the numbers show in full
+
+### Requirement: List dashboard's values
+"Updated" SHALL say how long ago a file of any active change last changed, and "Last archived" the newest archive date, written as on a change's page, or "Unknown" when no archived change has one. "Changes" SHALL count the tab's changes, including older archived ones left out of the list. "Done" SHALL count the active changes with every task checked. "Tasks" SHALL count the listed changes' tasks, as `<checked>/<total>`, or only `<total>` once every task is checked.
+
+#### Scenario: Every task checked
+- **GIVEN** archived changes with 92 of their 92 tasks checked
+- **WHEN** the Archived tab is shown
+- **THEN** its dashboard shows "92" under "Tasks"
+- **AND** the progress row shows a full line, and "100%" in the success color
+
+#### Scenario: A change without tasks
+- **GIVEN** two active changes, one with every task checked and one without tasks
+- **WHEN** the Active tab is shown
+- **THEN** its dashboard shows "2" under "Changes" and "1" under "Done"
+
+#### Scenario: Older changes left out
+- **GIVEN** a worktree with 112 archived changes, of which the list shows 100
+- **WHEN** the Archived tab is shown
+- **THEN** its dashboard shows "112" under "Changes"
+- **AND** "Tasks" counts the tasks of the 100 listed ones
+
+#### Scenario: No archive date
+- **GIVEN** a worktree whose only archived change is in the folder `old-experiment`
+- **WHEN** the Archived tab is shown
+- **THEN** its dashboard shows "Unknown" under "Last archived"
+
+### Requirement: When the list dashboard shows
+The dashboard SHALL show once the tab's changes have been read, and SHALL keep the last numbers read while a later read runs or after one fails. Before a first read has worked, while there is nowhere to read changes from, and on the Specs tab, no dashboard SHALL show. The tabs SHALL stay in place as it comes and goes.
+
+#### Scenario: During the first read
+- **GIVEN** the Active tab shows the busy indicator of its first read, with no dashboard
+- **WHEN** the read finishes
+- **THEN** the dashboard shows between the tabs and the list
+- **AND** the tabs stay where they were
+
+#### Scenario: A later read that fails
+- **GIVEN** the Active tab shows its dashboard
+- **WHEN** a read of the active changes fails
+- **THEN** the dashboard still shows the numbers of the last read that worked
+
+#### Scenario: Nowhere to read from
+- **GIVEN** the focused worktree has no `openspec` folder
+- **WHEN** the Active or the Archived tab shows its empty state
+- **THEN** no dashboard shows
+
+#### Scenario: On the Specs tab
+- **WHEN** the Specs tab is selected
+- **THEN** no dashboard shows
