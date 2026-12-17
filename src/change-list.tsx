@@ -48,6 +48,14 @@ export function changeListState(): ChangeListState {
 const slot = 24
 
 /**
+ * The space before the open button that ends a change's row: 2px. An `xs` icon button draws its
+ * 12px icon 6px in, and the open icon's left stroke starts 1px into that, so a count's progress line
+ * ends 9px from the icon, about as far as the count's text ends from the line: 8px, plus the room a
+ * digit keeps on its right.
+ */
+const openGap = 2
+
+/**
  * The width of a task's mark: the 12px mark, drawn from the box's left edge, then the 4px gap that
  * also separates a task's number from its text.
  */
@@ -217,9 +225,9 @@ export function countLabel(checked: number, total: number): string {
  * A count keyed `key` (see `countLabel`): 12px text, muted until every task is checked and then green, then,
  * 8px on, a small progress line as wide as a task's details expander and ending at the right edge
  * as the expanders do, so every count's text ends at the same place and its line spans the
- * expanders' column. Among the archived changes, whose rows end with a button, every line ends
- * before that button's column instead. No border or fill. A change without tasks shows no count at
- * all.
+ * expanders' column. In the list, whose rows end with an open button, every line ends 2px before
+ * that button's column instead (see `openGap`). No border or fill. A change without tasks shows no
+ * count at all.
  */
 function countBadge(key: string, checked: number, total: number): OrcaNode {
   return (
@@ -319,8 +327,8 @@ function progressLine(checked: number, total: number, size: Pick<BoxProps, 'widt
  * groups and tasks opened after that.
  */
 function countThatFit(changes: readonly Change[], groupChoices: Readonly<Record<string, boolean>>): number {
-  // The panel around the rows takes less than 100, and a change's own row 17.
-  let room = 5000 - 500 - 100 - 17 * changes.length
+  // The panel around the rows takes less than 100, and a change's own row 18.
+  let room = 5000 - 500 - 100 - 18 * changes.length
   for (const [index, change] of changes.entries()) {
     const groups = shownGroups(change)
     const openTasks = groups.filter((group) => isOpen(groupChoices, change, group)).flatMap(({ tasks }) => tasks)
@@ -617,9 +625,9 @@ export function artifactStrip({
  * list, while the change's page passes 0, so they start at its left edge. A task's mark starts 1px before its
  * group's title, so its left edge sits under the title's first letter; "No tasks yet." starts where
  * the title does. The groups' counts end `countInset` in from the right edge: by default at the edge,
- * and 24px in in the list, where a change's own count comes before a button, so that they stay under
- * it. The rows end with the last task or "No tasks yet.": whoever draws them adds any divider after
- * them.
+ * and 26px in in the list, where a change's own count comes 2px before a 24px button (see `openGap`),
+ * so that they stay under it. The rows end with the last task or "No tasks yet.": whoever draws them
+ * adds any divider after them.
  *
  * Keys start with `id`, and `<change>` in them is the change's key (see `changeKey`): the strip's own
  * (see `artifactStrip`); `<id>-progress-<change>` for its progress line's row and, without a strip,
@@ -791,8 +799,9 @@ function emptyState(id: string, archived: boolean, onSwitchArchive: () => void):
  * The active changes or, with `archived`, the archived ones: a list holds one kind, never both. Each
  * is a 24px row: a details button at the left edge (a chevron like a group's, right while closed and
  * down while open), the change's name in 12px text, shortened with an ellipsis when it is too long,
- * and, at the right end, its task count, a small progress line and an open button. A change without
- * tasks shows no count. The details button shows the change's details (see `changeDetails`) under its
+ * and, at the right end, its task count, a small progress line and, 2px on, an open button (see
+ * `openGap`). A change without tasks shows no count, and its name ends 2px before the open button
+ * just the same. The details button shows the change's details (see `changeDetails`) under its
  * row; the open button calls `onOpen` with the change's key, to open the change's page. An open
  * change's details end with a divider, Orca's Separator, with 4px of space above and below it, before
  * the next change's row.
@@ -839,7 +848,8 @@ export function changeList({
   const choices = read(state.detailChoices)
 
   // A change without tasks shows no count. The button that starts the row shows or hides the details
-  // under it, and the one that ends it opens the change's page.
+  // under it, and the one that ends it, 2px after the count or the name (see `openGap`), opens the
+  // change's page.
   const changeRow = (change: Change, detailsOpen: boolean): OrcaNode => {
     const key = changeKey(change)
     const noTasks = change.totalTasks === 0
@@ -868,6 +878,7 @@ export function changeList({
             {noTasks ? null : countBadge(`${id}-count-${key}`, change.completedTasks, change.totalTasks)}
           </Row>
         </Box>
+        {indent(openGap)}
         <IconButton
           key={`${id}-open-${key}`}
           icon="open-external"
@@ -888,7 +899,7 @@ export function changeList({
       changeRow(change, detailsOpen),
       ...(detailsOpen
         ? [
-            ...changeDetails({ id, change, state, countInset: slot }),
+            ...changeDetails({ id, change, state, countInset: openGap + slot }),
             <Box key={`${id}-end-${changeKey(change)}`} paddingY="xs">
               <Separator />
             </Box>
