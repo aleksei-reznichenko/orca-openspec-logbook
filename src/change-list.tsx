@@ -492,7 +492,9 @@ export function artifactStrip({
  * A change's details, as the rows that show under its row in the list:
  * - its planning artifacts, under the change's name (see `artifactStrip`), with 4px above and
  *   below. Without `strip`, as the change's page asks, they are left out: the page pins them
- *   under its title instead, as the views are pinned under the worktree's;
+ *   under its title instead, as the views are pinned under the worktree's. A change without
+ *   artifacts, such as one on a schema other than spec-driven, has no strip either, and its
+ *   details start as a page's do;
  * - under them and as wide as their strip, a progress line filled to the share of the change's
  *   tasks that are checked, then its checked and total tasks and that share, as "2/11 · 18%", or
  *   once every task is checked the total alone, as "16", as a count shows it. It has no padding:
@@ -538,6 +540,8 @@ export function changeDetails({
   const choices = read(state.groupChoices)
   const taskDetails = read(state.taskDetails)
   const at = detailIndents(inset)
+  // A change without artifacts has no strip to show, so its details start as a page's do.
+  const withStrip = strip && change.artifacts.length > 0
 
   // A group, 14px in: its chevron starting where the change's name does, then its title, its
   // number muted and the rest in the same colour as a change's name, and its count at the right
@@ -648,11 +652,11 @@ export function changeDetails({
             inset: at.strip,
             paddingY: 'none'
           }),
-          ...(strip ? [] : [topLineSpace(`${id}-space-${change.name}`)])
+          ...(withStrip ? [] : [topLineSpace(`${id}-space-${change.name}`)])
         ]
       : []
   const head = [
-    ...(strip ? [artifactStrip({ id, change, state, inset: at.strip, paddingY: 'xs' })] : []),
+    ...(withStrip ? [artifactStrip({ id, change, state, inset: at.strip, paddingY: 'xs' })] : []),
     ...progress
   ]
   const groups = shownGroups(change)

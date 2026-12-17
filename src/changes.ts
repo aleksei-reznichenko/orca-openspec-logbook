@@ -1,8 +1,8 @@
 /**
- * OpenSpec changes as the panel draws them. The fields mirror the `openspec` CLI's JSON (2.4.1) so
- * the plugin's worker can pass them through: a change's summary is an entry of `openspec list
- * --json`, its artifacts come from `openspec status --change <name> --json`, and its task groups
- * are its `tasks.md`, parsed.
+ * OpenSpec changes as the panel draws them. The plugin's worker reads them from the focused
+ * worktree's `openspec/changes` folder (src/scan.ts), and their fields match the `openspec` CLI's
+ * JSON (2.4.1): a change's summary is its entry in `openspec list --json`, its artifacts are what
+ * `openspec status --change <name> --json` reports, and its task groups are its `tasks.md`, parsed.
  */
 
 /** A planning artifact's state, as `openspec status` reports it. */
@@ -10,9 +10,9 @@ export type ArtifactStatus = 'done' | 'ready' | 'blocked' | 'skipped'
 
 /** One `- [ ] X.Y …` line of `tasks.md`. */
 export type Task = {
-  /** The task's number, such as "2.1". */
+  /** The task's number, such as "2.1", or its position in the change, from 1, when its text starts with none. */
   id: string
-  /** The task's full text after its number, continuation lines included. The list shows its first line. */
+  /** The task's full text after its number, with its continuation lines joined by line breaks. The list shows its first line. */
   text: string
   done: boolean
 }

@@ -1,0 +1,41 @@
+// The plugin's worker. Orca starts it on the panel's first `plugin.request`, transpiling this file
+// as it loads, and runs it in a Node.js process of its own with the person's access. It reads only
+// the focused worktree's `openspec` folder: it writes nothing and starts no process.
+import { stat } from 'node:fs/promises'
+import type { OrcaWorkerApi } from 'orca/worker'
+import type { ChangesAnswer } from './protocol'
+import { readChanges } from './scan'
+
+/** Whether `path` is a folder: `false` when nothing is there or it is a file. */
+async function isFolder(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory()
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === 'ENOENT') return false
+    throw error
+  }
+}
+
+export default function activate(orca: OrcaWorkerApi): void {
+  // Answers the panel with what the focused worktree holds. An error other than a missing file,
+  // such as a folder the person's account may not read, rejects the panel's request with its
+  // message, which the panel shows.
+  orca.panels.handle('openspec.changes', async (): Promise<ChangesAnswer> => {
+    // Orca's context names the focused workspace but not its folder; `workspace.list` has both,
+    // under the same id.
+    const context = await orca.host.call('workspace.readContext')
+    const id = context?.workspaceId
+    if (!id) return { kind: 'no-worktree' }
+    const { workspaces, truncated } = await orca.host.call('workspace.list')
+    const row = workspaces.find((workspace) => workspace.id === id)
+    if (!row) {
+      orca.log(`openspec.changes: workspace.list has no workspace ${id}${truncated ? ' (the list was cut short)' : ''}`)
+      return { kind: 'no-worktree' }
+    }
+    // A worktree on another host (`ssh:…`, `runtime:…`) isn't on this machine's disk.
+    if (row.hostId !== null && row.hostId !== 'local') return { kind: 'remote' }
+    const openspec = `${row.path}/openspec`
+    if (!(await isFolder(openspec))) return { kind: 'no-openspec' }
+    return { kind: 'changes', changes: await readChanges(`${openspec}/changes`) }
+  })
+}

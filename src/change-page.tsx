@@ -63,7 +63,8 @@ export function changePageTitle({
  * main layout: the strip the list shows under the change's row (see `artifactStrip`), from the left
  * edge and with no padding. The page keeps it 4px from the title above and from its body below, so
  * the progress line that starts the body sits 4px under the artifacts, as it does under the strip
- * in the list.
+ * in the list. A change without artifacts, such as one on a schema other than spec-driven, has none
+ * to pin: it draws nothing, and the page leaves it out.
  */
 export function changePageArtifacts({
   id,
@@ -74,7 +75,7 @@ export function changePageArtifacts({
   change: Change
   state: ChangeListState
 }): OrcaNode {
-  return artifactStrip({ id, change, state, inset: 0, paddingY: 'none' })
+  return change.artifacts.length > 0 ? artifactStrip({ id, change, state, inset: 0, paddingY: 'none' }) : null
 }
 
 /**

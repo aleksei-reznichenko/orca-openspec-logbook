@@ -580,9 +580,10 @@ test("keeps the top progress line 4px from the switchers above and from the cont
   /** The box keyed `key` as [its height, whether it keeps it, its children]: a 4px space is [4, false, 0]. */
   const space = (key: string) => [node(key)?.props?.height, node(key)?.props?.shrink, boxes(node(key)?.children).length]
 
-  // The Changes view: the panel's 4px gap between the views and the body, which the line starts,
-  // with no padding; then a 4px space and the first change's row, in the same box with no gap.
-  assert.deepEqual(root(), [['header', 'top-views', 'body'], 'sm'])
+  // The Changes view, under the sample changes' title row: the panel's 4px gap between the views and
+  // the body, which the line starts, with no padding; then a 4px space and the first change's row, in
+  // the same box with no gap.
+  assert.deepEqual(root(), [['header', 'worktree-title', 'top-views', 'body'], 'sm'])
   assert.deepEqual([childKeys('body'), childKeys('changes-list')[0], node('body')?.props?.paddingY], [['changes-list'], 'changes-rows', undefined])
   assert.deepEqual(
     [node('changes-overall')?.props?.paddingY, node('changes-rows')?.props?.gap, childKeys('changes-rows').slice(0, 3)],
@@ -957,6 +958,39 @@ test('says "No tasks yet." under the artifacts of a change without task groups',
   assert.equal(text(view, 'changes-no-tasks-add-view-switcher'), 'No tasks yet.')
   const line = nodes(view).find((node) => node.key === 'changes-no-tasks-add-view-switcher')
   assert.equal((line?.children?.[0] as TreeSnapshot | undefined)?.props?.width, 38, 'where group titles start')
+  await done(view)
+})
+
+// Changes without artifacts, such as those on a schema other than spec-driven.
+
+test('starts the details of a change without artifacts with its progress row, as a page does, or with "No tasks yet."', async () => {
+  const view = await mountWith([
+    change('try-research', [group('Tasks', task('1', true), task('2', false), task('3', false))], []),
+    change('try-notes', [], [])
+  ])
+  await showDetails(view, 'try-research')
+  await showDetails(view, 'try-notes')
+  // No strip: the progress row comes right under the change's row, with 4px under it, as on a
+  // change's page; a change without tasks either shows only "No tasks yet.".
+  const rows = nodes(view).find((node) => node.key === 'changes-rows')
+  assert.deepEqual(boxes(rows?.children).map((row) => row.key), [
+    'changes-overall',
+    'changes-overall-space',
+    'changes-row-try-research',
+    'changes-progress-try-research',
+    'changes-space-try-research',
+    'changes-group-try-research:1',
+    'changes-task-try-research:1:1',
+    'changes-task-try-research:1:2',
+    'changes-task-try-research:1:3',
+    'changes-end-try-research',
+    'changes-row-try-notes',
+    'changes-no-tasks-try-notes',
+    'changes-end-try-notes'
+  ])
+  assert.deepEqual([strip(view, 'try-research'), strip(view, 'try-notes')], [[], []])
+  assert.deepEqual(progress(view, 'try-research', 'changes'), [[0, bar(33, 1, 3)], '1/3 · 33%'])
+  assert.equal(text(view, 'changes-no-tasks-try-notes'), 'No tasks yet.')
   await done(view)
 })
 
