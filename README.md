@@ -2,7 +2,7 @@
 
 An [Orca](https://github.com/stablyai/orca) plugin that shows OpenSpec work in Orca's right sidebar. Its plans live in `openspec/`.
 
-The panel opens on sample changes. The database button in its header switches it to the active changes in the `openspec` folder of the worktree focused in Orca, and the panel keeps them current while it shows. The plugin's worker, `src/worker.ts`, reads that folder. Orca runs a worker in a separate Node.js process with your account's access, so it asks you to approve the plugin first. The approval also lists the plugin's one capability, reading your projects and workspaces, which the worker uses to find the focused worktree. The worker changes no file, and reads no file outside that folder: it follows no link in it.
+The panel opens on sample changes. The database button in its header switches it to the active changes in the `openspec` folder of the worktree focused in Orca, and the Archive button above the list adds that worktree's archived changes to it. The panel keeps both current while it shows. The plugin's worker, `src/worker.ts`, reads that folder. Orca runs a worker in a separate Node.js process with your account's access, so it asks you to approve the plugin first. The approval also lists the plugin's one capability, reading your projects and workspaces, which the worker uses to find the focused worktree. The worker changes no file, and reads no file outside that folder: it follows no link in it.
 
 ## Develop
 

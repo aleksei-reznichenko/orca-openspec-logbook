@@ -1,33 +1,33 @@
-import { Box, Callout, IconButton, List, ListItem, Row, Spinner, Text, atom, on, plugin, read, set } from 'orca'
+import { Box, Button, Callout, IconButton, List, ListItem, Row, Spinner, Text, atom, on, plugin, read, set } from 'orca'
 import type { OrcaNode, PanelContext } from 'orca'
+import { changeKey } from './changes'
 import type { Change } from './changes'
 import { gallery } from './gallery'
 import { changeList, changeListState, changesToggle } from './change-list'
+import type { ArchivedChanges } from './change-list'
 import { changePageArtifacts, changePageContent, changePageTitle } from './change-page'
-import { listRowTable, listRowTableState } from './list-row-table'
 import { listRowTree, listRowTreeState } from './list-row-tree'
 import type { ListRowTreeItem } from './list-row-tree'
-import type { ChangesAnswer } from './protocol'
+import type { ArchiveAnswer, ChangesAnswer } from './protocol'
 import { refresh, refreshing } from './refresh'
-import { sampleChanges } from './sample-changes'
+import { sampleArchivedChanges, sampleChanges } from './sample-changes'
 
-/** What Refresh loads while the sample changes show: nothing, as they never change. */
+/** What Refresh loads while the sample changes show, archived or not: nothing, as they never change. */
 const loadNothing = () => Promise.resolve()
 
-type View = 'changes' | 'archive' | 'specs'
+type View = 'changes' | 'specs'
 
 const views: { id: View; label: string }[] = [
   { id: 'changes', label: 'Changes' },
-  { id: 'archive', label: 'Archive' },
   { id: 'specs', label: 'Specs' }
 ]
 
 const selectedView = atom<View>('changes')
 
 /**
- * The name of the change whose page shows in place of the views, or '' while none does. The page
- * looks the change up by name on every render, so a reload updates it, and a change a reload no
- * longer finds shows as gone rather than as it was.
+ * The key (see `changeKey`) of the change whose page shows in place of the views, or '' while none
+ * does. The page looks the change up by it on every render, so a reload updates it, and a change a
+ * reload no longer finds shows as gone rather than as it was.
  */
 const openChange = atom('')
 
@@ -47,30 +47,51 @@ type DataSource = 'sample' | 'worktree'
 const dataSource = atom<DataSource>('dataSource', 'sample', { persist: 'plugin' })
 
 /**
- * What the views show: active and archived changes, and specs. Changes holds the sample changes,
- * or the focused worktree's while those show, as the last read found them; the other views stay
- * empty for now.
+ * Whether the Changes view lists the archived changes below the active ones: the person's choice on
+ * its Archive button, one for the sample changes and the worktree's alike, kept as `dataSource` is.
+ */
+const showArchive = atom('showArchive', false, { persist: 'plugin' })
+
+/**
+ * What the views show: active and archived changes, and specs. The changes are the sample ones, or
+ * the focused worktree's while those show, as the last read found them; the specs stay empty for
+ * now.
  */
 export const panelData = atom<{
   changes: readonly Change[]
   archive: readonly Change[]
   specs: readonly ListRowTreeItem[]
-}>({ changes: sampleChanges, archive: [], specs: [] })
+}>({ changes: sampleChanges, archive: sampleArchivedChanges, specs: [] })
 
 /**
- * Reading the focused worktree's changes, while they show: the worker's last answer (null until a
- * read first finishes), whether a read is running, the last read's error message ('' once a read
- * works), and how many reads have finished, which the heartbeat counts from. The changes themselves
- * go into `panelData`.
+ * Reading the focused worktree's active changes, while the worktree's changes show: the worker's last
+ * answer (null until a read first finishes), whether a read is running, the last read's error message
+ * ('' once a read works), and how many reads have finished, which the heartbeat counts from. The
+ * changes themselves go into `panelData`.
  */
 type WorktreeData = { answer: ChangesAnswer | null; reading: boolean; error: string; finished: number }
 const worktreeData = atom<WorktreeData>({ answer: null, reading: false, error: '', finished: 0 })
 
+/**
+ * Reading its archived changes, while the Archive button is on too: the worker's last answer (null
+ * until a read first finishes) and the last read's error message ('' once a read works). They are
+ * read apart from the active ones, so neither list waits for the other, or goes when it fails.
+ */
+type ArchiveData = { answer: ArchiveAnswer | null; error: string }
+const archiveData = atom<ArchiveData>({ answer: null, error: '' })
+
 /** The number of the newest read: a read's answer lands only while its number is the newest. */
 let newestRead = 0
 
+/** The same for the archived changes, and whether that newest read still runs, which nothing draws. */
+let newestArchiveRead = 0
+let archiveReading = false
+
+/** Why a read failed, as its warning says it. */
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 /**
- * Reads the focused worktree's changes through the plugin's worker (src/worker.ts) into
+ * Reads the focused worktree's active changes through the plugin's worker (src/worker.ts) into
  * `worktreeData` and `panelData`. Each read is numbered, and its answer lands only while it is the
  * newest, so a read begun for a worktree no longer focused, or before a switch to the sample
  * changes, is dropped. A failed read keeps the changes the last read found, and its message shows
@@ -84,9 +105,8 @@ async function readWorktree(): Promise<void> {
     answer = await plugin.request('openspec.changes')
   } catch (error) {
     if (number !== newestRead) return
-    const message = error instanceof Error ? error.message : String(error)
     const data = read(worktreeData)
-    set(worktreeData, { ...data, reading: false, error: message, finished: data.finished + 1 })
+    set(worktreeData, { ...data, reading: false, error: reasonOf(error), finished: data.finished + 1 })
     return
   }
   if (number !== newestRead) return
@@ -94,14 +114,49 @@ async function readWorktree(): Promise<void> {
   set(worktreeData, { answer, reading: false, error: '', finished: read(worktreeData).finished + 1 })
 }
 
+/** Reads its archived changes into `archiveData` and `panelData`, as `readWorktree` does the active ones. */
+async function readArchived(): Promise<void> {
+  const number = ++newestArchiveRead
+  archiveReading = true
+  let answer: ArchiveAnswer
+  try {
+    answer = await plugin.request('openspec.archive')
+  } catch (error) {
+    if (number !== newestArchiveRead) return
+    archiveReading = false
+    set(archiveData, { ...read(archiveData), error: reasonOf(error) })
+    return
+  }
+  if (number !== newestArchiveRead) return
+  archiveReading = false
+  set(panelData, { ...read(panelData), archive: answer.kind === 'changes' ? answer.changes : [] })
+  set(archiveData, { answer, error: '' })
+}
+
 /**
- * Forgets what reading the worktree's changes found and drops any read still running, so the
- * Changes view waits for the next read, as on its first.
+ * Reads all the Changes view shows of the focused worktree, at the same time: its active changes and,
+ * while the Archive button is on, its archived ones. It ends once both reads have.
+ */
+async function readShown(): Promise<void> {
+  await Promise.all([readWorktree(), ...(read(showArchive) ? [readArchived()] : [])])
+}
+
+/** Drops the reads still running: their answers won't land. */
+function dropReads(): void {
+  newestRead += 1
+  newestArchiveRead += 1
+  archiveReading = false
+}
+
+/**
+ * Forgets what reading the worktree's changes found, the archived ones too, and drops any read still
+ * running, so the Changes view waits for the next read, as on its first.
  */
 function forgetWorktree(): void {
-  newestRead += 1
+  dropReads()
   set(worktreeData, { answer: null, reading: false, error: '', finished: read(worktreeData).finished })
-  set(panelData, { ...read(panelData), changes: [] })
+  set(archiveData, { answer: null, error: '' })
+  set(panelData, { ...read(panelData), changes: [], archive: [] })
 }
 
 /**
@@ -114,15 +169,19 @@ function forgetWorktree(): void {
  * keeps them current: it reads them five heartbeats after the last read finished, and on the first
  * heartbeat after the panel was hidden. It reads nothing while the panel is hidden, while a read
  * runs, or while the sample changes show.
+ *
+ * While the Archive button is on too, each of these also reads the archived changes. A heartbeat
+ * goes by the active changes' reads alone: while a read of the archive takes longer than those, it
+ * reads the active changes as ever and leaves that one to finish.
  */
 export function setup(ctx: PanelContext): void {
-  // A read an earlier run of the panel left running is dropped.
-  newestRead += 1
+  // The reads an earlier run of the panel left running.
+  dropReads()
   // Whether a read was due while the panel was hidden, or the panel was hidden at a heartbeat: the
   // next heartbeat that finds it visible reads.
   let missed = false
   const readWhenVisible = () => {
-    if (read(ctx.visible)) void readWorktree()
+    if (read(ctx.visible)) void readShown()
     else missed = true
   }
 
@@ -168,6 +227,7 @@ export function setup(ctx: PanelContext): void {
       missed = false
       beats = 0
       void readWorktree()
+      if (read(showArchive) && !archiveReading) void readArchived()
     }
   }
   const heartbeat = setInterval(beat, 1000)
@@ -178,11 +238,20 @@ export function setup(ctx: PanelContext): void {
 }
 
 const changesList = changeListState()
-const archiveTable = listRowTableState()
 const specsTree = listRowTreeState()
 
 /** Whether the pane shows the component gallery in place of the views. */
 const showGallery = atom(false)
+
+/**
+ * The Archive button's press: adds the archived changes to the list, or takes them away. A worktree's
+ * are read at once, below those the last read found, if any, which show meanwhile.
+ */
+function switchArchive(): void {
+  const shown = !read(showArchive)
+  set(showArchive, shown)
+  if (shown && read(dataSource) === 'worktree') void readArchived()
+}
 
 /**
  * The data switch's press: shows the other changes, closing a change's page. Toward the worktree's
@@ -194,40 +263,82 @@ function switchData(): void {
   forgetWorktree()
   if (read(dataSource) === 'worktree') {
     set(dataSource, 'sample')
-    set(panelData, { ...read(panelData), changes: sampleChanges })
+    set(panelData, { ...read(panelData), changes: sampleChanges, archive: sampleArchivedChanges })
   } else {
     set(dataSource, 'worktree')
-    void readWorktree()
+    void readShown()
   }
 }
 
-/**
- * The Changes view's empty state while the worktree's changes show, for each answer: why there is
- * nothing to read, or else what the view will list.
- */
-const emptyReasons: Record<ChangesAnswer['kind'], string> = {
-  changes: 'Active changes will show up here.',
+/** The Changes view's empty state while there is nowhere to read the worktree's changes from: why. */
+const emptyReasons: Record<Exclude<ChangesAnswer['kind'], 'changes'>, string> = {
   'no-worktree': 'Open a worktree to see its changes.',
   'no-openspec': 'This worktree has no openspec folder.',
   remote: "Changes in remote worktrees can't be read yet."
 }
 
+/** The warning that a read failed, keyed `key`, with the reason under its title. */
+function readFailure(key: string, title: string, reason: string): OrcaNode {
+  return (
+    <Callout key={key} tone="warning" icon="warning" title={title}>
+      <Text size="xs">{reason}</Text>
+    </Callout>
+  )
+}
+
+/**
+ * What the list shows of the archive, while the Archive button is on: its changes and, for a
+ * worktree's, how many older ones the worker left out. Above them comes a spinner labeled "Reading
+ * archived changes" until a read first finishes, or, when the last read failed, a warning titled
+ * "Couldn't read archived changes" that gives the reason.
+ */
+function archivedChanges(): ArchivedChanges {
+  const changes = read(panelData).archive
+  if (read(dataSource) === 'sample') return { changes, older: 0 }
+  const { answer, error } = read(archiveData)
+  return {
+    changes,
+    older: answer?.kind === 'changes' ? answer.older : 0,
+    // The list leaves no space between its rows, so these bring their own.
+    note:
+      error !== '' ? (
+        <Box key="archive-failed" paddingY="sm">
+          {readFailure('archive-error', "Couldn't read archived changes", error)}
+        </Box>
+      ) : answer === null ? (
+        <Box key="archive-reading" align="center" paddingY="md">
+          <Spinner label="Reading archived changes" />
+        </Box>
+      ) : undefined
+  }
+}
+
 /**
  * The Changes view's content: the list of changes, or, while the worktree's changes show and no read
- * has finished yet, a spinner labeled "Reading changes" in its place. When the last read failed, a
- * warning titled "Couldn't read changes" gives the reason above the changes the last read that
- * worked found, or alone when none has.
+ * of the active ones has finished yet, a spinner labeled "Reading changes" in its place. When their
+ * last read failed, a warning titled "Couldn't read changes" gives the reason above the changes the
+ * last read that worked found, or alone when none has. While the Archive button is on, the archived
+ * changes follow the active ones (see `archivedChanges`), also under that warning, but not when
+ * there is nowhere to read changes from.
  */
 function changesContent(): OrcaNode {
-  const list = (empty: string) =>
+  const archiveShown = read(showArchive)
+  /** The list, for an answer of the given kind: its empty state says what the view will list, or why it can't. */
+  const list = (kind: ChangesAnswer['kind']) =>
     changeList({
       id: 'changes',
       changes: read(panelData).changes,
+      archived: archiveShown && kind === 'changes' ? archivedChanges() : undefined,
       state: changesList,
-      empty,
-      onOpen: (name) => set(openChange, name)
+      empty:
+        kind !== 'changes'
+          ? emptyReasons[kind]
+          : archiveShown
+            ? 'Active and archived changes will show up here.'
+            : 'Active changes will show up here.',
+      onOpen: (key) => set(openChange, key)
     })
-  if (read(dataSource) === 'sample') return list('Active changes will show up here.')
+  if (read(dataSource) === 'sample') return list('changes')
   const { answer, error } = read(worktreeData)
   if (answer === null && error === '') {
     return (
@@ -236,43 +347,38 @@ function changesContent(): OrcaNode {
       </Box>
     )
   }
-  if (error === '') return list(emptyReasons[answer?.kind ?? 'changes'])
+  if (error === '') return list(answer?.kind ?? 'changes')
   return (
     <Box key="changes-failed" gap="sm">
       {[
-        <Callout key="changes-error" tone="warning" icon="warning" title="Couldn't read changes">
-          <Text size="xs">{error}</Text>
-        </Callout>,
-        ...(answer ? [list(emptyReasons[answer.kind])] : [])
+        readFailure('changes-error', "Couldn't read changes", error),
+        ...(answer || archiveShown ? [list(answer?.kind ?? 'changes')] : [])
       ]}
     </Box>
   )
 }
 
-/** The selected view's content: a list or table of changes, or the tree of specs (capabilities can nest). */
+/** The selected view's content: the list of changes, or the tree of specs (capabilities can nest). */
 function viewContent(view: View): OrcaNode {
-  const data = read(panelData)
   switch (view) {
     case 'changes':
       return changesContent()
-    case 'archive':
-      return listRowTable({
-        id: 'archive-table',
-        rows: data.archive,
-        state: archiveTable,
-        empty: 'Archived changes will show up here.'
-      })
     case 'specs':
-      return listRowTree({ id: 'specs-tree', items: data.specs, state: specsTree, empty: 'Specs will show up here.' })
+      return listRowTree({
+        id: 'specs-tree',
+        items: read(panelData).specs,
+        state: specsTree,
+        empty: 'Specs will show up here.'
+      })
   }
 }
 
 export default function Panel() {
   const current = read(selectedView)
   const galleryShown = read(showGallery)
-  const openName = read(openChange)
+  const openKey = read(openChange)
   // A change's page shows while one is open, unless the gallery is drawn over it.
-  const pageShown = openName !== '' && !galleryShown
+  const pageShown = openKey !== '' && !galleryShown
   const worktree = read(worktreeName)
   const sampleShown = read(dataSource) === 'sample'
   // The page the pane shows, named in the header: "Changes" on a change's page, the view the page
@@ -330,7 +436,7 @@ export default function Panel() {
         />
         {/* A fixed 24x24 slot, the Refresh button's size, so the row doesn't shift when the
             spinner takes the button's place. Refresh reads the worktree's changes again while
-            they show. */}
+            they show, the archived ones too while the Archive button is on. */}
         <Box key="refresh-slot" width={24} height={24} align="center" justify="center" shrink={false}>
           {read(refreshing) ? (
             <Spinner label="Refreshing" labelHidden />
@@ -339,7 +445,7 @@ export default function Panel() {
               icon="refresh"
               size="xs"
               label="Refresh"
-              onPress={() => refresh(sampleShown ? loadNothing : readWorktree)}
+              onPress={() => refresh(sampleShown ? loadNothing : readShown)}
             />
           )}
         </Box>
@@ -402,23 +508,22 @@ export default function Panel() {
   // The main layout and a change's page share one order, each row 4px from the next: the header,
   // naming the page; the title; the switchers, pressable list rows (the views, or the change's
   // artifacts); then the content, in a body of its own that alone scrolls, opening at the top.
-  // In the Changes view and on a change's page, the body starts with the top progress line, which
-  // has no padding: so it sits 4px under the switchers and right on the row under it, as a change's
-  // line in the list sits 4px under its artifacts and right on its first group.
+  const { changes, archive } = read(panelData)
   // A change's page: its title row with the change's name, then its artifacts, pinned, while the
-  // change is listed and has artifacts; the body starts with its progress line.
+  // change, active or archived, is listed and has artifacts; the body starts with its progress line,
+  // which has no padding, so it sits 4px under the artifacts, as it does in the list.
   if (pageShown) {
-    const change = read(panelData).changes.find((item) => item.name === openName)
+    const change = [...changes, ...archive].find((item) => changeKey(item) === openKey)
     const title = changePageTitle({
       id: 'change-page',
-      name: openName,
+      key: openKey,
       change,
       state: changesList,
       onBack: () => set(openChange, '')
     })
     const body = (
       <Box key="change-page-body" grow scroll="y">
-        {changePageContent({ id: 'change-page', change, state: changesList })}
+        {changePageContent({ id: 'change-page', key: openKey, change, state: changesList })}
       </Box>
     )
     // One array of children, so the rows that only show at times leave no empty slot behind.
@@ -437,13 +542,30 @@ export default function Panel() {
   }
   // The main layout: its title, "Sample changes" while the sample changes show, and otherwise the
   // focused worktree's name, as a change's page shows the change's name: 16px text from the left
-  // edge, shortened with an ellipsis when it is too long. In the Changes view, 4px on and at its
-  // right end, a button that expands or collapses the changes' details (see `changesToggle`), as the
-  // page's expands or collapses the change's groups. Then the views. While the worktree's changes
-  // show and no worktree is named, the views come right under the header.
+  // edge, shortened with an ellipsis when it is too long. In the Changes view, its right end holds
+  // the Archive button and then, while there are active changes, a button that expands or collapses
+  // their details (see `changesToggle`), as the page's expands or collapses the change's groups.
+  // Then the views. While the worktree's changes show and no worktree is named, the views come right
+  // under the header.
+  const archiveShown = read(showArchive)
+  // Adds the archived changes to the list and takes them away again; filled while they show. Its
+  // text names it, as Orca has no archive icon. It comes first, so that a press moves neither button:
+  // the changes button depends on the active changes alone.
+  const archiveSwitch =
+    current === 'changes' ? (
+      <Button
+        key="archive-switch"
+        size="xs"
+        variant={archiveShown ? 'solid' : 'ghost'}
+        tooltip={archiveShown ? 'Hide archived changes' : 'Show archived changes'}
+        onPress={switchArchive}
+      >
+        Archive
+      </Button>
+    ) : null
   const toggle =
     current === 'changes'
-      ? changesToggle({ id: 'changes', changes: read(panelData).changes, state: changesList })
+      ? changesToggle({ id: 'changes', changes, archivedShown: archiveShown && archive.length > 0, state: changesList })
       : null
   const titleText = sampleShown ? 'Sample changes' : worktree
   // Keyed `worktree-title` in both cases: the sample changes' title takes the worktree name's place.
@@ -457,6 +579,7 @@ export default function Panel() {
                 {titleText}
               </Text>
             </Box>
+            {archiveSwitch}
             {toggle}
           </Box>
         ]

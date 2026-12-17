@@ -1,8 +1,9 @@
 import { assert, test } from 'orca/testing'
-import { sampleChanges } from './sample-changes'
+import { splitArchiveName } from './changes'
+import { sampleArchivedChanges, sampleChanges } from './sample-changes'
 
 test("every sample change's counts match its tasks", () => {
-  for (const change of sampleChanges) {
+  for (const change of [...sampleChanges, ...sampleArchivedChanges]) {
     const tasks = change.taskGroups.flatMap((group) => group.tasks)
     assert.equal(change.totalTasks, tasks.length, `${change.name}: total`)
     assert.equal(change.completedTasks, tasks.filter((task) => task.done).length, `${change.name}: checked`)
@@ -28,4 +29,20 @@ test('the sample changes cover each case of the change list, newest first', () =
   assert.deepEqual(panel?.taskGroups.at(-1), { title: 'Workflow follow-up', tasks: [] })
   const statuses = new Set(sampleChanges.flatMap((change) => change.artifacts.map((artifact) => artifact.status)))
   assert.deepEqual([...statuses].sort(), ['blocked', 'done', 'ready', 'skipped'], 'every artifact state appears')
+})
+
+test("the archived sample changes cover each case of an archived change's row, newest first", () => {
+  // Every task checked, one left unchecked, and no tasks.
+  assert.deepEqual(
+    sampleArchivedChanges.map((change) => [change.name, change.archived, `${change.completedTasks}/${change.totalTasks}`]),
+    [
+      ['2026-12-11-pin-header-and-scroll-body', true, '5/5'],
+      ['2026-12-09-try-html-panel', true, '2/3'],
+      ['2026-12-08-note-panel-limits', true, '0/0']
+    ]
+  )
+  const dates = sampleArchivedChanges.map((change) => splitArchiveName(change.name).date)
+  assert.ok(dates.every((date) => date !== undefined), 'each with a date')
+  assert.deepEqual([...dates].sort().reverse(), dates, 'newest first')
+  assert.ok(sampleChanges.every((change) => change.archived === undefined), 'no active one marked archived')
 })

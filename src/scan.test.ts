@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { assert, test } from 'orca/testing'
-import { artifactStates, parseTasks, readChanges, readMetadata } from './scan'
+import { artifactStates, parseTasks, readArchive, readChanges, readMetadata } from './scan'
 
 /** Each task as `id done text`, the group's title first: what a test compares. */
 function outline(text: string): string[][] {
@@ -423,4 +423,228 @@ test('gives no changes when the `changes` folder is missing', async () => {
     assert.deepEqual(await readChanges(`${changesDir}/missing`), [])
     assert.deepEqual(await readChanges(changesDir), [])
   })
+})
+
+// The archive.
+
+test('reads one archived change per folder in `archive`, leaving out dot-named folders and plain files', async () => {
+  await withChanges(
+    {
+      'add-scan/tasks.md': ['- [ ] 1.1 Not archived', 1],
+      'archive/.gitkeep': ['', 1],
+      'archive/README.md': ['Not a change', 1],
+      'archive/.drafts/tasks.md': ['- [ ] 1.1 Not a change either', 1],
+      'archive/2026-12-14-add-openspec-panel/proposal.md': ['# Proposal', 30],
+      'archive/2026-12-14-add-openspec-panel/design.md': ['# Design', 30],
+      'archive/2026-12-14-add-openspec-panel/specs/sidebar-panel/spec.md': ['# Spec', 30],
+      'archive/2026-12-14-add-openspec-panel/tasks.md': ['## 1. Panel\n\n- [x] 1.1 Draw it\n- [x] 1.2 Test it\n', 30],
+      'archive/2026-12-15-add-change-list/tasks.md': ['- [x] 1.1 List\n- [x] 1.2 Count\n- [ ] 1.3 Never done\n', 40]
+    },
+    async (changesDir) => {
+      assert.deepEqual(await readArchive(changesDir), {
+        changes: [
+          {
+            name: '2026-12-15-add-change-list',
+            archived: true,
+            completedTasks: 2,
+            totalTasks: 3,
+            lastModified: ago(40).toISOString(),
+            status: 'in-progress',
+            artifacts: [
+              { id: 'proposal', status: 'ready' },
+              { id: 'specs', status: 'blocked' },
+              { id: 'design', status: 'blocked' },
+              { id: 'tasks', status: 'done' }
+            ],
+            taskGroups: [
+              {
+                title: 'Tasks',
+                tasks: [
+                  { id: '1.1', text: 'List', done: true },
+                  { id: '1.2', text: 'Count', done: true },
+                  { id: '1.3', text: 'Never done', done: false }
+                ]
+              }
+            ]
+          },
+          {
+            name: '2026-12-14-add-openspec-panel',
+            archived: true,
+            completedTasks: 2,
+            totalTasks: 2,
+            lastModified: ago(30).toISOString(),
+            status: 'complete',
+            artifacts: ['proposal', 'specs', 'design', 'tasks'].map((id) => ({ id, status: 'done' })),
+            taskGroups: [
+              {
+                title: '1. Panel',
+                tasks: [
+                  { id: '1.1', text: 'Draw it', done: true },
+                  { id: '1.2', text: 'Test it', done: true }
+                ]
+              }
+            ]
+          }
+        ],
+        older: 0
+      })
+      // The active changes are read as before: none from `archive`, and none marked archived.
+      const active = await readChanges(changesDir)
+      assert.deepEqual(active.map((change) => [change.name, 'archived' in change]), [['add-scan', false]])
+    }
+  )
+})
+
+test("lists archived changes newest first by their names' dates, then by name, undated ones last, whatever their files' times", async () => {
+  // The oldest file in the newest change, and so on up: the reverse of the order wanted.
+  const ordered = [
+    '2026-12-17-show-actual-changes',
+    '2026-12-16-add-progress-lines',
+    '2026-12-16-refine-changes-view',
+    '2026-12-15-add-change-list',
+    '2026-12-14-add-openspec-panel',
+    '2025-12-31-last-year',
+    'a-trial',
+    'old-experiment'
+  ]
+  const files = Object.fromEntries(ordered.map((name, i) => [`archive/${name}/proposal.md`, ['', 100 - i] as [string, number]]))
+  await withChanges(files, async (changesDir) => {
+    const names = async () => (await readArchive(changesDir)).changes.map((change) => change.name)
+    assert.deepEqual(await names(), ordered)
+    // "A file edited later": the order stays the same.
+    await utimes(`${changesDir}/archive/2026-12-15-add-change-list/proposal.md`, ago(0), ago(0))
+    assert.deepEqual(await names(), ordered)
+  })
+})
+
+test('gives no archived changes when `archive` is missing, or when it or `changes` is a link', async () => {
+  const none = { changes: [], older: 0 }
+  await withChanges({ 'add-scan/proposal.md': ['', 1] }, async (changesDir) => {
+    assert.deepEqual(await readArchive(changesDir), none)
+    assert.deepEqual(await readArchive(`${changesDir}/missing`), none)
+    // "A linked archive": a folder elsewhere, with a change in it.
+    const elsewhere = `${changesDir}/../elsewhere`
+    await mkdir(`${elsewhere}/2026-01-01-outside`, { recursive: true })
+    await writeFile(`${elsewhere}/2026-01-01-outside/tasks.md`, '- [x] 1.1 Outside\n')
+    await symlink(elsewhere, `${changesDir}/archive`)
+    assert.deepEqual(await readArchive(changesDir), none)
+  })
+  await withChanges({ 'archive/2026-01-02-inside/tasks.md': ['- [x] 1.1 Inside\n', 1] }, async (changesDir) => {
+    const outside = `${changesDir}/../outside`
+    await mkdir(outside)
+    await writeFile(`${outside}/design.md`, '# Outside')
+    // Links in the archive, and in a change there, are passed over.
+    await symlink(outside, `${changesDir}/archive/2026-01-03-linked`)
+    await symlink(`${outside}/design.md`, `${changesDir}/archive/2026-01-02-inside/design.md`)
+    const { changes } = await readArchive(changesDir)
+    assert.deepEqual(
+      changes.map((change) => [change.name, change.totalTasks, change.artifacts.find((artifact) => artifact.id === 'design')?.status]),
+      [['2026-01-02-inside', 1, 'blocked']]
+    )
+    // The same archive, reached through a linked `changes`.
+    await symlink(changesDir, `${changesDir}/../linked-changes`)
+    assert.deepEqual(await readArchive(`${changesDir}/../linked-changes`), none)
+  })
+})
+
+/** `count` archived changes' names, newest first, archived a day apart. */
+function archivedNames(count: number): string[] {
+  return Array.from({ length: count }, (_, i) => {
+    const date = new Date(Date.UTC(2026, 11, 17) - i * 24 * 60 * 60_000).toISOString().slice(0, 10)
+    return `${date}-change-${i + 1}`
+  })
+}
+
+/** An archive of `names`, each with the same `tasks.md`. */
+const archiveOf = (names: readonly string[], tasks: string) =>
+  Object.fromEntries(names.map((name) => [`archive/${name}/tasks.md`, [tasks, 1] as [string, number]]))
+
+test('reads the 100 newest archived changes, and only counts the older ones', async () => {
+  const names = archivedNames(112)
+  await withChanges(archiveOf(names, '- [x] 1.1 Done\n'), async (changesDir) => {
+    const folder = (name: string) => `${changesDir}/archive/${name}`
+    // Opening this folder would fail: it is among the older ones, so it is never opened.
+    await chmod(folder(names[100]), 0o000)
+    try {
+      const { changes, older } = await readArchive(changesDir)
+      assert.deepEqual(changes.map((change) => change.name), names.slice(0, 100))
+      assert.equal(older, 12)
+    } finally {
+      await chmod(folder(names[100]), 0o755)
+    }
+    // Among the newest, such a folder fails the read.
+    await chmod(folder(names[99]), 0o000)
+    try {
+      await assert.rejects(readArchive(changesDir), /EACCES: permission denied/)
+    } finally {
+      await chmod(folder(names[99]), 0o755)
+    }
+    // One left out, then none.
+    for (const name of names.slice(101)) await rm(folder(name), { recursive: true })
+    assert.equal((await readArchive(changesDir)).older, 1)
+    await rm(folder(names[100]), { recursive: true })
+    const all = await readArchive(changesDir)
+    assert.deepEqual([all.changes.length, all.older], [100, 0])
+  })
+})
+
+/**
+ * What Orca (1.4.312) counts in an answer, before it hands it to the panel: it refuses one past
+ * 1,048,576 bytes or 10,000 objects. Written after its own code, apart from src/scan.ts's count.
+ */
+function countedByOrca(answer: unknown): { bytes: number; objects: number } {
+  const counted = { bytes: 0, objects: 0 }
+  const count = (value: unknown): void => {
+    if (value === null || value === undefined || typeof value === 'boolean') counted.bytes += 1
+    else if (typeof value === 'number') counted.bytes += 8
+    else if (typeof value === 'string') counted.bytes += new TextEncoder().encode(value).byteLength
+    else if (Array.isArray(value)) {
+      counted.objects += 1
+      counted.bytes += 8
+      for (const item of value) {
+        counted.bytes += 4
+        count(item)
+      }
+    } else {
+      counted.objects += 1
+      for (const key of Object.keys(value as object)) {
+        counted.bytes += 4 + new TextEncoder().encode(key).byteLength
+        count((value as Record<string, unknown>)[key])
+      }
+    }
+  }
+  count(answer)
+  return counted
+}
+
+test('keeps the archived changes within what Orca lets a worker answer, and counts the rest as older', async () => {
+  const names = archivedNames(40)
+  /** Reads an archive of 40 changes with this `tasks.md`, and checks what comes back. */
+  const readFull = async (tasks: string) => {
+    let counted = { bytes: 0, objects: 0 }
+    let kept = 0
+    await withChanges(archiveOf(names, tasks), async (changesDir) => {
+      const { changes, older } = await readArchive(changesDir)
+      kept = changes.length
+      assert.ok(kept > 0 && kept < 40, `some of them: ${kept}`)
+      assert.deepEqual(changes.map((change) => change.name), names.slice(0, kept), 'the newest')
+      assert.equal(older, 40 - kept)
+      counted = countedByOrca({ kind: 'changes', changes, older })
+      assert.ok(counted.bytes <= 1_048_576 && counted.objects <= 10_000, JSON.stringify(counted))
+    })
+    // With one more like them, the answer would pass the limit kept below Orca's.
+    return { bytes: (counted.bytes * (kept + 1)) / kept > 1_000_000, objects: (counted.objects * (kept + 1)) / kept > 9_500 }
+  }
+  // One task of 50,000 bytes each, half as many characters: the bytes run out first.
+  assert.deepEqual(await readFull(`- [x] 1.1 ${'é'.repeat(25_000)}\n`), { bytes: true, objects: false })
+  // 400 short tasks each: the objects run out first.
+  assert.deepEqual(await readFull('- [x] 1 A\n'.repeat(400)), { bytes: false, objects: true })
+})
+
+test('stops at an archived change too large for any answer, counting it and the rest as older', async () => {
+  const [newest, next] = archivedNames(2)
+  await withChanges(
+    { ...archiveOf([newest], `- [x] 1.1 ${'a'.repeat(1_000_001)}\n`), ...archiveOf([next], '- [x] 1.1 Done\n') },
+    async (changesDir) => assert.deepEqual(await readArchive(changesDir), { changes: [], older: 2 })
+  )
 })

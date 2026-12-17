@@ -1,6 +1,7 @@
 // Reads a worktree's OpenSpec changes as the `openspec` CLI would report them, without running it.
 // Only src/worker.ts imports this file: the panel can't read files.
 import { lstat, readFile, readdir, type Stats } from 'node:fs/promises'
+import { splitArchiveName } from './changes'
 import type { ArtifactStatus, Change, Task, TaskGroup } from './changes'
 
 /**
@@ -241,6 +242,24 @@ async function readChange(changesDir: string, name: string): Promise<Change | un
   }
 }
 
+/** The names of the folders in `dir`: none when it is missing, or a link, as no link is followed. */
+async function listFolders(dir: string): Promise<string[]> {
+  try {
+    if ((await lstat(dir)).isSymbolicLink()) return []
+    const entries = await readdir(dir, { withFileTypes: true })
+    return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+  } catch (error) {
+    if (isGone(error)) return []
+    throw error
+  }
+}
+
+/** The changes in the folders `names` of `dir`, in that order, without those that went away meanwhile. */
+async function readFolders(dir: string, names: readonly string[]): Promise<Change[]> {
+  const changes = await Promise.all(names.map((name) => readChange(dir, name)))
+  return changes.filter((change): change is Change => change !== undefined)
+}
+
 /**
  * Reads the active changes in a worktree's `openspec/changes` folder: one per folder in it except
  * `archive`, listed newest first by `lastModified` (as `openspec list` sorts them), then by name. A
@@ -250,20 +269,75 @@ async function readChange(changesDir: string, name: string): Promise<Change | un
  * would follow it.
  */
 export async function readChanges(changesDir: string): Promise<Change[]> {
-  let entries
-  try {
-    // A link in place of the folder counts as missing, as no link is followed.
-    if ((await lstat(changesDir)).isSymbolicLink()) return []
-    entries = await readdir(changesDir, { withFileTypes: true })
-  } catch (error) {
-    if (isGone(error)) return []
-    throw error
+  const names = (await listFolders(changesDir)).filter((name) => name !== 'archive')
+  const changes = await readFolders(changesDir, names)
+  return changes.sort(
+    (a, b) => Date.parse(b.lastModified) - Date.parse(a.lastModified) || a.name.localeCompare(b.name)
+  )
+}
+
+/** The most archived changes one read gives: the list draws a row for each. */
+const ARCHIVE_LIMIT = 100
+
+/**
+ * The most the archived changes in one answer may add up to, as `weigh` counts them. Orca refuses a
+ * worker's answer whole past 1,048,576 bytes or 10,000 objects, and these stay about 5% below both.
+ */
+const ANSWER_LIMIT = { bytes: 1_000_000, objects: 9_500 }
+
+const utf8 = new TextEncoder()
+
+/**
+ * What a value adds to a worker's answer, counted as Orca (1.4.312) counts it. In bytes, a string is
+ * as long as its UTF-8 text, a number 8, and `true`, `false` or `null` 1; a list adds 8, and 4 for
+ * each item; an object adds 4 for each field, and the field's name. In objects, every list and every
+ * object counts as one.
+ */
+function weigh(value: unknown): { bytes: number; objects: number } {
+  if (typeof value === 'string') return { bytes: utf8.encode(value).byteLength, objects: 0 }
+  if (typeof value === 'number') return { bytes: 8, objects: 0 }
+  if (typeof value !== 'object' || value === null) return { bytes: 1, objects: 0 }
+  const isList = Array.isArray(value)
+  const total = { bytes: isList ? 8 : 0, objects: 1 }
+  for (const [name, item] of Object.entries(value)) {
+    const added = weigh(item)
+    total.bytes += 4 + (isList ? 0 : utf8.encode(name).byteLength) + added.bytes
+    total.objects += added.objects
   }
-  const folders = entries.filter((entry) => entry.isDirectory() && entry.name !== 'archive')
-  const changes = await Promise.all(folders.map((entry) => readChange(changesDir, entry.name)))
-  return changes
-    .filter((change): change is Change => change !== undefined)
-    .sort(
-      (a, b) => Date.parse(b.lastModified) - Date.parse(a.lastModified) || a.name.localeCompare(b.name)
-    )
+  return total
+}
+
+/** Sorts archived changes' folder names newest first by their dates, then by name, undated ones last. */
+function byArchiveDate(a: string, b: string): number {
+  const [first, second] = [splitArchiveName(a), splitArchiveName(b)]
+  return (second.date ?? '').localeCompare(first.date ?? '') || first.name.localeCompare(second.name)
+}
+
+/**
+ * Reads the archived changes in a worktree's `openspec/changes/archive` folder, each marked
+ * `archived`: one per folder in it whose name doesn't start with a dot, as `openspec list --archived`
+ * lists them. They come newest first by the date their names start with, then by name, and those
+ * without a date last. Files' times don't count, as a fresh checkout gives every file the same one.
+ *
+ * Only the newest 100 are read, and of those the newest that fit in one answer (see `ANSWER_LIMIT`)
+ * come back; `older` counts the ones left out. As in `readChanges`, what is missing, goes away or is a
+ * link counts as absent, and any other error is thrown.
+ */
+export async function readArchive(changesDir: string): Promise<{ changes: Change[]; older: number }> {
+  // Looked for among the folders of `changes`, so a link in place of either one counts as missing.
+  if (!(await listFolders(changesDir)).includes('archive')) return { changes: [], older: 0 }
+  const archiveDir = `${changesDir}/archive`
+  const names = (await listFolders(archiveDir)).filter((name) => !name.startsWith('.')).sort(byArchiveDate)
+  const newest = await readFolders(archiveDir, names.slice(0, ARCHIVE_LIMIT))
+  const changes: Change[] = []
+  const answer = { bytes: 0, objects: 0 }
+  for (const item of newest) {
+    const change: Change = { ...item, archived: true }
+    const added = weigh(change)
+    answer.bytes += added.bytes
+    answer.objects += added.objects
+    if (answer.bytes > ANSWER_LIMIT.bytes || answer.objects > ANSWER_LIMIT.objects) break
+    changes.push(change)
+  }
+  return { changes, older: newest.length - changes.length + Math.max(0, names.length - ARCHIVE_LIMIT) }
 }

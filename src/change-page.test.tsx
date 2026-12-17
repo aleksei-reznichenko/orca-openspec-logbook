@@ -41,6 +41,11 @@ function change(name: string, groups: TaskGroup[] = []): Change {
   }
 }
 
+/** An archived change, named as its folder is: usually with its date first. */
+function archived(name: string, groups: TaskGroup[] = []): Change {
+  return { ...change(name, groups), archived: true }
+}
+
 /** A change being applied: group 1 done, group 2 under way, group 3 not started. */
 function worker(): Change {
   return change('add-data-worker', [
@@ -50,15 +55,15 @@ function worker(): Change {
   ])
 }
 
-/** Mounts the panel and replaces its changes, as a reload would. */
-async function mountWith(changes: Change[]): Promise<TestPanel> {
+/** Mounts the panel and replaces its changes, and its archived ones, as a reload would. */
+async function mountWith(changes: Change[], archive: Change[] = []): Promise<TestPanel> {
   const view = await mount(panel)
-  await reload(view, changes)
+  await reload(view, changes, archive)
   return view
 }
 
-async function reload(view: TestPanel, changes: Change[]): Promise<void> {
-  set(panelData, { changes, archive: [], specs: [] })
+async function reload(view: TestPanel, changes: Change[], archive: Change[] = []): Promise<void> {
+  set(panelData, { changes, archive, specs: [] })
   await view.settled()
 }
 
@@ -374,7 +379,7 @@ test('goes back to the Changes view with its views row, Changes selected and its
   await view.press({ testId: 'change-page-back' })
   assert.deepEqual(rootKeys(view), ['header', 'worktree-title', 'top-views', 'body'], 'the views row and the list are back')
   const current = view.findAll({ type: 'ListItem' }).filter((item) => item.key?.startsWith('top-view-')).map((item) => item.props.current === true)
-  assert.deepEqual(current, [true, false, false], 'with Changes selected')
+  assert.deepEqual(current, [true, false], 'with Changes selected')
   assert.ok(view.find({ testId: 'changes-artifacts-update-readme' }), 'a change whose details showed still shows them')
   assert.equal(view.find({ testId: 'changes-artifacts-add-data-worker' }), null, 'and the opened one is as it was, hidden')
   await done(view)
@@ -484,5 +489,107 @@ test('goes back from the warning to a list without the change', async () => {
   assert.deepEqual(rootKeys(view), ['header', 'worktree-title', 'top-views', 'body'])
   assert.equal(view.find({ testId: 'changes-row-add-data-worker' }), null, 'no row for it')
   assert.ok(view.find({ testId: 'changes-row-update-readme' }))
+  await done(view)
+})
+
+// An archived change's page.
+
+/** Shows the archived changes and opens the page of the one in the folder `name`. */
+async function openArchived(view: TestPanel, name: string) {
+  await view.press({ testId: 'archive-switch' })
+  await openPage(view, `archive/${name}`)
+}
+/** The title row's texts, as [text, size, muted, whether it shortens to fit]. */
+const titleTexts = (view: TestPanel) =>
+  view
+    .findAll({ type: 'Text' })
+    .filter((item) => item.path.includes('/change-page-title/'))
+    .map((item) => [item.text, item.props.size, item.props.muted ?? false, item.props.truncate ?? false])
+/** The title row's back button and the box after it, with the name, and an archived change's date before it. */
+const backAndTitle = (view: TestPanel) =>
+  boxes(boxes(nodes(view).find((node) => node.key === 'change-page-title')?.children)[0]?.children)
+
+test("opens an archived change's page from its name, with its date muted before the name and its groups collapsed", async () => {
+  const name = '2026-12-17-show-actual-changes'
+  const view = await mountWith([worker()], [
+    archived(name, [group('1. Scan', task('1.1', true), task('1.2', true)), group('2. Panel', task('2.1', true))]),
+    archived('old-experiment')
+  ])
+  await openArchived(view, name)
+  // "The archive date": after the back button, 12px and muted as in the list, then the name in 16px.
+  assert.deepEqual(titleTexts(view), [['2026-12-17', 'xs', true, false], ['show-actual-changes', 'md', false, true]])
+  assert.deepEqual(backAndTitle(view).map((child) => child.key ?? child.type), ['change-page-back', 'Box'])
+  // "Details on the page": as an active change's, every group collapsed as every task is checked.
+  assert.deepEqual(rootKeys(view), ['header', 'change-page-title', `change-page-artifacts-archive/${name}`, 'change-page-body'])
+  assert.deepEqual(
+    detailKeys(view, 'change-page'),
+    [`artifacts-archive/${name}`, `progress-archive/${name}`, `group-archive/${name}:1`, `group-archive/${name}:2`]
+  )
+  assert.equal(text(view, `change-page-progress-archive/${name}`), '3')
+  assert.ok(view.find({ testId: `change-page-groups-archive/${name}` }), 'its groups button')
+  assert.equal(view.find({ testId: 'title' })?.text, 'OpenSpec · Changes')
+  // Back to the list, with the archived changes still there.
+  await view.press({ testId: 'change-page-back' })
+  assert.ok(view.find({ testId: `changes-row-archive/${name}` }))
+  // A folder without a date shows its name alone.
+  await openPage(view, 'archive/old-experiment')
+  assert.deepEqual(titleTexts(view), [['old-experiment', 'md', false, true]])
+  await done(view)
+})
+
+test("shortens a long archived name in the title row, while its date keeps its width", async () => {
+  const name = '2026-12-17-add-a-change-whose-name-is-far-too-long-for-the-sidebar-to-show-in-full'
+  const view = await mountWith([], [archived(name)])
+  await openArchived(view, name)
+  const title = backAndTitle(view)[1]
+  const [date, rest] = boxes(title?.children)
+  assert.deepEqual([title?.props?.grow, title?.props?.width], [true, 0], 'the room the groups button leaves')
+  assert.deepEqual([date?.props?.shrink, boxes(date?.children)[0]?.children], [false, ['2026-12-17']])
+  assert.deepEqual([rest?.props?.grow, rest?.props?.width, boxes(rest?.children)[0]?.props?.truncate], [true, 0, true], 'the name ends in an ellipsis')
+  await done(view)
+})
+
+test('opens the archived change, not the active one in a folder of the same name', async () => {
+  const name = '2026-12-17-tidy-up'
+  const view = await mountWith([change(name, [group('1. Still to do', task('1.1', false))])], [archived(name, [group('1. Done then', task('1.1', true))])])
+  await openArchived(view, name)
+  assert.equal(text(view, `change-page-group-archive/${name}:1`), '1. Done then 1')
+  assert.deepEqual(titleTexts(view).map(([words]) => words), ['2026-12-17', 'tidy-up'])
+  await view.press({ testId: 'change-page-back' })
+  // The active one's name is shown whole: the date in it is no archive date.
+  await openPage(view, name)
+  assert.equal(text(view, `change-page-group-${name}:1`), '1. Still to do 0/1')
+  assert.deepEqual(titleTexts(view).map(([words]) => words), [name])
+  await done(view)
+})
+
+test('keeps the page with a "No longer in the archive" warning when a reload no longer finds the archived change', async () => {
+  const name = '2026-12-17-show-actual-changes'
+  const shown = () => archived(name, [group('1. Scan', task('1.1', true))])
+  // An active change in a folder of the same name doesn't stand in for it.
+  const active = [change(name, [group('1. Other', task('1.1', false))])]
+  const view = await mountWith(active, [shown()])
+  await openArchived(view, name)
+
+  await reload(view, active, [])
+  assert.deepEqual(rootKeys(view), ['header', 'change-page-title', 'change-page-body'], 'the page stays, without artifacts')
+  assert.deepEqual(titleTexts(view).map(([words]) => words), ['2026-12-17', 'show-actual-changes'], 'with its date and name')
+  assert.equal(view.find({ testId: `change-page-groups-archive/${name}` }), null)
+  const warning = view.find({ testId: 'change-page-gone' })
+  assert.deepEqual(
+    [warning?.type, warning?.props.tone, warning?.props.icon, warning?.props.title],
+    ['Callout', 'warning', 'warning', 'No longer in the archive']
+  )
+  const message = view.findAll({ type: 'Text' }).find((item) => item.path.includes('/change-page-gone/'))
+  assert.deepEqual(
+    [message?.text, message?.props.size],
+    ["This change wasn't found in the last reload. It may have been moved or removed.", 'xs']
+  )
+  assert.deepEqual(detailKeys(view, 'change-page'), [], 'in place of the details')
+
+  // Back again on a later reload: the details return and the warning goes.
+  await reload(view, active, [shown()])
+  assert.equal(view.find({ testId: 'change-page-gone' }), null)
+  assert.equal(detailKeys(view, 'change-page')[0], `artifacts-archive/${name}`)
   await done(view)
 })
