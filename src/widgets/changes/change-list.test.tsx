@@ -1,13 +1,14 @@
 import { set } from 'orca'
 import type { MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mount, test } from 'orca/testing'
-import { artifactName, changeList, changeListState, splitGroupTitle } from './change-list'
-import { sampleArchivedChanges, sampleChanges } from './entities/change'
-import * as panel from './panel'
-import { panelData } from './panel'
-import type { ArtifactStatus, Change, Task, TaskGroup } from './shared/openspec'
+import { panelData, sampleArchivedChanges, sampleChanges } from '../../entities/change'
+import * as panel from '../../panel'
+import type { ArtifactStatus, Change, Task, TaskGroup } from '../../shared/openspec'
+import { artifactName, splitGroupTitle } from './details'
+import { changeList } from './list'
+import { changeListState } from './state'
 
-// The Changes view's list (src/change-list.tsx), mounted in the panel with chosen changes.
+// The Changes view's list (src/widgets/changes/list.tsx), mounted in the panel with chosen changes.
 
 function task(id: string, done: boolean, text = `Task ${id}`): Task {
   return { id, done, text }

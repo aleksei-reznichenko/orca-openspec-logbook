@@ -1,11 +1,11 @@
 import { set } from 'orca'
 import type { TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mount, test } from 'orca/testing'
-import * as panel from './panel'
-import { panelData } from './panel'
-import type { ArtifactStatus, Change, Task, TaskGroup } from './shared/openspec'
+import { panelData } from '../../entities/change'
+import * as panel from '../../panel'
+import type { ArtifactStatus, Change, Task, TaskGroup } from '../../shared/openspec'
 
-// A change's page (src/change-page.tsx), opened from the Changes view of the mounted panel.
+// A change's page (src/widgets/changes/page-parts.tsx), opened from the Changes view of the mounted panel.
 
 function task(id: string, done: boolean, text = `Task ${id}`): Task {
   return { id, done, text }

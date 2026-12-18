@@ -70,7 +70,7 @@
 
 ## 4. Data and the changes widget
 
-- [ ] 4.1 Move the data from `src/panel.tsx` to `src/entities/change/data.ts` (design: "The layout"):
+- [x] 4.1 Move the data from `src/panel.tsx` to `src/entities/change/data.ts` (design: "The layout"):
   - `dataSource`, still persisted under that name;
   - `panelData`, `worktreeData` and `archiveData`;
   - the read counters, `readWorktree`, `readArchived`, `dropReads` and `forgetWorktree`.
@@ -80,14 +80,14 @@
   Verify:
   - `npm run typecheck` and `npm run check` pass;
   - `npm test` passes with the baseline count, including the tests mounted with `persisted: { plugin: { dataSource: 'worktree' } }`.
-- [ ] 4.2 Move `currentChange`, `currentGroup` and `shownGroups` to `src/entities/change/progress.ts`, and `archiveDate` and `statusLabel` to `src/entities/change/labels.ts`. Verify that `npm run typecheck` passes, and `npm test` with the baseline count.
-- [ ] 4.3 Split `src/change-list.tsx` into `src/widgets/changes/list.tsx`, `details.tsx` and `state.ts`, and move `src/change-page.tsx` to `src/widgets/changes/page-parts.tsx` (design: "One widget draws changes, wherever they show"). `countThatFit()` stays in `list.tsx`, and its comment names the parts in `details.tsx` that it counts. Move `src/change-list.test.tsx` and `src/change-page.test.tsx` into `src/widgets/changes/` as they are, changing only their imports.
+- [x] 4.2 Move `currentChange`, `currentGroup` and `shownGroups` to `src/entities/change/progress.ts`, and `archiveDate` and `statusLabel` to `src/entities/change/labels.ts`. Verify that `npm run typecheck` passes, and `npm test` with the baseline count.
+- [x] 4.3 Split `src/change-list.tsx` into `src/widgets/changes/list.tsx`, `details.tsx` and `state.ts`, and move `src/change-page.tsx` to `src/widgets/changes/page-parts.tsx` (design: "One widget draws changes, wherever they show"). `countThatFit()` stays in `list.tsx`, and its comment names the parts in `details.tsx` that it counts. Move `src/change-list.test.tsx` and `src/change-page.test.tsx` into `src/widgets/changes/` as they are, changing only their imports.
 
   Verify:
   - `npm run typecheck`, `npm run lint` and `npm run check` pass;
   - `npm test` passes with the baseline count, with no assertion changed;
   - `grep -rn countThatFit src` finds it only under `src/widgets/changes/`.
-- [ ] 4.4 In `CLAUDE.md`, update:
+- [x] 4.4 In `CLAUDE.md`, update:
   - the Reading and Views bullets;
   - the `countThatFit()` path under Orca limits;
   - the one-test-file command, which now names `src/widgets/changes/change-list.test.tsx`.

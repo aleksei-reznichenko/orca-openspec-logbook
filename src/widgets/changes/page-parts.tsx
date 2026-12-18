@@ -1,9 +1,9 @@
 import type { OrcaNode } from 'orca'
 import { Box, Callout, IconButton, read, Text } from 'orca'
-import type { ChangeListState } from './change-list'
-import { artifactStrip, changeDetails, groupsToggle } from './change-list'
-import { readChangeKey } from './entities/change'
-import type { Change } from './shared/openspec'
+import { readChangeKey } from '../../entities/change'
+import type { Change } from '../../shared/openspec'
+import { artifactStrip, changeDetails, groupsToggle } from './details'
+import type { ChangeListState } from './state'
 
 /**
  * The title row of the page of the change keyed `key` (see `changeKey`), which takes the main title's

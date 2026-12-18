@@ -1,13 +1,33 @@
 import type { OrcaNode, PanelContext } from 'orca'
-import { atom, Box, Callout, EmptyState, IconButton, on, plugin, Row, read, Spinner, set, Text } from 'orca'
-import { changeList, changeListState, changesToggle } from './change-list'
-import { changePageArtifacts, changePageContent, changePageTitle } from './change-page'
+import { atom, Box, Callout, EmptyState, IconButton, on, Row, read, Spinner, set, Text } from 'orca'
 import { changePageDashboard, changesDashboard } from './dashboard'
-import { changeKey, sampleArchivedChanges, sampleChanges } from './entities/change'
+import {
+  activeListState,
+  archiveListState,
+  archiveReadRunning,
+  changeKey,
+  dataSource,
+  dropReads,
+  forgetWorktree,
+  panelData,
+  readArchived,
+  readWorktree,
+  sampleArchivedChanges,
+  sampleChanges,
+  worktreeData,
+} from './entities/change'
 import { gallery } from './pages/gallery'
 import { refresh, refreshing } from './shared/lib'
-import type { ArchiveAnswer, Change, ChangesAnswer } from './shared/openspec'
+import type { ChangesAnswer } from './shared/openspec'
 import { tabStrip } from './shared/ui'
+import {
+  changeList,
+  changeListState,
+  changePageArtifacts,
+  changePageContent,
+  changePageTitle,
+  changesToggle,
+} from './widgets/changes'
 
 /** What Refresh loads while the sample changes show, archived or not: nothing, as they never change. */
 const loadNothing = () => Promise.resolve()
@@ -25,15 +45,6 @@ const openChange = atom('')
  */
 const worktreeName = atom('')
 
-/** Which changes the panel shows: the sample changes, or the focused worktree's. */
-type DataSource = 'sample' | 'worktree'
-
-/**
- * The person's choice on the header's data switch, kept across panel runs and Orca restarts, so the
- * panel opens on the changes chosen last: the sample changes until the switch is first pressed.
- */
-const dataSource = atom<DataSource>('dataSource', 'sample', { persist: 'plugin' })
-
 /** The tabs under the panel's title, in order: the active changes, the archived ones and the specs. */
 type Tab = 'active' | 'archived' | 'specs'
 const tabs: readonly { id: Tab; name: string }[] = [
@@ -49,109 +60,12 @@ const tabs: readonly { id: Tab; name: string }[] = [
 const shownTab = atom<Tab>('shownTab', 'active', { persist: 'plugin' })
 
 /**
- * The active and archived changes the panel shows: the sample ones, or the focused worktree's while
- * those show, as the last read found them.
- */
-export const panelData = atom<{ changes: readonly Change[]; archive: readonly Change[] }>({
-  changes: sampleChanges,
-  archive: sampleArchivedChanges,
-})
-
-/**
- * Reading the focused worktree's active changes, while the worktree's changes show: the worker's last
- * answer (null until a read first finishes), whether a read is running, the last read's error message
- * ('' once a read works), and how many reads have finished, which the heartbeat counts from. The
- * changes themselves go into `panelData`.
- */
-type WorktreeData = { answer: ChangesAnswer | null; reading: boolean; error: string; finished: number }
-const worktreeData = atom<WorktreeData>({ answer: null, reading: false, error: '', finished: 0 })
-
-/**
- * Reading its archived changes, while the Archived tab shows too: the worker's last answer (null
- * until a read first finishes) and the last read's error message ('' once a read works). They are
- * read apart from the active ones, so neither list waits for the other, or goes when it fails.
- */
-type ArchiveData = { answer: ArchiveAnswer | null; error: string }
-const archiveData = atom<ArchiveData>({ answer: null, error: '' })
-
-/** The number of the newest read: a read's answer lands only while its number is the newest. */
-let newestRead = 0
-
-/** The same for the archived changes, and whether that newest read still runs, which nothing draws. */
-let newestArchiveRead = 0
-let archiveReading = false
-
-/** Why a read failed, as its warning says it. */
-const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
-/**
- * Reads the focused worktree's active changes through the plugin's worker (src/worker.ts) into
- * `worktreeData` and `panelData`. Each read is numbered, and its answer lands only while it is the
- * newest, so a read begun for a worktree no longer focused, or before a switch to the sample
- * changes, is dropped. A failed read keeps the changes the last read found, and its message shows
- * above them. It never rejects.
- */
-async function readWorktree(): Promise<void> {
-  const number = ++newestRead
-  set(worktreeData, { ...read(worktreeData), reading: true })
-  let answer: ChangesAnswer
-  try {
-    answer = await plugin.request('openspec.changes')
-  } catch (error) {
-    if (number !== newestRead) return
-    const data = read(worktreeData)
-    set(worktreeData, { ...data, reading: false, error: reasonOf(error), finished: data.finished + 1 })
-    return
-  }
-  if (number !== newestRead) return
-  set(panelData, { ...read(panelData), changes: answer.kind === 'changes' ? answer.changes : [] })
-  set(worktreeData, { answer, reading: false, error: '', finished: read(worktreeData).finished + 1 })
-}
-
-/** Reads its archived changes into `archiveData` and `panelData`, as `readWorktree` does the active ones. */
-async function readArchived(): Promise<void> {
-  const number = ++newestArchiveRead
-  archiveReading = true
-  let answer: ArchiveAnswer
-  try {
-    answer = await plugin.request('openspec.archive')
-  } catch (error) {
-    if (number !== newestArchiveRead) return
-    archiveReading = false
-    set(archiveData, { ...read(archiveData), error: reasonOf(error) })
-    return
-  }
-  if (number !== newestArchiveRead) return
-  archiveReading = false
-  set(panelData, { ...read(panelData), archive: answer.kind === 'changes' ? answer.changes : [] })
-  set(archiveData, { answer, error: '' })
-}
-
-/**
  * Reads the focused worktree's changes: its archived ones while the Archived tab shows, and its
  * active ones whichever tab does, so a press on Active shows them at once, as they are now. It ends
  * once both reads have.
  */
 async function readShown(): Promise<void> {
   await Promise.all([readWorktree(), ...(read(shownTab) === 'archived' ? [readArchived()] : [])])
-}
-
-/** Drops the reads still running: their answers won't land. */
-function dropReads(): void {
-  newestRead += 1
-  newestArchiveRead += 1
-  archiveReading = false
-}
-
-/**
- * Forgets what reading the worktree's changes found, the archived ones too, and drops any read still
- * running, so each list waits for its next read, as for its first.
- */
-function forgetWorktree(): void {
-  dropReads()
-  set(worktreeData, { answer: null, reading: false, error: '', finished: read(worktreeData).finished })
-  set(archiveData, { answer: null, error: '' })
-  set(panelData, { changes: [], archive: [] })
 }
 
 /**
@@ -222,7 +136,7 @@ export function setup(ctx: PanelContext): void {
       missed = false
       beats = 0
       void readWorktree()
-      if (read(shownTab) === 'archived' && !archiveReading) void readArchived()
+      if (read(shownTab) === 'archived' && !archiveReadRunning()) void readArchived()
     }
   }
   const heartbeat = setInterval(beat, 1000)
@@ -273,22 +187,6 @@ const emptyReasons: Record<Exclude<ChangesAnswer['kind'], 'changes'>, string> = 
 }
 
 /**
- * What is known of the active changes or, with `archived`, of the archived ones: the kind of answer
- * the last read that worked gave, or undefined before one has; how many older archived changes the
- * worker left out; and the last read's error message, '' once a read works. A worktree's list goes by
- * its own reads alone. The sample changes are always there.
- */
-function listState(archived: boolean): { kind?: ChangesAnswer['kind']; older: number; error: string } {
-  if (read(dataSource) === 'sample') return { kind: 'changes', older: 0, error: '' }
-  const active = read(worktreeData)
-  const { answer, error } = archived ? read(archiveData) : active
-  // Both lists are in one folder, so what keeps the active changes from being read keeps the archived
-  // ones too: no need to wait for the archive's own answer to say so.
-  const kind = answer?.kind ?? (active.answer?.kind === 'changes' ? undefined : active.answer?.kind)
-  return { kind, older: answer && 'older' in answer ? answer.older : 0, error }
-}
-
-/**
  * The row under the tabs: the dashboard that sums up the shown tab's list (see `changesDashboard`),
  * once a read of that list works. Specs has none, as nothing reads the specs yet. As it comes after
  * the tabs, they stay in place when it comes or goes.
@@ -297,7 +195,7 @@ function tabDashboard(tab: Tab): OrcaNode[] {
   if (tab === 'specs') return []
   const { changes, archive } = read(panelData)
   const archived = tab === 'archived'
-  const { kind, older } = listState(archived)
+  const { kind, older } = archived ? archiveListState() : activeListState()
   return kind === 'changes'
     ? [changesDashboard({ id: 'changes', changes: archived ? archive : changes, archived, older })]
     : []
@@ -305,7 +203,7 @@ function tabDashboard(tab: Tab): OrcaNode[] {
 
 /**
  * The content of the Active tab or, with `archived`, of the Archived one: the list of those changes.
- * Until a worktree's are first read (see `listState`), a spinner labeled "Reading changes" or
+ * Until a worktree's are first read (see `activeListState`), a spinner labeled "Reading changes" or
  * "Reading archived changes" takes its place. When the last read failed, a warning
  * titled "Couldn't read changes" or "Couldn't read archived changes" gives the reason above the
  * changes the last read that worked found, or alone when none has. When there is nowhere to read
@@ -313,7 +211,7 @@ function tabDashboard(tab: Tab): OrcaNode[] {
  */
 function changesContent(archived: boolean): OrcaNode {
   const { changes, archive } = read(panelData)
-  const { kind, older, error } = listState(archived)
+  const { kind, older, error } = archived ? archiveListState() : activeListState()
   const [reading, failed] = archived
     ? ['Reading archived changes', "Couldn't read archived changes"]
     : ['Reading changes', "Couldn't read changes"]
