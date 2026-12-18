@@ -178,9 +178,9 @@
 
 ## 9. Integration checks
 
-- [ ] 9.1 Run `npm run typecheck`, `npm run lint`, `npm test`, `npm run check`, `npm run validate` and `openspec validate adopt-feature-sliced-layout --strict`. Verify that each exits 0, that the test count matches the baseline, and that nothing reports a refused layout or a dropped prop.
-- [ ] 9.2 Take the "after" shots as in task 1.2, named `after-<view>-<w>.png`. The reads to swap are now in `src/app/routes.ts`. Verify that each before-and-after pair shows the same layout, where only time-based text such as "Updated … ago" may differ.
-- [ ] 9.3 Repeat the worker check of task 2.2. Then check the remembered choices live: switch to the worktree's changes and the Archived tab, then hide and show the panel with `orca plugin open`. Verify that the panel opens as it was left, then set the person's choices back.
+- [x] 9.1 Run `npm run typecheck`, `npm run lint`, `npm test`, `npm run check`, `npm run validate` and `openspec validate adopt-feature-sliced-layout --strict`. Verify that each exits 0, that the test count matches the baseline, and that nothing reports a refused layout or a dropped prop.
+- [x] 9.2 Take the "after" shots as in task 1.2, named `after-<view>-<w>.png`. The reads to swap are now in `src/app/routes.ts`. Verify that each before-and-after pair shows the same layout, where only time-based text such as "Updated … ago" may differ.
+- [x] 9.3 Repeat the worker check of task 2.2. Then check the remembered choices live: switch to the worktree's changes and the Archived tab, then hide and show the panel with `orca plugin open`. Verify that the panel opens as it was left, then set the person's choices back.
 
 ## Workflow follow-up
 
