@@ -10,6 +10,11 @@
 // before a change exists, a session's events wait in .orca/openspec-timing/pending.jsonl once it starts an
 // OpenSpec phase, and move into the first change worked on; turns of other sessions aren't kept. The hook
 // never blocks Claude: it prints nothing and logs its own errors to errors.log there.
+// A prompt sent while a turn runs is queued: Claude Code takes it into that turn at a tool call, or starts
+// a turn with it once that turn ends, and records it in the transcript only then. UserPromptSubmit runs as
+// it is sent, so its prompt is written once the transcript shows its turn: written at once, it would end
+// the turn it waited for early. Stop doesn't run when a turn is interrupted, so a prompt sent after one
+// waits for the transcript too.
 import { createHash } from 'node:crypto'
 import {
   appendFileSync,
@@ -38,11 +43,15 @@ const PHASES = {
 }
 const TASK = /^\s*- \[([ xX])\] (\d+(?:\.\d+)*)/gm
 const COMMAND = /<command-name>\/?([\w:-]+)<\/command-name>(?:\s*<command-args>([\s\S]*?)<\/command-args>)?/
+// How long before UserPromptSubmit runs the transcript may date the prompt, as the hook may wait 2 s for
+// its lock: a turn that started this close to a prompt may be that prompt's own.
+const SLACK = 10_000
 
 const input = JSON.parse(readFileSync(0, 'utf8'))
 const root = process.env.CLAUDE_PROJECT_DIR || input.cwd
 const changesDir = join(root, 'openspec', 'changes')
 const stateDir = join(root, '.orca', 'openspec-timing')
+let transcript
 
 if (existsSync(changesDir)) {
   try {
@@ -56,6 +65,7 @@ if (existsSync(changesDir)) {
 function run() {
   const statePath = join(stateDir, 'state.json')
   const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : { files: undefined, turns: {} }
+  state.queued ??= {}
   const session = String(input.session_id ?? '').slice(0, 8)
   const t = new Date().toISOString()
   const emit = (event, change) => write(state, { t, s: session, ...event }, change)
@@ -65,13 +75,21 @@ function run() {
     case 'UserPromptSubmit': {
       if (state.current?.startsWith('archive/')) state.current = undefined
       const phase = phaseOf(COMMAND.exec(input.prompt ?? '') ?? /^\s*\/([\w:-]+)(?:\s+(\S+))?/.exec(input.prompt ?? ''))
-      state.turns[session] = { start: t, phase: Boolean(phase) }
       if (phase?.change) state.current = phase.change
-      emit({ e: 'prompt' })
-      if (phase) emit({ e: 'phase', phase: phase.phase, skill: phase.skill })
+      // A prompt queued earlier may have its turn by now: not this one's, sent just now.
+      started(state, session, Date.parse(t) - SLACK)
+      const prompt = { start: t, phase: phase?.phase, skill: phase?.skill }
+      const open = state.turns[session]
+      if (open) state.queued[session] ??= { ...prompt, after: open.start }
+      else {
+        // One still queued when the turn it waited for stopped was taken into that turn.
+        delete state.queued[session]
+        begin(state, session, prompt)
+      }
       break
     }
     case 'PreToolUse': {
+      started(state, session)
       const phase =
         input.tool_name === 'Skill' ? phaseOf([undefined, input.tool_input?.skill, input.tool_input?.args]) : undefined
       if (phase?.change) state.current = phase.change
@@ -79,20 +97,64 @@ function run() {
       break
     }
     case 'PostToolUse':
+      started(state, session)
       scan(state, emit)
       break
     case 'Stop': {
+      started(state, session)
       scan(state, emit)
       const turn = state.turns[session]
+      // A turn the hook didn't see start gets no stop, which would stretch the turn before it to here.
+      if (!turn) break
       // A typed /openspec-<skill> may reach UserPromptSubmit already expanded; the transcript has it.
-      const phase = turn && !turn.phase && phaseOf(lastCommand(input.transcript_path))
+      const phase = !turn.phase && phaseOf(lastCommand())
       if (phase) write(state, { t: turn.start, s: session, e: 'phase', phase: phase.phase, skill: phase.skill })
       emit({ e: 'stop' })
       delete state.turns[session]
+      // A prompt still queued starts its turn after this one, if it wasn't taken into this one.
+      if (state.queued[session]) state.queued[session].after = t
       break
     }
   }
   writeFileSync(statePath, `${JSON.stringify(state)}\n`)
+}
+
+/** Opens the session's turn, which `prompt` started, and writes its prompt and the phase it starts. */
+function begin(state, session, { start, phase, skill }) {
+  state.turns[session] = { start, phase: Boolean(phase) }
+  write(state, { t: start, s: session, e: 'prompt' })
+  if (phase) write(state, { t: start, s: session, e: 'phase', phase, skill })
+}
+
+/**
+ * Opens the turn of the session's queued prompt once the transcript shows it: the newest turn, if it
+ * started after the turn the prompt was sent in (after its stop, once it stopped) and at most SLACK before
+ * the prompt was sent. A transcript that shows no turn's start at all can't tell: the prompt starts when it
+ * was sent, as before it waited. Turns that started from `before` on are left out.
+ */
+function started(state, session, before = Number.POSITIVE_INFINITY) {
+  const queued = state.queued[session]
+  if (!queued) return
+  const at = lastTurnStart(before)
+  if (at !== undefined && at <= Math.max(Date.parse(queued.start) - SLACK, Date.parse(queued.after))) return
+  delete state.queued[session]
+  begin(state, session, { ...queued, start: at === undefined ? queued.start : new Date(at).toISOString() })
+}
+
+/**
+ * The start, in ms, of the transcript's newest turn that started before `before`: the time of its first
+ * entry, which has an origin, as a typed prompt or a task notification. -Infinity if none started before
+ * `before`; undefined if the transcript shows no turn's start at all, or can't be read.
+ */
+function lastTurnStart(before) {
+  let any = false
+  for (const entry of newestEntries()) {
+    if (entry.type !== 'user' || !entry.origin || entry.isMeta) continue
+    const at = Date.parse(entry.timestamp)
+    if (at < before) return at
+    any = true
+  }
+  return any ? Number.NEGATIVE_INFINITY : undefined
 }
 
 /** The phase a skill starts, with the change its arguments name first, if that change exists. */
@@ -105,16 +167,8 @@ function phaseOf(match) {
 }
 
 /** The slash command of the transcript's last typed prompt, as a COMMAND match. */
-function lastCommand(path) {
-  if (!path || !existsSync(path)) return undefined
-  const lines = readFileSync(path, 'utf8').trimEnd().split('\n')
-  for (let n = lines.length - 1; n >= 0; n--) {
-    let entry
-    try {
-      entry = JSON.parse(lines[n])
-    } catch {
-      continue
-    }
+function lastCommand() {
+  for (const entry of newestEntries()) {
     if (entry.type !== 'user' || entry.isMeta) continue
     const content = entry.message?.content
     if (Array.isArray(content) && content.some((block) => block.type === 'tool_result')) continue
@@ -122,6 +176,21 @@ function lastCommand(path) {
     return COMMAND.exec(text) ?? undefined
   }
   return undefined
+}
+
+/** The session transcript's entries, newest first: none if it can't be read. It is read once per run. */
+function* newestEntries() {
+  const path = input.transcript_path
+  transcript ??= path && existsSync(path) ? readFileSync(path, 'utf8').trimEnd().split('\n') : []
+  for (let n = transcript.length - 1; n >= 0; n--) {
+    let entry
+    try {
+      entry = JSON.parse(transcript[n])
+    } catch {
+      continue
+    }
+    if (entry) yield entry
+  }
 }
 
 /**

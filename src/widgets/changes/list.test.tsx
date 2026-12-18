@@ -25,6 +25,7 @@ import {
   pressDetails,
   reload,
   rowKeys,
+  showAll,
   showDetails,
   showTab,
   sixArchived,
@@ -50,7 +51,7 @@ const shownDetails = (view: TestPanel) =>
 
 // Change rows, their done marks and expanding a change.
 
-test("opens on the sample changes, one row each, alone in the scrolling body, with the first incomplete one's details", async () => {
+test("opens on the sample changes to do, one row each, alone in the scrolling body, with the first incomplete one's details", async () => {
   const view = await mount(panel)
   const drawn = nodes(view)
   const list = drawn.find((node) => node.key === 'changes-list')
@@ -59,15 +60,10 @@ test("opens on the sample changes, one row each, alone in the scrolling body, wi
   assert.equal(body?.children?.filter((child) => child !== null).length, 1, 'alone in the body')
   assert.deepEqual(
     rowKeys(view).filter((key) => key.startsWith('changes-row-')),
-    [
-      'changes-row-add-view-switcher',
-      'changes-row-add-openspec-panel',
-      'changes-row-add-data-worker',
-      'changes-row-update-readme',
-    ]
+    ['changes-row-add-data-worker', 'changes-row-update-readme'],
+    'those with tasks left: not add-openspec-panel, whose tasks are all checked, nor add-view-switcher, without any'
   )
-  // add-view-switcher has no tasks and add-openspec-panel's are all checked: add-data-worker is the
-  // first with an unchecked task.
+  // The first with an unchecked task shows its details.
   assert.deepEqual(shownDetails(view), ['add-data-worker'])
   await done(view)
 })
@@ -87,6 +83,8 @@ test('shows each change as a row with its details button, name, task count and o
     change('add-openspec-panel', [group('1. Work', ...Array.from({ length: 16 }, (_, n) => task(`1.${n + 1}`, true)))]),
     change('add-view-switcher'),
   ])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   // With the current change's details hidden, as the person can leave them: the rows alone.
   await hideDetails(view, 'add-data-worker')
   assert.deepEqual(
@@ -177,6 +175,8 @@ test('shows each change as a row with its details button, name, task count and o
 
 test("shows and hides a change's details under its row, for several changes at once", async () => {
   const view = await mountWith([worker(), change('add-view-switcher')])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   const details = (name: string) => view.find({ testId: `changes-details-${name}` })
 
   // The first incomplete change's details show from the start (see the next test).
@@ -208,6 +208,8 @@ test("opens on the first incomplete change's details and its first incomplete gr
   const readme = change('update-readme', [group('1. Docs', task('1.1', false))])
   const finished = change('add-data-worker', [group('1. Worker entry', task('1.1', true), task('1.2', true))])
   const view = await mountWith([...others, worker(), readme])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
 
   // Passing over a change without tasks and a finished one, the first with an unchecked task shows
   // its details, and in them the group with that task, open with its tasks: the work to do next.
@@ -234,6 +236,8 @@ test("opens on the first incomplete change's details and its first incomplete gr
 
 test("ends an open change's details with a divider, 4px from either side, before the next change", async () => {
   const view = await mountWith([worker(), change('add-view-switcher')])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   // The list's rows, in order, each as [key, type, the type of its only child, its padding above
   // and below]; a row with more children than one shows its type alone.
   const rows = () => {
@@ -333,6 +337,8 @@ test("steps the changes' details from the end of the tabs: the first incomplete 
     worker(),
     change('update-readme', [group('1. Docs', task('1.1', false))]),
   ])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   await view.emit('workspace.changed', {
     context: { workspaceId: 'workspace-1', branch: 'aleksei/main', displayName: 'main', terminals: [] },
   })
@@ -471,6 +477,8 @@ test("opens a change's page from the button at its row's end, active or archived
     [worker(), change('add-view-switcher')],
     [archived('2026-12-17-tidy-up', [group('1. Work', task('1.1', true))]), archived('old-experiment')]
   )
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   /** Checks the button that ends the row of the change keyed `key`, opens its page, titled `title`, with it alone, and goes back. */
   const checkOpen = async (key: string, title: string) => {
     const [before, button] = [[tabs(view), shownDetails(view)], view.find({ testId: `changes-open-${key}` })]
@@ -729,7 +737,8 @@ test('expands only the first changes that fit in what Orca accepts, and says how
       name: `2026-12-17-change-${String(i).padStart(3, '0')}`,
     }))
     const view = await (item.archived ? mountWith([], hundred) : mountWith(hundred))
-    await showTab(view, item.archived ? 'archived' : 'active')
+    // The Active tab shows already: a press on it would step it to its next state.
+    if (item.archived) await showTab(view, 'archived')
     return { view, keys: hundred.map(({ name }) => (item.archived ? `archive/${name}` : name)) }
   }
   const button = (view: TestPanel) => view.find({ testId: 'changes-toggle' })
@@ -798,6 +807,8 @@ test("steps the listed changes' details alone from the changes button, and on Ar
   const active = [change('all-done', oneTask(true)), change('next-up', oneTask(false)), change('later', oneTask(false))]
   const archive = [...sixArchived(), archived('2026-12-13-given-up', oneTask(false))]
   const view = await mountWith(active, archive)
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   const newest = 'archive/2026-12-17-f'
   await showTab(view, 'archived')
   await pressDetails(view, newest)

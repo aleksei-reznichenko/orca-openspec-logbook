@@ -2,10 +2,11 @@ import { mock } from 'node:test'
 import { set } from 'orca'
 import type { MockRequests, MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, hostError, mockHost, mount, test } from 'orca/testing'
-import { changeKey, panelData, sampleArchivedChanges, sampleChanges } from '../entities/change'
+import { changeKey, panelData, sampleArchivedChanges } from '../entities/change'
 import * as panel from '../panel'
 import { refreshing } from '../shared/lib'
 import type { ArchiveAnswer, Change, ChangesAnswer } from '../shared/openspec'
+import { sampleTodo } from '../testing'
 
 /** A change with its counts only: no artifacts and no task groups. */
 function summary(name: string, completedTasks: number, totalTasks: number): Change {
@@ -409,7 +410,7 @@ test('puts the data switch right before Refresh, or before the spinner that take
 test("switches the Changes view between the sample changes and the worktree's, filling the switch while the worktree's show", async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
   const view = await mount(panel, { host })
-  const samples = sampleChanges.map((change) => change.name)
+  const samples = sampleTodo
 
   // First show: the sample changes, and a ghost switch offering the worktree's.
   assert.deepEqual([listed(view), dataSwitch(view), requests(view)], [samples, offersWorktree, []])
@@ -441,10 +442,7 @@ test('opens on the changes the person chose last, across panel runs', async () =
   const kept = view.persisted.plugin
   await view.unmount()
   const again = await mount(panel, { host: mockHost(), persisted: { plugin: kept } })
-  assert.deepEqual(
-    [listed(again), dataSwitch(again), requests(again)],
-    [sampleChanges.map((change) => change.name), offersWorktree, []]
-  )
+  assert.deepEqual([listed(again), dataSwitch(again), requests(again)], [sampleTodo, offersWorktree, []])
   await again.unmount()
 })
 
@@ -459,10 +457,7 @@ test("closes a change's page when the data switch is pressed, showing the other 
   await view.press({ testId: 'changes-open-show-actual-changes' })
   await view.press({ testId: 'data-switch' })
   assert.equal(view.find({ testId: 'change-page-title' }), null)
-  assert.deepEqual(
-    listed(view),
-    sampleChanges.map((change) => change.name)
-  )
+  assert.deepEqual(listed(view), sampleTodo)
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -588,7 +583,7 @@ test('refreshes the sample changes without asking the worker', async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
   const view = await mount(panel, { host })
   await view.press({ role: 'button', label: 'Refresh' })
-  assert.deepEqual([requests(view), listed(view)], [[], sampleChanges.map((change) => change.name)])
+  assert.deepEqual([requests(view), listed(view)], [[], sampleTodo])
   await view.unmount()
 })
 
@@ -725,10 +720,7 @@ test('leaves the sample changes and their open page as they are when another wor
   await view.emit('workspace.changed', workspace('main'))
   assert.deepEqual([view.find({ testId: 'change-page-title' })?.text, requests(view)], ['add-data-worker', []])
   await view.press({ testId: 'change-page-back' })
-  assert.deepEqual(
-    listed(view),
-    sampleChanges.map((change) => change.name)
-  )
+  assert.deepEqual(listed(view), sampleTodo)
   await view.unmount()
 })
 
@@ -875,7 +867,7 @@ test("sums up a worktree's list under the tabs once a read of it works", async (
     [null, null],
     'a first read that fails'
   )
-  const two = 'Changes 2 Done 0 Tasks 2/4 50%'
+  const two = 'Changes 2 Left 2 Tasks 2/4'
   assert.deepEqual(
     await around(refreshPanel, () => changes.land(1, changesAnswer('add-data-worker', 'update-readme'))),
     [null, two]
@@ -889,7 +881,7 @@ test("sums up a worktree's list under the tabs once a read of it works", async (
       () => showTab(view, 'archived'),
       () => archive.land(0, three)
     ),
-    [null, 'Changes 15 Tasks 6 100%']
+    [null, 'Changes 15 Tasks 6']
   )
   await showTab(view, 'specs')
   assert.equal(dashboard(view), null, 'nothing reads the specs')
@@ -1067,7 +1059,7 @@ test('drops late reads also when no new ones follow them', async () => {
   await Promise.all([reloading, switching])
   assert.deepEqual(bodyLines(view), sampleArchivedChanges.map(changeKey))
   await showTab(view, 'active')
-  assert.deepEqual(bodyLines(view), sampleChanges.map(changeKey))
+  assert.deepEqual(bodyLines(view), sampleTodo)
   assert.equal(requests(view).length, 6, 'and nothing was read for them')
   assert.deepEqual(view.errors, [])
   await view.unmount()

@@ -23,6 +23,7 @@ import {
   progress,
   reload,
   rowKeys,
+  showAll,
   showDetails,
   showTab,
   stripEnd,
@@ -204,6 +205,8 @@ test("shows the share of checked tasks as a line, under the artifacts in the lis
       name: ['under-way', 'further-along', 'no-tasks'][i],
     }))
   )
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   /** The progress row keyed `key` as [its indent, its padding above and below, its height, its alignment]. */
   const placement = (key: string) => {
     const row = nodes(view).find((node) => node.key === key)
@@ -278,6 +281,8 @@ test("steps a change's task groups from the end of its artifacts in the list too
     group('2. Two', task('2.1', true)),
   ])
   const view = await mountWith([worker(), readme, change('add-view-switcher')], [tidied])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   for (const name of ['update-readme', 'add-view-switcher']) await showDetails(view, name)
   // After Design and a divider, as on the change's page; without groups, only their room.
   assert.deepEqual(stripEnd(view, 'changes-artifacts-add-data-worker'), [
@@ -347,6 +352,8 @@ test('draws a full line as a full Progress with a green 100%, and an empty one a
     change('all-done', [group('1. Done', task('1.1', true), task('1.2', true))]),
     change('not-started', [group('1. To do', task('1.1', false), task('1.2', false))]),
   ])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   /** The texts of a page's progress row, each as [its words, its size, its tone], with 'muted' for a muted one. */
   const texts = (name: string) =>
     view
@@ -611,6 +618,8 @@ test('starts the details of a change without artifacts with its progress row, or
     change('try-research', [group('Tasks', task('1', true), task('2', false), task('3', false))], []),
     change('try-notes', [], []),
   ])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   await showDetails(view, 'try-research')
   await showDetails(view, 'try-notes')
   // No strip: the progress row comes right under the change's row, with 4px under it; a change
@@ -730,6 +739,8 @@ test('keeps a separate choice for each of two groups with the same title', async
 
 test("shows the sample changes' details as the spec's cases", async () => {
   const view = await mount(panel)
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   for (const name of ['add-view-switcher', 'add-openspec-panel', 'add-data-worker', 'update-readme'])
     await showDetails(view, name)
   assert.equal(text(view, 'changes-no-tasks-add-view-switcher'), 'No tasks yet.')

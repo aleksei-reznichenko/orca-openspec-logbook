@@ -12,6 +12,7 @@ import {
   nodes,
   openPage,
   rootKeys,
+  showAll,
   showDetails,
   stripEnd,
   task,
@@ -62,6 +63,8 @@ test("shows the change's details on its page as the list shows them, with the pr
 
 test("starts the page's details at the left edge, without the list's indent under the name", async () => {
   const view = await mountWith([worker(3), change('add-view-switcher')])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   // Each detail row starts with its indent: a box as wide as the indent.
   const indents = (prefix: string, name: string) =>
     [`artifacts-${name}`, `progress-${name}`, `group-${name}:1`, `task-${name}:2:1`, `task-details-${name}:2:1`].map(
@@ -120,6 +123,8 @@ test('opens the page of a change without artifacts with no strip under the dashb
     { ...research, artifacts: [] },
     { ...change('try-notes'), artifacts: [] },
   ])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   await openPage(view, 'try-research')
   assert.deepEqual(rootKeys(view), ['header', 'change-page-title', 'change-page-dashboard', 'change-page-body'])
   assert.deepEqual(detailKeys(view, 'change-page').slice(0, 2), ['progress-try-research', 'group-try-research:1'])
@@ -234,6 +239,8 @@ test('steps the groups from the title row: collapsed, then the first incomplete 
     change('all-done', [group('1. One', task('1.1', true)), group('2. Two', task('2.1', true))]),
     change('one-group', [group('1. One', task('1.1', false))]),
   ])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   const toggle = (name: string) => view.find({ testId: `change-page-groups-${name}` })
   /** The button as [its icon, its name, its tooltip]. */
   const describe = (name = 'add-data-worker') => [

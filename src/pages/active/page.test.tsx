@@ -7,6 +7,7 @@ import {
   archived,
   boxes,
   change,
+  detailsShown,
   done,
   emptyState,
   group,
@@ -19,6 +20,7 @@ import {
   openPage,
   pressEmptySwitch,
   reload,
+  showAll,
   showTab,
   sixArchived,
   tabs,
@@ -35,7 +37,7 @@ test('shows the empty state in place of the list without changes', async () => {
   await done(view)
 })
 
-test('sums up the listed changes under the tabs, active or archived, with the progress of all their tasks', async () => {
+test('sums up the listed changes under the tabs, active or archived, without a progress line', async () => {
   const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60_000).toISOString()
   const work = (done: number, left: number) =>
     group('1. Work', ...Array.from({ length: done + left }, (_, n) => task(`1.${n + 1}`, n < done)))
@@ -43,6 +45,7 @@ test('sums up the listed changes under the tabs, active or archived, with the pr
     { ...change('add-data-worker', [work(2, 4)]), lastModified: daysAgo(6) },
     { ...change('update-readme', [work(3, 0)]), lastModified: daysAgo(2) },
     { ...change('add-view-switcher'), lastModified: daysAgo(9) },
+    { ...change('tidy-up', [work(1, 0)]), lastModified: daysAgo(4) },
   ]
   const undated = archived('old-experiment', [work(0, 1)])
   // This year's dates show without their year.
@@ -56,43 +59,42 @@ test('sums up the listed changes under the tabs, active or archived, with the pr
   ]
   const view = await mountWith(active, archive)
   const dashboard = () => text(view, 'changes-dashboard')
-  // The last update and the last date are the newest ones, wherever in the list. A change without
-  // tasks isn't done.
-  assert.equal(dashboard(), 'Updated 2d ago Changes 3 Done 1 Tasks 5/9 56%')
+  // Each state of the Active tab sums up the changes it lists, from the newest update among them,
+  // wherever in the list. "Todo" counts their tasks left.
+  assert.equal(dashboard(), 'Updated 6d ago Changes 1 Left 4 Tasks 2/6')
+  // "Done" gives the oldest update among them too: how long the one left longest has waited.
+  await showTab(view, 'active')
+  assert.equal(dashboard(), 'Updated 2d ago Changes 2 Oldest 4d ago Tasks 4')
+  // "Active" counts those done. A change without tasks isn't.
+  await showTab(view, 'active')
+  assert.equal(dashboard(), 'Updated 2d ago Changes 4 Done 2 Tasks 6/10')
+  // The archive's last date is the newest one too.
   await showTab(view, 'archived')
-  assert.equal(dashboard(), 'Last archived Dec 17 Changes 4 Tasks 6/8 75%')
+  assert.equal(dashboard(), 'Last archived Dec 17 Changes 4 Tasks 6/8')
   // With every task done, their number alone, as in a change's row.
   await reload(view, active.slice(1), [finished])
-  assert.equal(dashboard(), 'Last archived Dec 16 Changes 1 Tasks 2 100%')
+  assert.equal(dashboard(), 'Last archived Dec 16 Changes 1 Tasks 2')
   await showTab(view, 'active')
-  assert.equal(dashboard(), 'Updated 2d ago Changes 2 Done 1 Tasks 3 100%')
+  assert.equal(dashboard(), 'Updated 2d ago Changes 3 Done 2 Tasks 4')
   // Folders named by hand may have no date.
   await reload(view, active, [undated])
   await showTab(view, 'archived')
-  assert.equal(dashboard(), 'Last archived Unknown Changes 1 Tasks 0/1 0%')
+  assert.equal(dashboard(), 'Last archived Unknown Changes 1 Tasks 0/1')
   await done(view)
 })
 
 test('shows zeros under the tabs for an empty list, and no dashboard on Specs', async () => {
   const view = await mountWith([])
   const rows = () => boxes(nodes(view)[0]?.children).map((child) => child.key)
+  // Archived first, as a press on the Active tab while it shows would step it to its next state.
   for (const [tab, shown] of [
-    ['active', 'Updated – Changes 0 Done 0 Tasks 0 0%'],
-    ['archived', 'Last archived – Changes 0 Tasks 0 0%'],
+    ['archived', 'Last archived – Changes 0 Tasks 0'],
+    ['active', 'Updated – Changes 0 Done 0 Tasks 0'],
   ] as const) {
     await showTab(view, tab)
     assert.deepEqual(
       [text(view, 'changes-dashboard'), rows()],
       [shown, ['header', 'worktree-title', 'tabs', 'changes-dashboard', `${tab}-body`]]
-    )
-    // None of none isn't all of them: the line is empty, and the percentage not green.
-    assert.equal(view.find({ type: 'Progress' }), null)
-    assert.deepEqual(
-      view
-        .findAll({ type: 'Text' })
-        .filter((item) => item.text === '0%')
-        .map((item) => item.props),
-      [{ size: 'xs', muted: true }]
     )
   }
   await showTab(view, 'specs')
@@ -105,51 +107,90 @@ test("draws the list's dashboard as a change's page draws the change's", async (
   const view = await mountWith([worker()], sixArchived())
   const node = (key: string) => nodes(view).find((item) => item.key === key) as TreeSnapshot
   /**
-   * The rows of the dashboard `id` in order, each as its height or, for the progress, as its key. On
-   * every page the progress is right under the cells, with no gap between the two. The same space sets
-   * each dashboard apart from the tabs: above the list's, and below the change's.
+   * The rows of the dashboard `id` in order, each as its height or, for the cells and the progress, as
+   * its key. A change's page has its progress right under the cells, with no gap between the two, and
+   * the list has none. The same space sets each dashboard apart from the tabs: above the list's, and
+   * below the change's.
    */
   const rows = (id: string) => {
     const { props, children } = node(`${id}-dashboard`)
     return [props?.gap, ...boxes(children).map((item) => item.key ?? item.props?.height)]
   }
-  /** The looks of what both dashboards have: the first and the tasks' cells, a line between cells and the progress. */
-  const shared = (id: string, progress: string) =>
-    [...['updated', 'line-tasks', 'tasks'].map((cell) => `${id}-dashboard-${cell}`), progress].map((key) =>
-      look(node(key))
-    )
-  /** The cells and the lines between them, each cell as [its heading, the width it starts from, whether it shrinks]. */
-  const cells = () =>
-    boxes(boxes(node('changes-dashboard').children)[1]?.children).map((item) =>
-      item.type === 'Separator'
-        ? '|'
-        : [boxes(item.children)[0]?.children?.[0], item.props?.width, item.props?.shrink ?? true]
-    )
-  const listRows = ['none', 8, 40, 'changes-dashboard-progress']
+  /** The looks of what both dashboards have: the first and the tasks' cells, and a line between cells. */
+  const shared = (id: string) => ['updated', 'line-tasks', 'tasks'].map((cell) => look(node(`${id}-dashboard-${cell}`)))
+  /**
+   * The row of cells of the dashboard `id`: the width of its indent, if it has one, then its cells, the
+   * lines before them and the spaces around those, each cell as [its heading, whether it grows, the
+   * width it starts from], each line as "|" and each space as its width.
+   */
+  const cells = (id: string) => {
+    const parts = boxes(node(`${id}-dashboard-cells`).children)
+    return [
+      ...parts.slice(0, -1).map((indent) => indent.props?.width),
+      ...boxes(parts.at(-1)?.children).map((item) => {
+        if (item.type === 'Separator') return '|'
+        const texts = boxes(item.children)
+        return texts.length === 0 ? item.props?.width : [texts[0]?.children?.[0], item.props?.grow, item.props?.width]
+      }),
+    ]
+  }
+  /**
+   * The cells `headings`, each after a line: 8px after the text of the cell before it, if any, the 1px
+   * line, then 11px to its own text. Every cell starts from nothing and grows as much as the others, so
+   * all are equally wide.
+   */
+  const lined = (headings: string[]) =>
+    headings.flatMap((heading, index) => [...(index > 0 ? [8] : []), '|', 11, [heading, true, 0]])
+  /**
+   * How the row `row` starts: the width of the indent before its first button, that button's type and
+   * size, and the row's gap, so that what follows the button starts right after it.
+   */
+  const start = (row: TreeSnapshot | undefined) => {
+    const [first, second] = boxes(row?.children)
+    const [width, button] = first?.type === 'IconButton' ? [0, first] : [first?.props?.width, second]
+    return [width, button?.type, button?.props?.size, row?.props?.gap]
+  }
+  /** A row that starts with a 24px button at the left edge, and its name right after it. */
+  const atEdge = [0, 'IconButton', 'xs', 'none']
+  const listRows = ['none', 8, 'changes-dashboard-cells']
   assert.deepEqual(rows('changes'), listRows)
-  const own = shared('changes', 'changes-dashboard-progress')
-  // In a narrow panel the numbers stay whole, and the time or the date gives way.
-  const numbers = ['Changes', 'Done', 'Tasks'].map((heading) => [heading, undefined, false])
-  assert.deepEqual(cells(), [['Updated', 66, true], ...numbers.flatMap((cell) => ['|', cell])])
+  const own = shared('changes')
+  // The list's starts 12px in, with a line before its first cell too, over the middle of the buttons
+  // whose chevrons start the rows under it. Its first cell's text then starts 24px in, 12px, the 1px
+  // line and 11px, where the rows' names start, right after those buttons.
+  assert.deepEqual(start(node('changes-row-add-data-worker')), atEdge)
+  // On "Todo", its third cell counts the tasks left (see the dashboard's own test).
+  assert.deepEqual(cells('changes'), [12, ...lined(['Updated', 'Changes', 'Left', 'Tasks'])])
   await showTab(view, 'archived')
-  assert.deepEqual(cells(), [['Last archived', undefined, true], '|', numbers[0], '|', numbers[2]])
+  assert.deepEqual(cells('changes'), [12, ...lined(['Last archived', 'Changes', 'Tasks'])])
   assert.deepEqual(rows('changes'), listRows)
   await showTab(view, 'active')
   await openPage(view, 'add-data-worker')
-  assert.deepEqual(rows('change-page'), ['none', 40, 'change-page-progress-add-data-worker', 8])
-  assert.deepEqual(shared('change-page', 'change-page-progress-add-data-worker'), own)
+  assert.deepEqual(rows('change-page'), [
+    'none',
+    'change-page-dashboard-cells',
+    'change-page-progress-add-data-worker',
+    8,
+  ])
+  // A change's starts as far in, with the same line before its first cell, under the middle of the
+  // title row's back button and over the middle of the chevrons that start the groups' rows. Its first
+  // cell's text is then under the change's name and over the groups' names.
+  assert.deepEqual(start(boxes(node('change-page-title').children)[0]), atEdge)
+  assert.deepEqual(start(node('change-page-group-add-data-worker:1')), atEdge)
+  assert.deepEqual(cells('change-page'), [12, ...lined(['Updated', 'Tasks', 'Status', 'Next'])])
+  assert.deepEqual(shared('change-page'), own)
   await done(view)
 })
 
 test('shows an empty state without active changes, whose button puts the archived ones in its place', async () => {
   const view = await mountWith([], sixArchived())
-  assert.deepEqual([emptyState(view), tabs(view)], [noActive, tabsOn('Active')])
+  assert.deepEqual([emptyState(view), tabs(view)], [noActive, tabsOn('active', 'Active')])
   const button = view.find({ testId: 'changes-empty-switch' })
   assert.deepEqual([button?.type, button?.props.size, button?.props.variant], ['Button', 'xs', 'outline'])
   await pressEmptySwitch(view)
   assert.deepEqual(
     [listed(view), emptyState(view), tabs(view)],
-    [sixArchived().map((item) => `archive/${item.name}`), null, tabsOn('Archived')],
+    [sixArchived().map((item) => `archive/${item.name}`), null, tabsOn('archived', 'Active')],
     'as the Archived tab does'
   )
   await done(view)
@@ -158,14 +199,117 @@ test('shows an empty state without active changes, whose button puts the archive
 test('shows one empty state at a time without any change, each tab its own', async () => {
   const view = await mountWith([], [])
   for (const [shown, tab] of [
-    [noActive, 'Active'],
-    [noArchived, 'Archived'],
-    [noActive, 'Active'],
+    [noActive, 'active'],
+    [noArchived, 'archived'],
+    [noActive, 'active'],
   ] as const) {
-    assert.deepEqual([emptyState(view), tabs(view)], [shown, tabsOn(tab)])
+    // Without changes, the Active tab is named "Active" (see `activeView`).
+    assert.deepEqual([emptyState(view), tabs(view)], [shown, tabsOn(tab, 'Active')])
     assert.equal(view.findAll({ type: 'EmptyState' }).length, 1)
     assert.equal(view.find({ testId: 'changes-list' }), null, 'in place of the list')
     await pressEmptySwitch(view)
   }
+  await done(view)
+})
+
+/**
+ * The empty state of "Todo" while no change has tasks left, as [its icon, its title, its description,
+ * its button's text].
+ */
+const nothingToDo = [
+  'check',
+  'Nothing to do',
+  'Changes show up here while they have unchecked tasks.',
+  'Active changes',
+]
+
+/** The same for "Done" while no change is. */
+const nothingDone = [
+  'flag',
+  'Nothing done yet',
+  'Changes show up here once all their tasks are checked.',
+  'Active changes',
+]
+
+test('lists on "Todo" only the changes with tasks left, not those done or without tasks', async () => {
+  const tidyUp = change('tidy-up', [group('1. Work', task('1.1', true), task('1.2', true))])
+  const readme = change('update-readme', [group('1. Docs', task('1.1', false))])
+  const view = await mountWith([worker(), tidyUp, change('add-view-switcher'), readme])
+  assert.deepEqual([tabs(view), listed(view)], [tabsOn('active'), ['add-data-worker', 'update-readme']])
+  // The button at the end of the tabs expands the listed changes alone: once all are listed, the
+  // others' details are still hidden.
+  await view.press({ testId: 'changes-toggle' })
+  await showAll(view)
+  assert.deepEqual(
+    ['add-data-worker', 'tidy-up', 'add-view-switcher', 'update-readme'].map((name) => detailsShown(view, name)),
+    [true, false, false, true]
+  )
+  await done(view)
+})
+
+test('opens on "Active" while no change has tasks left, and on "Todo" shows an empty state whose button lists them all', async () => {
+  // One change done, and one without tasks.
+  const view = await mountWith([change('tidy-up', [group('1. Work', task('1.1', true))]), change('add-notes')])
+  const all = ['tidy-up', 'add-notes']
+  assert.deepEqual([tabs(view), listed(view), emptyState(view)], [tabsOn('active', 'Active'), all, null])
+  // Nothing to expand on "Todo", and nothing for its dashboard to count.
+  await showTab(view, 'active')
+  assert.deepEqual(
+    [tabs(view), listed(view), emptyState(view), view.find({ testId: 'changes-toggle' })],
+    [tabsOn('active'), [], nothingToDo, null]
+  )
+  assert.equal(text(view, 'changes-dashboard'), 'Updated – Changes 0 Left 0 Tasks 0')
+  await pressEmptySwitch(view)
+  assert.deepEqual([tabs(view), listed(view), emptyState(view)], [tabsOn('active', 'Active'), all, null])
+  // Without any change at all, "Todo" shows the empty state that "Active" does.
+  await showTab(view, 'active')
+  await reload(view, [])
+  assert.deepEqual([tabs(view), emptyState(view)], [tabsOn('active'), noActive])
+  await done(view)
+})
+
+test('follows the reads with its default state until the person chooses one, which lasts one panel run', async () => {
+  const view = await mountWith([worker()])
+  assert.deepEqual([tabs(view), listed(view)], [tabsOn('active'), ['add-data-worker']])
+  // Its last task checked, no change has tasks left, as none has in a change without tasks: "Active"
+  // lists them all.
+  await reload(view, [worker(6), change('add-notes')])
+  assert.deepEqual([tabs(view), listed(view)], [tabsOn('active', 'Active'), ['add-data-worker', 'add-notes']])
+  // A new change to do: "Todo" lists it alone.
+  const next = [worker(6), change('add-view-switcher', [group('1. Work', task('1.1', false))])]
+  await reload(view, next)
+  assert.deepEqual([tabs(view), listed(view)], [tabsOn('active'), ['add-view-switcher']])
+  // Once the person chooses, here "Done", reads leave their choice as it is.
+  await showTab(view, 'active')
+  await reload(view, [worker()])
+  await reload(view, next)
+  assert.deepEqual([tabs(view), listed(view)], [tabsOn('active', 'Done'), ['add-data-worker']])
+  // The next panel run starts on the default again, as the choice isn't kept.
+  const kept = view.persisted.plugin
+  await done(view)
+  const again = await mountWith(next, [], { persisted: { plugin: kept } })
+  assert.deepEqual([tabs(again), listed(again)], [tabsOn('active'), ['add-view-switcher']])
+  await done(again)
+})
+
+test('lists on "Done" only the done changes, and without any shows an empty state whose button lists them all', async () => {
+  const tidyUp = change('tidy-up', [group('1. Work', task('1.1', true))])
+  const view = await mountWith([worker(), tidyUp, change('add-view-switcher')])
+  await showTab(view, 'active')
+  assert.deepEqual([tabs(view), listed(view), emptyState(view)], [tabsOn('active', 'Done'), ['tidy-up'], null])
+  // None done: nothing to expand, and nothing for its dashboard to count.
+  await reload(view, [worker(), change('add-view-switcher')])
+  assert.deepEqual(
+    [tabs(view), listed(view), emptyState(view), view.find({ testId: 'changes-toggle' })],
+    [tabsOn('active', 'Done'), [], nothingDone, null]
+  )
+  assert.equal(text(view, 'changes-dashboard'), 'Updated – Changes 0 Oldest – Tasks 0')
+  await pressEmptySwitch(view)
+  assert.deepEqual([tabs(view), listed(view)], [tabsOn('active', 'Active'), ['add-data-worker', 'add-view-switcher']])
+  // Without any change at all, "Done" shows the empty state that "Active" does.
+  await showTab(view, 'active')
+  await showTab(view, 'active')
+  await reload(view, [])
+  assert.deepEqual([tabs(view), emptyState(view)], [tabsOn('active', 'Done'), noActive])
   await done(view)
 })

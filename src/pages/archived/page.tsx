@@ -4,7 +4,7 @@ import { archiveDate, archiveListState, panelData, taskCounts } from '../../enti
 import type { Change } from '../../shared/openspec'
 import { splitArchiveName } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
-import { countLabel, dashboard } from '../../shared/ui'
+import { countLabel, dashboard, slot } from '../../shared/ui'
 import type { ChangeListState } from '../../widgets/changes'
 import { changesContent, changesToggle } from '../../widgets/changes'
 
@@ -15,8 +15,9 @@ import { changesContent, changesToggle } from '../../widgets/changes'
  * - "Tasks": the number of the listed ones' tasks, as a change's row counts its own (see
  *   `countLabel`).
  *
- * Its progress, keyed `changes-dashboard-progress`, is that of all those tasks. An empty list shows a
- * dash for the date, and no tasks at all show an empty line and "0%".
+ * Unlike a change's dashboard, it has no progress line. An empty list shows a dash for the date. It
+ * starts half a `slot` in, with a line before "Last archived" over the middle of the chevrons that start
+ * the list's rows below it, and the text of its first cell over the rows' names (see `changesContent`).
  */
 function archivedDashboard(changes: readonly Change[], older: number): OrcaNode {
   const { checked, total } = taskCounts(changes)
@@ -24,15 +25,10 @@ function archivedDashboard(changes: readonly Change[], older: number): OrcaNode 
   const none = changes.length === 0 ? '–' : undefined
   const cells: DashboardCell[] = [
     { cell: 'archived', heading: 'Last archived', value: none ?? archiveDate(dates[dates.length - 1]) },
-    { cell: 'changes', heading: 'Changes', value: `${changes.length + older}`, shrink: false },
-    { cell: 'tasks', heading: 'Tasks', value: countLabel(checked, total), shrink: false },
+    { cell: 'changes', heading: 'Changes', value: `${changes.length + older}` },
+    { cell: 'tasks', heading: 'Tasks', value: countLabel(checked, total) },
   ]
-  return dashboard({
-    id: 'changes',
-    cells,
-    progress: { key: 'changes-dashboard-progress', checked, total },
-    tabs: 'above',
-  })
+  return dashboard({ id: 'changes', cells, progress: null, tabs: 'above', inset: slot / 2 })
 }
 
 /**

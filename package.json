@@ -8,9 +8,11 @@
     "lint:fix": "biome check --write",
     "format": "biome format --write",
     "test": "orca plugin test .",
+    "test:hooks": "node --test '.claude/hooks/*.test.mjs'",
     "check": "orca plugin check .",
     "validate": "orca plugin validate .",
-    "timing": "node scripts/openspec-timing.mjs"
+    "timing": "node scripts/openspec-timing.mjs",
+    "timing:rebuild": "node scripts/openspec-timing-rebuild.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
