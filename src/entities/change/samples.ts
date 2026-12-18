@@ -1,4 +1,4 @@
-import type { ArtifactStatus, Change } from '../../changes'
+import type { ArtifactStatus, Change } from '../../shared/openspec'
 
 const minute = 60_000
 // Fixed at load, so the times visibly age while the panel is open.

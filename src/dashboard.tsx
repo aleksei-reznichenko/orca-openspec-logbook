@@ -1,8 +1,9 @@
 import type { OrcaNode } from 'orca'
 import { RelativeTime } from 'orca'
 import { currentGroup } from './change-list'
-import type { Change } from './changes'
-import { changeKey, splitArchiveName } from './changes'
+import { changeKey } from './entities/change'
+import type { Change } from './shared/openspec'
+import { splitArchiveName } from './shared/openspec'
 import type { DashboardCell } from './shared/ui'
 import { countLabel, dashboard } from './shared/ui'
 

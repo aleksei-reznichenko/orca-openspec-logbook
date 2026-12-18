@@ -1,6 +1,6 @@
 import type { Atom, OrcaNode } from 'orca'
 import { atom, Box, EmptyState, List, ListItem, read, set, Text } from 'orca'
-import type { Change } from '../../changes'
+import type { Change } from '../../shared/openspec'
 
 /** What a table remembers: its selected row and the rows showing details. */
 export type ListRowTableState = {

@@ -55,7 +55,7 @@
 
 ## 3. The shared OpenSpec model
 
-- [ ] 3.1 Split `src/changes.ts` (design: "Two runtimes, and the parts that could become packages"):
+- [x] 3.1 Split `src/changes.ts` (design: "Two runtimes, and the parts that could become packages"):
   - the types and `splitArchiveName` go to `src/shared/openspec/change.ts`;
   - `changeKey` and `readChangeKey` go to `src/entities/change/keys.ts`.
 
@@ -66,7 +66,7 @@
   - `npm test` passes with the baseline count;
   - `grep -rn "from '[./]*changes'" src` finds nothing;
   - `grep -n "^import" src/openspec-reader/scan.ts` shows only `node:` imports and `../shared/openspec`.
-- [ ] 3.2 In `CLAUDE.md`, name where `Change` and `changeKey()` now live. Verify with the path check of task 2.3.
+- [x] 3.2 In `CLAUDE.md`, name where `Change` and `changeKey()` now live. Verify with the path check of task 2.3.
 
 ## 4. Data and the changes widget
 

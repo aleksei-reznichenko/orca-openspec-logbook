@@ -1,7 +1,7 @@
 import type { Atom, BoxProps, OrcaNode } from 'orca'
 import { atom, Box, Button, EmptyState, IconButton, Row, read, Separator, set, Text } from 'orca'
-import type { Change, Task, TaskGroup } from './changes'
-import { changeKey, readChangeKey } from './changes'
+import { changeKey, readChangeKey } from './entities/change'
+import type { Change, Task, TaskGroup } from './shared/openspec'
 import { countBadge, indent, mutedLine, prefixedText, progressRow, slot, tabStrip } from './shared/ui'
 
 /**

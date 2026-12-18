@@ -1,5 +1,5 @@
 // The panel <-> worker contract, declared once: src/panel.tsx asks and src/worker.ts answers.
-import type { Change } from '../../changes'
+import type { Change } from './change'
 
 /** What the worker found in the worktree focused in Orca. */
 export type ChangesAnswer =

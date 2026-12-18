@@ -1,9 +1,9 @@
 import { set } from 'orca'
 import type { TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mount, test } from 'orca/testing'
-import type { ArtifactStatus, Change, Task, TaskGroup } from './changes'
 import * as panel from './panel'
 import { panelData } from './panel'
+import type { ArtifactStatus, Change, Task, TaskGroup } from './shared/openspec'
 
 // A change's page (src/change-page.tsx), opened from the Changes view of the mounted panel.
 

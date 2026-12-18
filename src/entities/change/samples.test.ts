@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { splitArchiveName } from '../../changes'
+import { splitArchiveName } from '../../shared/openspec'
 import { sampleArchivedChanges, sampleChanges } from './samples'
 
 test("every sample change's counts match its tasks", () => {
