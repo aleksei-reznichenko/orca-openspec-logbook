@@ -43,10 +43,10 @@ import {
   Toolbar,
   Tree,
 } from 'orca'
+import { sampleChanges } from '../../entities/change'
 import { listRowTable, listRowTableState } from './list-row-table'
 import type { ListRowTreeItem } from './list-row-tree'
 import { listRowTree, listRowTreeState } from './list-row-tree'
-import { sampleChanges } from './sample-changes'
 
 // The component gallery, which the header's gallery button shows in place of the list: one sample
 // of every component in Orca's catalog, in the order of docs/reference/plugin-declarative-ui.md

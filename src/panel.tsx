@@ -4,12 +4,12 @@ import { changeList, changeListState, changesToggle } from './change-list'
 import { changePageArtifacts, changePageContent, changePageTitle } from './change-page'
 import type { Change } from './changes'
 import { changeKey } from './changes'
-import { tabStrip } from './components/tab-strip'
 import { changePageDashboard, changesDashboard } from './dashboard'
-import { gallery } from './gallery'
-import type { ArchiveAnswer, ChangesAnswer } from './protocol'
-import { refresh, refreshing } from './refresh'
-import { sampleArchivedChanges, sampleChanges } from './sample-changes'
+import { sampleArchivedChanges, sampleChanges } from './entities/change'
+import { gallery } from './pages/gallery'
+import { refresh, refreshing } from './shared/lib'
+import type { ArchiveAnswer, ChangesAnswer } from './shared/openspec'
+import { tabStrip } from './shared/ui'
 
 /** What Refresh loads while the sample changes show, archived or not: nothing, as they never change. */
 const loadNothing = () => Promise.resolve()

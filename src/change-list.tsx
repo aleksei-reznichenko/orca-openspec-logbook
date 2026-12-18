@@ -2,10 +2,7 @@ import type { Atom, BoxProps, OrcaNode } from 'orca'
 import { atom, Box, Button, EmptyState, IconButton, Row, read, Separator, set, Text } from 'orca'
 import type { Change, Task, TaskGroup } from './changes'
 import { changeKey, readChangeKey } from './changes'
-import { indent, slot } from './components/layout'
-import { countBadge, progressRow } from './components/progress'
-import { tabStrip } from './components/tab-strip'
-import { mutedLine, prefixedText } from './components/text'
+import { countBadge, indent, mutedLine, prefixedText, progressRow, slot, tabStrip } from './shared/ui'
 
 /**
  * What a change list remembers: the artifact opened last, as `<change>/<artifact>`, the changes

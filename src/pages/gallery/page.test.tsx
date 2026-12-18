@@ -1,7 +1,7 @@
 import type { TestElement, TestPanel, TestQuery, TreeSnapshot } from 'orca/testing'
 import { assert, mount, test } from 'orca/testing'
-import { galleryNames, iconNames } from './gallery'
-import * as panel from './panel'
+import * as panel from '../../panel'
+import { galleryNames, iconNames } from './page'
 
 /** Every match of `query` inside the gallery sample `name`; the two chevron trees share labels. */
 function allIn(view: TestPanel, name: string, query: TestQuery): TestElement[] {

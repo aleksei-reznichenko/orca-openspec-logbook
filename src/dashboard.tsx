@@ -3,9 +3,8 @@ import { RelativeTime } from 'orca'
 import { currentGroup } from './change-list'
 import type { Change } from './changes'
 import { changeKey, splitArchiveName } from './changes'
-import type { DashboardCell } from './components/dashboard'
-import { dashboard } from './components/dashboard'
-import { countLabel } from './components/progress'
+import type { DashboardCell } from './shared/ui'
+import { countLabel, dashboard } from './shared/ui'
 
 /**
  * An archive date as Orca writes its own: "2026-12-17" as "Dec 17", with the year when it isn't the

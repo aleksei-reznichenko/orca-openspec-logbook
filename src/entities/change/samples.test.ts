@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
-import { splitArchiveName } from './changes'
-import { sampleArchivedChanges, sampleChanges } from './sample-changes'
+import { splitArchiveName } from '../../changes'
+import { sampleArchivedChanges, sampleChanges } from './samples'
 
 test("every sample change's counts match its tasks", () => {
   for (const change of [...sampleChanges, ...sampleArchivedChanges]) {

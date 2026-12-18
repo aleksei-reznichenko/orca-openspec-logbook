@@ -1,8 +1,8 @@
 // Reads a worktree's OpenSpec changes as the `openspec` CLI would report them, without running it.
 // Only src/worker.ts imports this file: the panel can't read files.
 import { lstat, readdir, readFile, type Stats } from 'node:fs/promises'
-import type { ArtifactStatus, Change, Task, TaskGroup } from './changes'
-import { splitArchiveName } from './changes'
+import type { ArtifactStatus, Change, Task, TaskGroup } from '../changes'
+import { splitArchiveName } from '../changes'
 
 /**
  * A task line, copied from OpenSpec CLI 2.4.1 (`dist/utils/task-progress.js`, `TASK_LINE_PATTERN`):
