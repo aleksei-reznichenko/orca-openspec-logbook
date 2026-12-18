@@ -163,8 +163,8 @@
 
 ## 8. Layer rules
 
-- [ ] 8.1 Write `biome.layers.json` with an entry for each row of the design's table, in the table's order, and add it to `extends` in `biome.json` after the preset (design: "Lint checks the rules"). Verify that `npm run lint` passes on the tree.
-- [ ] 8.2 Add throwaway code that breaks each rule:
+- [x] 8.1 Write `biome.layers.json` with an entry for each row of the design's table, in the table's order, and add it to `extends` in `biome.json` after the preset (design: "Lint checks the rules"). Verify that `npm run lint` passes on the tree.
+- [x] 8.2 Add throwaway code that breaks each rule:
   - a widget importing a page, and an entity importing a widget (a higher layer);
   - a page importing another page, from the slice's own files and from a subfolder of it (a sibling slice);
   - a page importing `../../widgets/changes/list` (past an index);
@@ -174,7 +174,7 @@
   - the reader importing `orca` and `../entities/change`.
 
   Verify that `npm run lint` reports each one with its entry's message, and that a test importing past an index isn't reported. Then remove the throwaway code and check that lint passes again.
-- [ ] 8.3 In `CLAUDE.md`'s Conventions, state the layer rules, that `biome.layers.json` holds them, and how its patterns match (design: "Lint checks the rules"). Verify with the path check of task 2.3.
+- [x] 8.3 In `CLAUDE.md`'s Conventions, state the layer rules, that `biome.layers.json` holds them, and how its patterns match (design: "Lint checks the rules"). Verify with the path check of task 2.3.
 
 ## 9. Integration checks
 
