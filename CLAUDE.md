@@ -30,7 +30,7 @@ orca plugin logs local.openspec-tracker              # worker logs, activation e
 One test file (`orca plugin test` takes no filter; drop `--test-name-pattern` for the whole file):
 
 ```bash
-ORCA_PLUGIN_TEST_ROOT="$PWD" node --import /Applications/Orca.app/Contents/Resources/app.asar.unpacked/resources/plugins/declarative/orca-test-register.mjs --test --test-name-pattern='archived' src/widgets/changes/change-list.test.tsx
+ORCA_PLUGIN_TEST_ROOT="$PWD" node --import /Applications/Orca.app/Contents/Resources/app.asar.unpacked/resources/plugins/declarative/orca-test-register.mjs --test --test-name-pattern='archived' src/widgets/changes/list.test.tsx
 ```
 
 Loading needs the person's approval. If `orca plugin list --json` doesn't show `local.openspec-tracker` with `isDev: true` and `needsReconsent: false`, the first `dev watch` exits 3 with `approval_required`: tell the person what it grants (the plugin's code in a separate Node.js process with their account's access) and re-run with `--approve <fingerprint>` only once they agree. The fingerprint covers every file but `.git`, `.orca` and `node_modules`; any change in between gives `approval_stale`.
@@ -43,7 +43,7 @@ Loading needs the person's approval. If `orca plugin list --json` doesn't show `
 - folders on one layer ("slices", such as `pages/active` and `pages/archived`) don't import each other;
 - code outside a slice uses it only through its `index.ts`; inside, files import each other directly.
 
-Outside the layers: the manifest's entries, `src/panel.tsx` (re-exports `src/app/`) and `src/worker.ts`; `src/node.d.ts`; and `src/openspec-reader/`, the worker's reader, which imports only `node:*` and `src/shared/openspec/`. No panel file imports it, as `node:fs` fails in the panel. It isn't named `worker/` because Orca resolves `./worker` to `worker.ts` first.
+Outside the layers: the manifest's entries, `src/panel.tsx` (re-exports `src/app/`) and `src/worker.ts`; `src/node.d.ts`; `src/testing/`, the tests' fixtures and helpers; and `src/openspec-reader/`, the worker's reader, which imports only `node:*` and `src/shared/openspec/`. No panel file imports it, as `node:fs` fails in the panel. It isn't named `worker/` because Orca resolves `./worker` to `worker.ts` first.
 
 - **`src/app/`** (no slices): `Panel()` draws the route's page in its layout. `routes.ts` derives the route from `showGallery`, `openChange` and `shownTab` (`navigation.ts`), in that order: the gallery, the open change's page (`active-change` or `archived-change`, by its key), or the tab's page. Its `routeTable` pairs each page with its layout (`layouts.tsx`: tabs, change and bare) and passes it its key, its callbacks and the one `changeListState()` the list and change pages share, so nothing below `app/` reads the route. `header.tsx` draws the header, and `setup.ts` follows the focused worktree and runs the heartbeat.
 - **`src/pages/`:** one slice per view: `active`, `archived`, `specs`, `active-change` and `archived-change` (each with a `not-found.tsx` for a change the last reload no longer found), and `gallery`. A page returns its layout's slots: a tab's page the end of the tabs' row, its dashboard rows and its body; a change's page its title row, its pinned rows and its body; the gallery its body.
@@ -75,6 +75,7 @@ How the layout grows:
 - More than three arguments: take one object instead (test helpers too).
 - Biome: `@dvashim/biome-config` recommended preset, 120-character lines, `openspec/` skipped (the CLI writes it in its own style). Also on: `noImportCycles` (a cycle can leave a module's atom undefined when the panel loads) and `noReExportAll` (an `index.ts` names what it exports).
 - Don't install Vitest: with `node_modules/vitest` present, `orca plugin test` switches to it.
+- Tests sit next to the code they cover, such as `src/pages/active/page.test.tsx` for the Active page. `src/testing/` holds their fixtures and helpers (`change()`, `worker()`, `mountWith()` and the like), exported from its `index.ts`: a helper moves there once a second test file needs it. Test files and `src/testing/` are exempt from the layer rules.
 - Tests mount the whole panel with `orca/testing`'s `mount`, setting `panelData` or answering requests with `mockHost({ requests })`; `persisted: { plugin: { dataSource: 'worktree' } }` starts on a saved choice. Heartbeat tests step `node:test` mock timers. Tests and `check` see props, not layout: check truncation and spacing in shots at a few widths.
 
 ## OpenSpec

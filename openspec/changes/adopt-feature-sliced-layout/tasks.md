@@ -142,17 +142,19 @@
 
 ## 7. Tests follow the pages
 
-- [ ] 7.1 Move the fixtures and mount helpers that `change-list.test.tsx` and `change-page.test.tsx` both define into `src/testing/` (design: "Tests move with their code; their helpers sit outside the layers"). Verify:
+- [x] 7.1 Move the fixtures and mount helpers that `change-list.test.tsx` and `change-page.test.tsx` both define into `src/testing/` (design: "Tests move with their code; their helpers sit outside the layers"). Verify:
   - `npm test` passes with the baseline count;
-  - each helper is defined once: `grep -rnE "^(async )?function (mountWith|reload|nodes|boxes)\b" src` finds each name in `src/testing/` only.
-- [ ] 7.2 Split the tests among the code they cover. Change no assertion.
+  - each helper is defined once: `grep -rnE "^(export )?(async )?function (mountWith|reload|nodes|boxes)\b" src` finds each name in `src/testing/` only (exported there, hence the optional `export`).
+- [x] 7.2 Split the tests among the code they cover. Change no assertion.
   - `src/widgets/changes/change-list.test.tsx` goes into `src/pages/active/page.test.tsx`, `src/pages/archived/page.test.tsx` and the widget's own tests;
-  - `src/widgets/changes/change-page.test.tsx` goes into the two change pages' tests and the widget's own.
+  - `src/widgets/changes/change-page.test.tsx` goes into the two change pages' tests and the widget's own;
+  - the tests of the tabs and of the header on a change's page, from either file, go into `src/app/layouts.test.tsx`, as `src/app/layouts.tsx` draws them;
+  - a helper that more than one of the new files needs moves to `src/testing/`.
 
   Verify:
   - `npm test` passes with the baseline count;
   - `grep -rhE "^test\(" src | sort | diff - .orca/test-names-before.txt` prints nothing.
-- [ ] 7.3 In `CLAUDE.md`'s Conventions, say:
+- [x] 7.3 In `CLAUDE.md`'s Conventions, say:
   - tests sit next to the code they cover and mount the whole panel;
   - `src/testing/` holds their fixtures;
   - test files are exempt from the layer rules.

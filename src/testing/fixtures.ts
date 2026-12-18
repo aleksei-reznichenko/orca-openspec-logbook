@@ -1,0 +1,70 @@
+import type { ArtifactStatus, Change, Task, TaskGroup } from '../shared/openspec'
+
+// Changes for tests, as the worker would read them.
+
+export function task(id: string, done: boolean, text = `Task ${id}`): Task {
+  return { id, done, text }
+}
+
+export function group(title: string, ...tasks: Task[]): TaskGroup {
+  return { title, tasks }
+}
+
+export function artifacts({
+  proposal,
+  specs,
+  design,
+  tasks,
+}: Record<'proposal' | 'specs' | 'design' | 'tasks', ArtifactStatus>) {
+  return [
+    { id: 'proposal', status: proposal },
+    { id: 'specs', status: specs },
+    { id: 'design', status: design },
+    { id: 'tasks', status: tasks },
+  ]
+}
+
+/** A change with `groups`, its counts and status worked out as the CLI would. */
+export function change(
+  name: string,
+  groups: TaskGroup[] = [],
+  states = artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' })
+): Change {
+  const tasks = groups.flatMap((item) => item.tasks)
+  const completedTasks = tasks.filter((item) => item.done).length
+  const totalTasks = tasks.length
+  const status = totalTasks === 0 ? 'no-tasks' : completedTasks === totalTasks ? 'complete' : 'in-progress'
+  return {
+    name,
+    completedTasks,
+    totalTasks,
+    lastModified: new Date().toISOString(),
+    status,
+    artifacts: states,
+    taskGroups: groups,
+  }
+}
+
+/** An archived change, named as its folder is: usually with its date first. */
+export function archived(name: string, groups: TaskGroup[] = []): Change {
+  return { ...change(name, groups), archived: true }
+}
+
+/**
+ * A change being applied, `add-data-worker`: six tasks in three groups, the first `checked` of them
+ * checked. By default those are group 1's, so group 2 is the current one.
+ */
+export function worker(checked = 2): Change {
+  const done = (n: number) => n <= checked
+  return change('add-data-worker', [
+    group('1. Worker entry', task('1.1', done(1)), task('1.2', done(2))),
+    group('2. Load changes', task('2.1', done(3)), task('2.2', done(4))),
+    group('3. Wire Refresh', task('3.1', done(5)), task('3.2', done(6))),
+  ])
+}
+
+/** Six archived changes, newest first. */
+export const sixArchived = () =>
+  ['2026-12-17-f', '2026-12-16-d', '2026-12-16-e', '2026-12-15-b', '2026-12-15-c', '2026-12-14-a'].map((name) =>
+    archived(name, [group('1. Work', task('1.1', true))])
+  )

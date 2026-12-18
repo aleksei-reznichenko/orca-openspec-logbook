@@ -70,6 +70,7 @@ src/
     header.tsx             the title and the gallery, data and refresh buttons
     setup.ts               following the worktree, the heartbeat, worktreeName
     panel.test.tsx
+    layouts.test.tsx       the tabs, and the header on a change's page
   pages/                   one slice per view
     active/                index.ts  page.tsx  page.test.tsx
     archived/              index.ts  page.tsx  page.test.tsx
@@ -78,7 +79,7 @@ src/
     specs/                 index.ts  page.tsx
     gallery/               index.ts  page.tsx  list-row-table.tsx  list-row-tree.tsx  page.test.tsx
   widgets/
-    changes/               index.ts  list.tsx  details.tsx  page-parts.tsx  state.ts  (+ tests)
+    changes/               index.ts  list.tsx  details.tsx  page-parts.tsx  state.ts  (+ a test file for each of the first three)
   entities/
     change/                index.ts  keys.ts  progress.ts  labels.ts  data.ts  samples.ts  (+ tests)
   shared/
@@ -218,7 +219,7 @@ Tests keep mounting the whole panel (CLAUDE.md), so they import the entry, and t
 
 `src/testing/` holds the fixtures and mount helpers that `change-list.test.tsx` and `change-page.test.tsx` each define today: `task`, `group`, `artifacts`, `change`, `archived`, `worker`, `mountWith`, `reload`, `nodes`, `boxes`, `text` and others. They import the panel entry, which a folder inside `shared/` couldn't.
 
-Test files first move as they are. Then `change-list.test.tsx` (56 tests) and `change-page.test.tsx` (19) are split among the pages and the widget, with the count and every assertion unchanged.
+Test files first move as they are. Then `change-list.test.tsx` (56 tests) and `change-page.test.tsx` (19) are split among the code they cover, with the count and every assertion unchanged: the pages, the widget (`list.test.tsx`, `details.test.tsx`, `page-parts.test.tsx`) and, for the tests of the tabs and of the header on a change's page, which `src/app/layouts.tsx` draws, `src/app/layouts.test.tsx`. A test that covers both list pages sits with the Active page's, and one that covers both change pages with the active change's. A helper that more than one of the new files needs moves to `src/testing/` too.
 
 ### Lint checks the rules
 
