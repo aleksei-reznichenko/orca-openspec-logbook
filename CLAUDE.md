@@ -37,16 +37,16 @@ Loading needs the person's approval. If `orca plugin list --json` doesn't show `
 
 ## Architecture
 
-- **Data:** the worker answers `openspec.changes` and `openspec.archive` for the worktree focused in Orca. `src/scan.ts` reads `openspec/changes` by OpenSpec CLI 2.4.1's rules, following no links; `src/protocol.ts` types both sides. `Change` (`src/changes.ts`) mirrors the CLI's JSON (`openspec list --json`, `openspec status --change <name> --json`) plus the parsed `tasks.md`.
-- **Reading:** the panel shows `src/sample-changes.ts` or the worktree's changes (header switch, persisted `dataSource`) via the `panelData` atom. Reads are numbered; only the newest answer lands. It reads on switching, opening and worktree focus, and a 1 s heartbeat re-reads 5 beats after the last read; never while hidden, mid-read or on sample data. The archive is read only while the Archived tab shows, with its own state (`archiveData`), so it never holds up the active list.
+- **Data:** the worker answers `openspec.changes` and `openspec.archive` for the worktree focused in Orca. `src/openspec-reader/scan.ts` reads `openspec/changes` by OpenSpec CLI 2.4.1's rules, following no links; `src/shared/openspec/protocol.ts` types both sides. `Change` (`src/changes.ts`) mirrors the CLI's JSON (`openspec list --json`, `openspec status --change <name> --json`) plus the parsed `tasks.md`.
+- **Reading:** the panel shows `src/entities/change/samples.ts` or the worktree's changes (header switch, persisted `dataSource`) via the `panelData` atom. Reads are numbered; only the newest answer lands. It reads on switching, opening and worktree focus, and a 1 s heartbeat re-reads 5 beats after the last read; never while hidden, mid-read or on sample data. The archive is read only while the Archived tab shows, with its own state (`archiveData`), so it never holds up the active list.
 - **Keys:** `changeKey()` is `<name>`, or `archive/<name>` for an archived change; element keys, remembered choices and the open page use it.
-- **Views:** tabs Active, Archived and Specs (a placeholder), persisted in `shownTab`. `src/change-list.tsx` draws the lists and a change's details (`changeDetails()`), which the page (`src/change-page.tsx`, shown while `openChange` holds a key) reuses; both share one `changeListState()`. `src/dashboard.tsx` fills the dashboards. `src/gallery.tsx` samples Orca's components; its `iconNames` must list every `IconName`, so `tsc` fails when Orca adds one.
-- **`src/components/`:** parts several views draw that know nothing of changes. They take plain values and import nothing outside the folder.
+- **Views:** tabs Active, Archived and Specs (a placeholder), persisted in `shownTab`. `src/change-list.tsx` draws the lists and a change's details (`changeDetails()`), which the page (`src/change-page.tsx`, shown while `openChange` holds a key) reuses; both share one `changeListState()`. `src/dashboard.tsx` fills the dashboards. `src/pages/gallery/page.tsx` samples Orca's components; its `iconNames` must list every `IconName`, so `tsc` fails when Orca adds one.
+- **`src/shared/ui/`:** parts several views draw that know nothing of changes. They take plain values and import nothing outside the folder but `orca`.
 
 ## Orca limits
 
 - A layout over 5,000 nodes is refused and Orca keeps the last one, so "expand all" expands only what `countThatFit()` (`src/change-list.tsx`) says fits: keep its counts in step with how rows draw.
-- A worker answer over 1 MiB or 10,000 objects is refused: `readArchive()` (`src/scan.ts`) returns at most the 100 newest archived changes, fewer if needed, and counts the rest.
+- A worker answer over 1 MiB or 10,000 objects is refused: `readArchive()` (`src/openspec-reader/scan.ts`) returns at most the 100 newest archived changes, fewer if needed, and counts the rest.
 
 ## Conventions
 

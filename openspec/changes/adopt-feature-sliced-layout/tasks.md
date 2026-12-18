@@ -21,7 +21,7 @@
 
 ## 2. Files that move whole
 
-- [ ] 2.1 Move the files that keep their content with `git mv` (design: "The layout"):
+- [x] 2.1 Move the files that keep their content with `git mv` (design: "The layout"):
   - `src/components/*` to `src/shared/ui/`;
   - `src/refresh.ts` and its test to `src/shared/lib/`;
   - `src/protocol.ts` to `src/shared/openspec/protocol.ts`;
@@ -37,8 +37,8 @@
   - `git diff --cached -M --stat` lists each moved file as a rename.
 
   These moves should land in a commit before any split, so git follows the files. Ask the person before committing.
-- [ ] 2.2 Check the worker on Orca's own runtime, which the tests don't use, with `orca plugin dev request . openspec.changes` and `orca plugin dev request . openspec.archive`. Verify that they give the names and counts that `openspec list --json` and `openspec list --archived --json` report for this worktree.
-- [ ] 2.3 In `CLAUDE.md`, name the new paths:
+- [x] 2.2 Check the worker on Orca's own runtime, which the tests don't use, with `orca plugin dev request . openspec.changes` and `orca plugin dev request . openspec.archive`. Verify that they give the names and counts that `openspec list --json` and `openspec list --archived --json` report for this worktree.
+- [x] 2.3 In `CLAUDE.md`, name the new paths:
   - `src/shared/ui/` for `src/components/`;
   - `src/openspec-reader/scan.ts` for `src/scan.ts`, under Data and Orca limits;
   - `src/shared/openspec/protocol.ts`;
