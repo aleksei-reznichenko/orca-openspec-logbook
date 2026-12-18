@@ -4,16 +4,17 @@ import { dataSource } from '../entities/change'
 import { tabStrip } from '../shared/ui'
 import { header } from './header'
 import type { Tab } from './navigation'
-import { showTab, tabs } from './navigation'
+import { activeView, activeViewNames, pressTab, tabs } from './navigation'
 import { worktreeName } from './setup'
 
 // The frames the pages are drawn in. Each root fills Orca's panel container exactly, so only the body
 // scrolls and the rows above it stay in place. The tabs and change layouts have the same rows, each
 // 8px from the next: the header, naming the page; the title; a strip of tabs, the panel's own or the
-// change's artifacts; a dashboard that ends with a progress line; then the content, in a body of its
-// own that alone scrolls, opening at the top. In the tabs layout the dashboard comes under the tabs,
-// as each list has its own, and in the change layout above them, as it is the whole change's. Their
-// rows are one array of children, so the rows that only show at times leave no empty slot behind.
+// change's artifacts; a dashboard, which ends with a progress line on a change's page; then the
+// content, in a body of its own that alone scrolls, opening at the top. In the tabs layout the
+// dashboard comes under the tabs, as each list has its own, and in the change layout above them, as
+// it is the whole change's. Their rows are one array of children, so the rows that only show at times
+// leave no empty slot behind.
 
 /** What a tab's page draws in the tabs layout: the end of the tabs' row, its dashboard rows and its body. */
 export type TabSlots = { end: OrcaNode; dashboard: OrcaNode[]; body: OrcaNode }
@@ -30,10 +31,11 @@ export type BareSlots = { body: OrcaNode }
  * reads "Sample changes" while the sample changes show, and otherwise the focused worktree's name, as
  * a change's page shows the change's name: 16px text from the left edge, shortened with an ellipsis
  * when it is too long. While the worktree's changes show and no worktree is named, there is no title
- * and the header names no page. Then the tabs, their row ending with the page's `end`, such as the
- * button that expands or collapses the listed changes' details (see `changesToggle`), as the
- * artifacts' row ends with the one for a change's groups; then the page's `dashboard` rows and its
- * `body`.
+ * and the header names no page. Then the tabs, the Active one named after its state, "Active", "Todo"
+ * or "Done" (see `activeView`), and pressed as `pressTab` says, their row ending with the page's `end`,
+ * such as the button that expands or collapses the listed changes' details (see `changesToggle`), as
+ * the artifacts' row ends with the one for a change's groups; then the page's `dashboard` rows and
+ * its `body`.
  *
  * Keys: `header`, `worktree-title` for the title, the sample changes' too, `tabs`, and `<tab>-body`
  * for the body, so each tab scrolls in a body of its own and a press opens another one at its top.
@@ -58,9 +60,9 @@ export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlot
     tabs: tabs.map(({ id, name }) => ({
       rowKey: `tab-${id}`,
       slotKey: `tab-slot-${id}`,
-      name,
+      name: id === 'active' ? activeViewNames[read(activeView)] : name,
       current: id === tab,
-      onPress: () => showTab(id),
+      onPress: () => pressTab(id),
     })),
   })
   const bodyBox = (

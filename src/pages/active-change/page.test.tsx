@@ -17,6 +17,7 @@ import {
   readDashboard,
   reload,
   rootKeys,
+  showAll,
   task,
   text,
   worker,
@@ -129,6 +130,8 @@ test("shows an active change's last update, number of tasks, status, next task a
     { ...change('tidy-up', [group('1. Work', task('1.1', true), task('1.2', true))]), lastModified: daysAgo(8) },
     { ...change('add-view-switcher'), lastModified: daysAgo(11) },
   ])
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
   // The next task is the first one left, in the order of the list.
   assert.equal(await readDashboard(view, 'add-data-worker'), 'Updated 3d ago Tasks 2/5 Status Ongoing Next 2.2 40%')
   // With none left, or none at all, the status says so, and there is no next one.
@@ -137,17 +140,19 @@ test("shows an active change's last update, number of tasks, status, next task a
   await done(view)
 })
 
-test('draws the dashboard as a row of cells with lines between them, each a small muted heading over a larger value, then the progress line', async () => {
+test('draws the dashboard 12px in, as a row of cells that each follow a line and show a small muted heading over a larger value, then the progress line', async () => {
   const name = '2026-12-17-show-actual-changes'
   const active = worker(3)
   const view = await mountWith(
     [active, change('no-tasks-yet')],
     [{ ...archived(name, [group('1. Scan', task('1.1', true))]), artifacts: [] }]
   )
-  /** Checks the dashboard of the change keyed `key` on its page, and gives its cells as [heading, the width it starts from, whether it shrinks]. */
+  // "Active", as "Todo" lists only the changes with tasks left.
+  await showAll(view)
+  /** Checks the dashboard of the change keyed `key` on its page, and gives its cells' headings. */
   const checkDashboard = (key: string) => {
     const dashboard = nodes(view).find((node) => node.key === 'change-page-dashboard')
-    const [row, ...below] = boxes(dashboard?.children)
+    const [cellsRow, ...below] = boxes(dashboard?.children)
     assert.deepEqual(
       below.pop()?.props,
       { height: 8, shrink: false },
@@ -158,18 +163,47 @@ test('draws the dashboard as a row of cells with lines between them, each a smal
     const progressKey = key === 'no-tasks-yet' ? undefined : `change-page-progress-${key}`
     assert.deepEqual([dashboard?.props?.gap, progress?.key, rest], ['none', progressKey, []])
     if (progress) assert.deepEqual([boxes(progress.children)[0]?.props?.width, progress.props?.paddingY], [0, 'none'])
-    // 40px is the cells' two lines of text. Orca's vertical Separator needs its row to have a height.
-    assert.deepEqual([row?.props?.direction, row?.props?.gap, row?.props?.height], ['row', 'sm', 40])
-    const items = boxes(row?.children)
-    assert.equal(items.length % 2, 1, 'it ends with a cell')
+    // The row of cells starts 12px in, half the 24px buttons whose chevrons start the groups' rows: an
+    // indent, then the cells and the lines before them, which fill the rest. 56px is the cells' two lines
+    // of text, 40px, and their padding. Orca's vertical Separator needs its row to have a height.
+    const [inset, row, ...more] = boxes(cellsRow?.children)
     assert.deepEqual(
-      items.map((item) => [item.type, item.props?.orientation]),
-      items.map((_, n) => (n % 2 === 0 ? ['Box', undefined] : ['Separator', 'vertical']))
+      [cellsRow?.key, cellsRow?.props?.direction, inset?.props?.width, inset?.props?.shrink, more],
+      ['change-page-dashboard-cells', 'row', 12, false, []]
     )
-    const cells = items.filter((item) => item.type === 'Box')
+    assert.deepEqual(
+      [row?.props?.direction, row?.props?.gap, row?.props?.height, row?.props?.grow, row?.props?.width],
+      ['row', 'none', 56, true, 0]
+    )
+    // The cells, each after a vertical line, which comes 8px after the text of the cell before it, if
+    // any, and 11px before the cell's own.
+    const items = boxes(row?.children)
+    const cells = items.filter((item) => boxes(item.children).length > 0)
+    assert.deepEqual(
+      items.map((item) =>
+        item.type === 'Separator'
+          ? ['|', item.props?.orientation]
+          : cells.includes(item)
+            ? 'cell'
+            : [item.props?.width, item.props?.shrink]
+      ),
+      cells.flatMap((_, n) => [...(n > 0 ? [[8, false]] : []), ['|', 'vertical'], [11, false], 'cell'])
+    )
     for (const cell of cells) {
-      // It shares the room left, and its texts end in an ellipsis once it has too little.
-      assert.deepEqual([cell.props?.grow, cell.props?.minWidth, cell.props?.gap], [true, 0, 'none'])
+      // It starts from nothing and takes an equal share of the row, whatever its texts, which end in an
+      // ellipsis once it is too narrow for them. They keep 8px from its top and bottom, as from the lines
+      // beside it.
+      assert.deepEqual(
+        [
+          cell.props?.grow,
+          cell.props?.width,
+          cell.props?.minWidth,
+          cell.props?.shrink,
+          cell.props?.paddingY,
+          cell.props?.gap,
+        ],
+        [true, 0, 0, undefined, 'sm', 'none']
+      )
       assert.deepEqual(
         boxes(cell.children).map((line) => [
           line.type,
@@ -183,10 +217,11 @@ test('draws the dashboard as a row of cells with lines between them, each a smal
         ]
       )
     }
-    return cells.map((cell) => [boxes(cell.children)[0]?.children?.[0], cell.props?.width, cell.props?.shrink ?? true])
+    return cells.map((cell) => boxes(cell.children)[0]?.children?.[0])
   }
   await openPage(view, 'add-data-worker')
-  // Orca keeps "Updated" current, each second at first. A width of its own keeps the lines still meanwhile.
+  // Orca keeps "Updated" current, each second at first. As no cell's width depends on its text, the lines
+  // stay still meanwhile.
   const times = view
     .findAll({ type: 'RelativeTime' })
     .filter((item) => item.path.includes('/change-page-dashboard-updated/'))
@@ -194,20 +229,10 @@ test('draws the dashboard as a row of cells with lines between them, each a smal
     times.map((time) => time.props),
     [{ at: Date.parse(active.lastModified) }]
   )
-  // In a narrow panel the numbers stay whole, and the other cells give way.
-  assert.deepEqual(checkDashboard('add-data-worker'), [
-    ['Updated', 66, true],
-    ['Tasks', undefined, false],
-    ['Status', undefined, true],
-    ['Next', undefined, false],
-  ])
+  assert.deepEqual(checkDashboard('add-data-worker'), ['Updated', 'Tasks', 'Status', 'Next'])
   await view.press({ testId: 'change-page-back' })
   await openPage(view, 'no-tasks-yet')
-  assert.deepEqual(checkDashboard('no-tasks-yet'), [
-    ['Updated', 66, true],
-    ['Tasks', undefined, false],
-    ['Status', undefined, true],
-  ])
+  assert.deepEqual(checkDashboard('no-tasks-yet'), ['Updated', 'Tasks', 'Status'])
   await view.press({ testId: 'change-page-back' })
   await openArchived(view, name)
   assert.deepEqual(
@@ -215,10 +240,6 @@ test('draws the dashboard as a row of cells with lines between them, each a smal
     ['header', 'change-page-title', 'change-page-dashboard', 'change-page-body'],
     'with or without artifacts'
   )
-  assert.deepEqual(checkDashboard(`archive/${name}`), [
-    ['Archived', undefined, true],
-    ['Tasks', undefined, false],
-    ['Status', undefined, true],
-  ])
+  assert.deepEqual(checkDashboard(`archive/${name}`), ['Archived', 'Tasks', 'Status'])
   await done(view)
 })

@@ -10,7 +10,7 @@ import { specsPage } from '../pages/specs'
 import { changeListState } from '../widgets/changes'
 import { bareLayout, changeLayout, tabsLayout } from './layouts'
 import type { Tab } from './navigation'
-import { back, open, openChange, showGallery, shownTab, showTab } from './navigation'
+import { activeView, back, open, openChange, showAllActive, showGallery, shownTab, showTab } from './navigation'
 
 /**
  * What the pane shows: a tab's page, the page of a change, active or archived, by its key (see
@@ -42,7 +42,13 @@ export const routeTable: { [P in Route['page']]: (route: Route & { page: P }) =>
   active: () =>
     tabsLayout({
       tab: 'active',
-      ...activePage({ state: changesList, onOpen: open, onShowArchived: () => showTab('archived') }),
+      ...activePage({
+        state: changesList,
+        listing: read(activeView),
+        onOpen: open,
+        onShowArchived: () => showTab('archived'),
+        onShowAll: showAllActive,
+      }),
     }),
   archived: () =>
     tabsLayout({

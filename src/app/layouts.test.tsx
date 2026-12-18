@@ -3,7 +3,7 @@
 
 import type { TreeSnapshot } from 'orca/testing'
 import { assert, mount, test } from 'orca/testing'
-import { sampleArchivedChanges, sampleChanges } from '../entities/change'
+import { sampleArchivedChanges } from '../entities/change'
 import * as panel from '../panel'
 import {
   boxes,
@@ -11,33 +11,60 @@ import {
   done,
   emptyState,
   goBack,
+  group,
   listed,
   look,
   mountWith,
   nodes,
   openPage,
   reload,
+  sampleTodo,
   showTab,
   sixArchived,
   stripEnd,
   tabs,
   tabsOn,
+  task,
   text,
   worker,
 } from '../testing'
 
 test('shows the active changes, the archived ones or the specs, one at a time, from the tabs under the title', async () => {
-  const view = await mountWith([worker(), change('update-readme')], sixArchived().slice(0, 2))
+  const readme = change('update-readme', [group('1. Docs', task('1.1', false))])
+  const view = await mountWith([worker(), readme], sixArchived().slice(0, 2))
   const active = ['add-data-worker', 'update-readme']
-  assert.deepEqual([listed(view), tabs(view)], [active, tabsOn('Active')], 'the active ones until a press')
+  assert.deepEqual([listed(view), tabs(view)], [active, tabsOn('active')], 'the active ones until a press')
   await showTab(view, 'archived')
-  assert.deepEqual([listed(view), tabs(view)], [['archive/2026-12-17-f', 'archive/2026-12-16-d'], tabsOn('Archived')])
+  assert.deepEqual([listed(view), tabs(view)], [['archive/2026-12-17-f', 'archive/2026-12-16-d'], tabsOn('archived')])
   // Nothing reads the specs yet: a placeholder says so, without a button to another tab.
   await showTab(view, 'specs')
-  assert.deepEqual([listed(view), tabs(view)], [[], tabsOn('Specs')])
+  assert.deepEqual([listed(view), tabs(view)], [[], tabsOn('specs')])
   assert.deepEqual(emptyState(view), ['file-text', 'Nothing to show yet', 'Specs will show up here.', undefined])
   await showTab(view, 'active')
-  assert.deepEqual([listed(view), emptyState(view), tabs(view)], [active, null, tabsOn('Active')])
+  assert.deepEqual([listed(view), emptyState(view), tabs(view)], [active, null, tabsOn('active')])
+  await done(view)
+})
+
+test('names the Active tab after its state, which a press on the tab while it shows steps from "Todo" to "Done", "Active" and "Todo" again', async () => {
+  const tidyUp = change('tidy-up', [group('1. Work', task('1.1', true))])
+  const view = await mountWith([worker(), tidyUp, change('add-view-switcher')], sixArchived().slice(0, 1))
+  const toDo = ['add-data-worker']
+  // "Todo" while any change has tasks left: those alone, neither the done one nor the one without tasks.
+  assert.deepEqual([tabs(view), listed(view)], [tabsOn('active'), toDo])
+  for (const [name, shown] of [
+    ['Done', ['tidy-up']],
+    ['Active', ['add-data-worker', 'tidy-up', 'add-view-switcher']],
+    ['Todo', toDo],
+  ] as const) {
+    await showTab(view, 'active')
+    assert.deepEqual([tabs(view), listed(view)], [tabsOn('active', name), shown], name)
+  }
+  // From another tab, a press only shows the Active tab, in the state it was left in.
+  await showTab(view, 'active')
+  await showTab(view, 'archived')
+  assert.deepEqual(tabs(view), tabsOn('archived', 'Done'))
+  await showTab(view, 'active')
+  assert.deepEqual([tabs(view), listed(view)], [tabsOn('active', 'Done'), ['tidy-up']])
   await done(view)
 })
 
@@ -102,7 +129,9 @@ test('gives each tab a scrolling body of its own, so that a press opens another 
     nodes(view)
       .filter((node) => node.props?.scroll === 'y')
       .map((node) => [node.key, node.props?.grow])
-  for (const tab of ['active', 'archived', 'specs', 'active'] as const) {
+  // The Active tab shows first: a press on it would step it to its next state.
+  assert.deepEqual(scrolling(), [['active-body', true]])
+  for (const tab of ['archived', 'specs', 'active'] as const) {
     await showTab(view, tab)
     assert.deepEqual(scrolling(), [[`${tab}-body`, true]])
   }
@@ -137,7 +166,7 @@ test("shows the tabs neither on a change's page nor under the component gallery"
   await openPage(view, 'archive/2026-12-17-f')
   assert.deepEqual(tabs(view), [], "not on a change's page")
   await goBack(view)
-  assert.deepEqual(tabs(view), tabsOn('Archived'), 'and back as they were left')
+  assert.deepEqual(tabs(view), tabsOn('archived'), 'and back as they were left')
   await view.press({ testId: 'gallery-switch' })
   assert.deepEqual(tabs(view), [], 'nor under the component gallery')
   await done(view)
@@ -145,9 +174,9 @@ test("shows the tabs neither on a change's page nor under the component gallery"
 
 test('opens on the tab the person left showing, and on the active changes until the first press', async () => {
   const view = await mount(panel)
-  const samples = sampleChanges.map((item) => item.name)
+  const samples = sampleTodo
   const archivedSamples = sampleArchivedChanges.map((item) => `archive/${item.name}`)
-  assert.deepEqual([listed(view), tabs(view)], [samples, tabsOn('Active')], '"First show"')
+  assert.deepEqual([listed(view), tabs(view)], [samples, tabsOn('active')], '"First show"')
   await showTab(view, 'archived')
   // The archived sample changes alone, each with its date, and nothing read for them.
   assert.deepEqual([listed(view), view.host.callsOf('plugin.request')], [archivedSamples, []])
@@ -161,9 +190,9 @@ test('opens on the tab the person left showing, and on the active changes until 
 
   // "After a restart": the next run of the panel opens on it, until the person chooses another.
   const next = [
-    ['specs', 'Archived', archivedSamples],
-    ['active', 'Specs', []],
-    ['archived', 'Active', samples],
+    ['specs', 'archived', archivedSamples],
+    ['active', 'specs', []],
+    ['archived', 'active', samples],
   ] as const
   for (const [tab, opensOn, changes] of next) {
     const again = await mount(panel, { persisted: { plugin: kept } })

@@ -55,7 +55,7 @@ Pressing Refresh SHALL reload the panel's content and, until that reload finishe
 - **THEN** the Refresh button is unavailable until that reload finishes
 
 ### Requirement: Empty states
-A tab with nothing to show SHALL show, below the tabs, an empty state that says so and names what the tab will list. On the Active and Archived tabs, a button under that text SHALL select the other of the two.
+A tab with nothing to show SHALL show, below the tabs, an empty state that says so and names what the tab will list. Without changes of their kind, the Active tab, in any state, and the Archived tab SHALL each show a button under that text that selects the other of the two. When there are active changes but none for the Active tab's state, its empty state SHALL say so, over a button that moves the tab to "Active".
 
 #### Scenario: An empty list on first show
 - **GIVEN** the person chose the worktree's changes, and the Active tab is selected
@@ -64,13 +64,14 @@ A tab with nothing to show SHALL show, below the tabs, an empty state that says 
 - **THEN** an empty state titled "No active changes" appears below the tabs, with the description "New changes will show up here."
 
 #### Scenario: Each tab's empty state
-- **WHEN** the selected tab has nothing to show, and there is somewhere to read changes from
-- **THEN** the Active tab's empty state reads "No active changes" and "New changes will show up here.", over a button reading "Archived changes"
+- **GIVEN** there is somewhere to read changes from, but no active or archived change
+- **WHEN** each tab is selected in turn
+- **THEN** the Active tab's empty state reads "No active changes" and "New changes will show up here.", over a button reading "Archived changes", in any of the tab's states
 - **AND** the Archived tab's reads "No archived changes" and "Changes you archive will show up here.", over a button reading "Active changes"
 - **AND** the Specs tab's reads "Nothing to show yet" and "Specs will show up here.", with no button
 
 #### Scenario: To the other list
-- **GIVEN** the Active tab shows its empty state
+- **GIVEN** the Active tab shows "No active changes"
 - **WHEN** the person presses "Archived changes" in it
 - **THEN** the Archived tab is selected, as it is when the person presses the tab itself
 
@@ -82,6 +83,21 @@ A tab with nothing to show SHALL show, below the tabs, an empty state that says 
 #### Scenario: A tab with content
 - **WHEN** the selected tab has something to show
 - **THEN** no empty state appears
+
+#### Scenario: Nothing to do
+- **GIVEN** two active changes, one with every task checked and one without tasks
+- **WHEN** the person moves the Active tab to "Todo"
+- **THEN** an empty state reads "Nothing to do" and "Changes show up here while they have unchecked tasks.", over a button reading "Active changes"
+
+#### Scenario: Nothing done yet
+- **GIVEN** active changes, none with every task checked
+- **WHEN** the person moves the Active tab to "Done"
+- **THEN** an empty state reads "Nothing done yet" and "Changes show up here once all their tasks are checked.", over a button reading "Active changes"
+
+#### Scenario: Back to every active change
+- **GIVEN** the Active tab shows "Nothing to do" or "Nothing done yet"
+- **WHEN** the person presses "Active changes" in it
+- **THEN** the tab reads "Active" and lists every active change
 
 ### Requirement: Nowhere to read changes from
 While the focused worktree's changes show and there is nowhere to read them from, the Active and Archived tabs SHALL both show an empty state titled "Nothing to show yet" that says why, with no button: "Open a worktree to see its changes.", "This worktree has no openspec folder." or "Changes in remote worktrees can't be read yet."
@@ -120,7 +136,7 @@ The panel SHALL show three tabs, Active, Archived and Specs, in that order, as a
 
 #### Scenario: Views on first show
 - **WHEN** the panel is shown for the first time
-- **THEN** a row under the header shows "Active", "Archived" and "Specs", in that order, and no other tab
+- **THEN** a row under the header shows the Active tab, named after its state (see "Active tab states"), then "Archived" and "Specs", and no other tab
 - **AND** the Active tab is selected and its content shows below the row
 
 #### Scenario: Switching views
@@ -139,6 +155,52 @@ The panel SHALL show three tabs, Active, Archived and Specs, in that order, as a
 - **GIVEN** a title row shows under the header, such as "Sample changes"
 - **WHEN** the panel is shown
 - **THEN** the tabs come directly under the title row
+
+### Requirement: Active tab states
+The Active tab SHALL list the active changes in one of three states, and its label SHALL name the state it is in: "Active" lists every active change, "Todo" only those with an unchecked task, and "Done" only those with every task checked. A press on the Active tab while it is selected SHALL move it to the next state, from "Active" to "Todo", "Done" and "Active" again, and a press while another tab is selected SHALL select it in the state it was left in.
+
+#### Scenario: What each state lists
+- **GIVEN** three active changes: one with an unchecked task, one with every task checked and one without tasks
+- **WHEN** the Active tab is on "Active", "Todo" and "Done" in turn
+- **THEN** "Active" lists all three, in their order
+- **AND** "Todo" lists only the change with an unchecked task
+- **AND** "Done" lists only the change with every task checked
+
+#### Scenario: Stepping through the states
+- **GIVEN** the Active tab is selected and reads "Todo"
+- **WHEN** the person presses it three times
+- **THEN** it reads "Done" after the first press, "Active" after the second and "Todo" after the third
+- **AND** after each press it lists the changes of the state it reads
+
+#### Scenario: From another tab
+- **GIVEN** the person left the Active tab on "Done" and selected the Archived tab
+- **WHEN** the person presses the Active tab
+- **THEN** the Active tab is selected, still reading "Done"
+
+### Requirement: Active tab's starting state
+Until the person picks a state, the Active tab SHALL be on "Todo" while any active change has an unchecked task, and on "Active" otherwise, following each read. A state the person picks, by pressing the tab or the button of one of its empty states, SHALL stay through later reads until the panel is hidden or reloaded, when the tab starts from that default again.
+
+#### Scenario: Opening on the changes to do
+- **GIVEN** the person hasn't picked a state, and an active change has an unchecked task
+- **WHEN** the panel is shown
+- **THEN** the Active tab reads "Todo"
+
+#### Scenario: Nothing left to do
+- **GIVEN** the person hasn't picked a state, and no active change has an unchecked task: one has every task checked and the other has no tasks
+- **WHEN** the panel is shown
+- **THEN** the Active tab reads "Active" and lists both changes
+
+#### Scenario: Following the reads
+- **GIVEN** the person hasn't picked a state, and the Active tab reads "Todo" for the only change with an unchecked task
+- **WHEN** a reload finds that change's last task checked
+- **THEN** the tab reads "Active"
+- **AND** it reads "Todo" again once a later reload finds a change with an unchecked task
+
+#### Scenario: A picked state
+- **GIVEN** the person moved the Active tab to "Done"
+- **WHEN** later reloads find changes added and tasks checked
+- **THEN** the tab still reads "Done"
+- **AND** the next time the panel is shown, the tab starts from its default again
 
 ### Requirement: Remembered tab
 The panel SHALL open on the Active tab until the person first presses another one. From then on it SHALL open on the tab the person chose last, across panel reloads and Orca restarts. One choice SHALL cover both the sample changes and the worktree's changes.
@@ -165,13 +227,13 @@ The selected tab SHALL be filled and its label shown at full strength, while the
 - **GIVEN** the Specs tab is selected
 - **WHEN** the tabs are shown
 - **THEN** the Specs tab is filled
-- **AND** the "Active" and "Archived" labels are muted
+- **AND** the Active tab's label and "Archived" are muted
 
 #### Scenario: A narrow panel
 - **GIVEN** the panel is too narrow for the three labels
 - **WHEN** the tabs are shown
 - **THEN** they stay on one row, each label on a single line
-- **AND** "Archived", the longest label, ends in an ellipsis before "Active" and "Specs" are shortened
+- **AND** "Archived", the longest label, ends in an ellipsis before the Active tab's label and "Specs" are shortened
 
 #### Scenario: Without the changes button
 - **GIVEN** the Active tab lists changes, so the row ends with the changes button

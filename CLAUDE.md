@@ -19,8 +19,11 @@ npm run types                                        # orca plugin types .: typi
 npm run typecheck                                    # tsc -p .
 npm run lint                                         # Biome: formatting, lint, import order (lint:fix applies fixes)
 npm test                                             # orca plugin test .: every *.test.ts(x), Node + orca/testing
+npm run test:hooks                                   # the timing hook's tests, .claude/hooks/*.test.mjs: orca plugin test skips dot-folders
 npm run check                                        # orca plugin check .: renders the panel once; errors, refused layouts, dropped props
 npm run validate                                     # orca plugin validate .
+npm run timing                                       # agent time per OpenSpec change: phases, artifacts, tasks (-- <name> for one)
+npm run timing:rebuild -- <change> <session>         # a session's turns no log kept, from its transcript: a dry run until --write (no session: list them)
 orca plugin dev watch . --check --shot .orca/shots   # load into Orca, reload on save
 orca plugin dev request . openspec.changes           # call the worker as the panel does (also openspec.archive)
 orca plugin shot local.openspec-tracker --width 280  # PNG of the live panel in .orca/shots/
@@ -53,7 +56,7 @@ Outside the layers: the manifest's entries, `src/panel.tsx` (re-exports `src/app
 - **Data:** the worker answers `openspec.changes` and `openspec.archive` for the worktree focused in Orca. `src/openspec-reader/scan.ts` reads `openspec/changes` by OpenSpec CLI 2.4.1's rules, following no links; `src/shared/openspec/protocol.ts` types both sides. `Change` (`src/shared/openspec/change.ts`) mirrors the CLI's JSON (`openspec list --json`, `openspec status --change <name> --json`) plus the parsed `tasks.md`.
 - **Reading:** the panel shows `src/entities/change/samples.ts` or the worktree's changes (header switch, persisted `dataSource`) via the `panelData` atom; `src/entities/change/data.ts` holds both, and the reads. Reads are numbered; only the newest answer lands. It reads on switching, opening and worktree focus, and a 1 s heartbeat (`src/app/setup.ts`) re-reads 5 beats after the last read; never while hidden, mid-read or on sample data. The archive is read only while the Archived tab shows, with its own state (`archiveData`), so it never holds up the active list.
 - **Keys:** `changeKey()` (`src/entities/change/keys.ts`) is `<name>`, or `archive/<name>` for an archived change; element keys, remembered choices and the open page use it.
-- **Views:** tabs Active, Archived and Specs (a placeholder), persisted in `shownTab`; a change's page shows while `openChange` holds a key. Each page builds its own dashboard cells with `dashboard()` (`src/shared/ui/dashboard.tsx`) and has its own texts: a list page passes the widget its empty state and its reading and failed texts, and a change page draws its own `not-found.tsx` warning. `src/pages/gallery/page.tsx` samples Orca's components; its `iconNames` must list every `IconName`, so `tsc` fails when Orca adds one.
+- **Views:** tabs Active, Archived and Specs (a placeholder), persisted in `shownTab`; a press on the selected Active tab steps it through its states, Active, Todo and Done (`activeView` in `src/app/navigation.ts`), which aren't persisted; a change's page shows while `openChange` holds a key. Each page builds its own dashboard cells with `dashboard()` (`src/shared/ui/dashboard.tsx`) and has its own texts: a list page passes the widget its empty state and its reading and failed texts, and a change page draws its own `not-found.tsx` warning. `src/pages/gallery/page.tsx` samples Orca's components; its `iconNames` must list every `IconName`, so `tsc` fails when Orca adds one.
 
 How the layout grows:
 
@@ -84,6 +87,8 @@ How the layout grows:
 - `openspec/specs/<capability>/spec.md` is current behavior: `sidebar-panel`, `panel-data`, `change-list`, `change-page`.
 - A change, `openspec/changes/<name>/`: `.openspec.yaml` (optional `skip_specs: true`), `proposal.md`, `specs/<capability>/spec.md` (deltas), `design.md`, `tasks.md`. Flow: proposal → specs + design → tasks → apply (check off `tasks.md`) → archive (merges deltas into `openspec/specs/`).
 - Use the user-level `openspec-*` skills; archive with `openspec-archive-change`, not `openspec archive`. Edit `openspec/config.yaml` through the `openspec` skill.
+- **Timing:** the hooks in `.claude/settings.json` run `.claude/hooks/openspec-timing.mjs` on each prompt, OpenSpec skill call, file-changing tool call and turn end. It appends phases (explore, propose, apply, verify, archive), artifact writes and task ticks to `openspec/changes/<name>/timing.jsonl`: commit it with the change; archiving moves it along. A session that starts a phase before its change exists waits in `.orca/openspec-timing/` (also the hook's state and `errors.log`) until a change is worked on; other sessions aren't logged. `npm run timing` reports it. Turns no log kept, such as direct edits recorded as a change afterwards, can be rebuilt from the session's transcript with `npm run timing:rebuild` (see its header), each event marked `"src": "transcript"`. Since the log is a file of the change, it moves the change's last-modified time. Run `npm run test:hooks` after changing the hook: its tests run it as Claude Code does, on transcripts they write.
+- During apply, tick each task in `tasks.md` in its own edit as soon as its checks pass: ticks are the only task boundaries the timing sees.
 
 ```bash
 openspec list --specs                                     # existing capabilities

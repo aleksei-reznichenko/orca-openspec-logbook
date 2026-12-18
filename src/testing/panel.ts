@@ -1,7 +1,7 @@
 import { set } from 'orca'
 import type { MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mount } from 'orca/testing'
-import { panelData } from '../entities/change'
+import { changeKey, hasTasksLeft, panelData, sampleChanges } from '../entities/change'
 import * as panel from '../panel'
 import type { Change } from '../shared/openspec'
 
@@ -70,8 +70,24 @@ export const tabs = (view: TestPanel) =>
     .filter((item) => item.path.includes('/tabs/'))
     .map((item) => [item.text, item.props.current])
 
-/** The same, as they are while `shown` shows. */
-export const tabsOn = (shown: string) => ['Active', 'Archived', 'Specs'].map((name) => [name, name === shown])
+/**
+ * The same, as they are while the tab `shown` shows, with the Active tab named `active`: "Todo" while
+ * any active change has tasks left, and otherwise "Active" (see `activeView`).
+ */
+export const tabsOn = (shown: 'active' | 'archived' | 'specs', active = 'Todo') =>
+  [
+    [active, 'active'],
+    ['Archived', 'archived'],
+    ['Specs', 'specs'],
+  ].map(([name, tab]) => [name, tab === shown])
+
+/** On the Active tab, lists every active change: steps the tab on to its "Active" state. */
+export async function showAll(view: TestPanel) {
+  const name = () => view.find({ testId: 'tab-active' })?.text
+  assert.equal(view.find({ testId: 'tab-active' })?.props.current, true, 'on the Active tab')
+  for (let presses = 0; presses < 2 && name() !== 'Active'; presses++) await view.press({ testId: 'tab-active' })
+  assert.equal(name(), 'Active')
+}
 
 /** Opens a change's page, by the change's key, from the button at its row's end. */
 export const openPage = (view: TestPanel, key: string) => view.press({ testId: `changes-open-${key}` })
@@ -117,6 +133,9 @@ export function rowKeys(view: TestPanel): string[] {
 }
 
 /** The changes listed, by key, in order. */
+/** The keys of the sample changes that "Todo" lists, those with tasks left, as the panel opens on them. */
+export const sampleTodo = sampleChanges.filter(hasTasksLeft).map(changeKey)
+
 export const listed = (view: TestPanel) =>
   rowKeys(view)
     .filter((key) => key.startsWith('changes-row-'))

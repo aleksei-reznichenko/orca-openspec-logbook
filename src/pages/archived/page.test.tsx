@@ -22,7 +22,8 @@ test('shows an empty state without archived changes, whose button goes back to t
   const view = await mountWith(active, [])
   assert.equal(emptyState(view), null, 'not while the active ones show')
   await showTab(view, 'archived')
-  assert.deepEqual([emptyState(view), tabs(view)], [noArchived, tabsOn('Archived')])
+  // Neither active change has tasks, so the Active tab lists them all (see `activeView`).
+  assert.deepEqual([emptyState(view), tabs(view)], [noArchived, tabsOn('archived', 'Active')])
   assert.deepEqual([view.find({ testId: 'changes-list' }), listed(view)], [null, []], 'without the active ones')
   await reload(view, active, sixArchived())
   assert.equal(emptyState(view), null, 'gone once there is one')
@@ -30,7 +31,7 @@ test('shows an empty state without archived changes, whose button goes back to t
   await pressEmptySwitch(view)
   assert.deepEqual(
     [listed(view), emptyState(view), tabs(view)],
-    [['add-view-switcher', 'update-readme'], null, tabsOn('Active')]
+    [['add-view-switcher', 'update-readme'], null, tabsOn('active', 'Active')]
   )
   await done(view)
 })

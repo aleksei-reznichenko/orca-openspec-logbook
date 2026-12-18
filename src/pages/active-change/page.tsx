@@ -3,7 +3,7 @@ import { RelativeTime, read } from 'orca'
 import { changeKey, currentGroup, panelData, statusLabel } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
-import { countLabel, dashboard } from '../../shared/ui'
+import { countLabel, dashboard, slot } from '../../shared/ui'
 import type { ChangeListState } from '../../widgets/changes'
 import { changePageArtifacts, changePageContent, changePageTitle } from '../../widgets/changes'
 import { notFound } from './not-found'
@@ -18,18 +18,23 @@ import { notFound } from './not-found'
  *
  * Its progress, keyed `change-page-progress-<change>` after the change's key (see `changeKey`), is the
  * change's. A change without tasks shows none.
+ *
+ * Its cells start half a `slot` in, as the lists' do: a line before "Updated" under the middle of the
+ * title row's back button and over the middle of the chevrons that start the groups' rows, and the
+ * text of the first cell under the change's name and over the groups' names (see `changePageTitle`
+ * and `changePageContent`). Its progress line still starts at the left edge.
  */
 function activeChangeDashboard(change: Change): OrcaNode {
   const { completedTasks: checked, totalTasks: total } = change
   const next = currentGroup(change)?.tasks.find((task) => !task.done)
   const cells: DashboardCell[] = [
-    { cell: 'updated', heading: 'Updated', value: <RelativeTime at={Date.parse(change.lastModified)} />, width: 66 },
-    { cell: 'tasks', heading: 'Tasks', value: countLabel(checked, total), shrink: false },
+    { cell: 'updated', heading: 'Updated', value: <RelativeTime at={Date.parse(change.lastModified)} /> },
+    { cell: 'tasks', heading: 'Tasks', value: countLabel(checked, total) },
     { cell: 'status', heading: 'Status', value: statusLabel(change) },
-    ...(next ? [{ cell: 'next', heading: 'Next', value: next.id, shrink: false }] : []),
+    ...(next ? [{ cell: 'next', heading: 'Next', value: next.id }] : []),
   ]
   const progress = total > 0 ? { key: `change-page-progress-${changeKey(change)}`, checked, total } : null
-  return dashboard({ id: 'change-page', cells, progress, tabs: 'below' })
+  return dashboard({ id: 'change-page', cells, progress, tabs: 'below', inset: slot / 2 })
 }
 
 /**

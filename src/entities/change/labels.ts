@@ -15,8 +15,8 @@ export function archiveDate(date: string | undefined): string {
 
 /**
  * A change's status in words, by the CLI's: "Done", "Ongoing" or "No tasks", and "Partial" for an
- * archived change with tasks left, which nobody works on any more. The words are short because the
- * status cell is among those that give way in a narrow panel (see `dashboard`).
+ * archived change with tasks left, which nobody works on any more. The words are short because every
+ * cell of a dashboard is as wide as the others (see `dashboard`).
  */
 export function statusLabel({ archived, status }: Change): string {
   const labels: Readonly<Record<string, string>> = {

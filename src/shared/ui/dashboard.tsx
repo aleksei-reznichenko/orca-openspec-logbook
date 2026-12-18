@@ -1,61 +1,92 @@
 import type { OrcaNode } from 'orca'
 import { Box, Separator, Text } from 'orca'
+import { indent, slot } from './layout'
 import { progressRow } from './progress'
 
-/** A dashboard's cell: a heading over its value, and how it is sized (see `dashboard`). */
-export type DashboardCell = { cell: string; heading: string; value: OrcaNode; width?: number; shrink?: boolean }
+/** The space between a cell's text and the line after it. */
+const beforeLine = 8
+
+/**
+ * The space between a line and the text of the cell after it: with the 1px line, half a `slot`, so a
+ * line over the middle of the chevrons that start a list's rows, half a `slot` in, has the text after
+ * it over the rows' names, a `slot` in, right after those chevrons.
+ */
+const afterLine = slot / 2 - 1
+
+/** A dashboard's cell: a heading over its value (see `dashboard`). */
+export type DashboardCell = { cell: string; heading: string; value: OrcaNode }
 
 /**
  * A dashboard, pinned above a page's scrolling content: a row of `cells` with a vertical line between
  * them, then the progress of all the tasks they count, `progress.checked` of `progress.total`. Each
  * cell is a muted 12px heading over its value in 16px text, the largest Orca has.
  *
- * Each cell is as wide as its text, plus an equal share of the room left: in equal cells, a narrow
- * panel would cut the longer ones. "Updated" is sized from 66px instead, room for "59m ago": it
- * counts every second of the first minute, and the lines would move with it. When
- * there is too little room even so, the cells with `shrink` false keep theirs, as a number cut short
- * says nothing. The other cells give some up, and their texts end in an ellipsis.
+ * The cells are equally wide: each starts from nothing and takes an equal share of the row, whatever
+ * its text, so the lines between them are evenly spaced and stay still while a value such as
+ * "Updated" changes. A text too long for its cell ends in an ellipsis.
  *
- * The row is 40px tall, as its two lines are, because Orca's vertical Separator is as tall as the
- * height its row is given. Right under it comes the progress, from edge to edge: the line and the
- * percentage the list shows under a change's artifacts (see `progressRow`). Its row leaves 4px above
- * the line. With a gap of 8px as well, the line would be as far from the cells as from a list below.
- * With no tasks at all, the line is empty and the percentage reads a muted "0%", as 0 of 0 would
- * otherwise count as full. Without `progress`, there is no line.
+ * A line keeps 8px from the text before it, and the text after it starts half a `slot` from it, 11px
+ * past its 1px (see `afterLine`). Each cell keeps 8px of space above and below its two lines of text,
+ * as much as before a line, so the lines between the cells reach past the text at both ends. The row
+ * is 56px tall, the text's 40px and that space, because Orca's vertical Separator is as tall as the
+ * height its row is given. Right under it comes the progress, from edge to edge whatever the `inset`:
+ * the line and the percentage the list shows under a change's artifacts (see `progressRow`). Its row
+ * leaves 4px above the line, so the line stays close to the cells it sums up. With no tasks at all,
+ * the line is empty and the percentage reads a muted "0%", as 0 of 0 would otherwise count as full.
+ * Without `progress`, there is no line.
+ *
+ * With `inset`, the left offset, the row of cells starts `inset` px in, and its first cell has a line
+ * before it as the others do, so that line can stand over a column of what comes below, such as the
+ * chevrons that start a list's rows. The progress under them still starts at the left edge. Without
+ * `inset`, the cells start at the left edge too, with no line before the first one.
  *
  * The page's tabs are right above or below the dashboard, as `tabs` says. On that side, 8px of space
  * come on top of the panel's 8px gap, so that the two stand apart.
  *
- * Keys: `<id>-dashboard` for the dashboard, `<id>-dashboard-<cell>` for each cell,
- * `<id>-dashboard-line-<cell>` for the line before it and `progress.key` for the progress.
+ * Keys: `<id>-dashboard` for the dashboard, `<id>-dashboard-cells` for the row of cells, with its
+ * indent, `<id>-dashboard-<cell>` for each cell, `<id>-dashboard-line-<cell>` for the line before it,
+ * `<id>-dashboard-before-line-<cell>` and `<id>-dashboard-after-line-<cell>` for the spaces around that
+ * line, and `progress.key` for the progress.
  */
 export function dashboard({
   id,
   cells,
   progress,
   tabs,
+  inset,
 }: {
   id: string
   cells: readonly DashboardCell[]
   progress: { key: string; checked: number; total: number } | null
   tabs: 'above' | 'below'
+  inset?: number
 }): OrcaNode {
   const space = <Box height={8} shrink={false} />
+  const spacer = (name: string, width: number) => <Box key={`${id}-dashboard-${name}`} width={width} shrink={false} />
   return (
     <Box key={`${id}-dashboard`} gap="none">
       {tabs === 'above' ? space : null}
-      <Box direction="row" gap="sm" height={40}>
-        {cells.flatMap(({ cell, heading, value, width, shrink }, index) => [
-          ...(index > 0 ? [<Separator key={`${id}-dashboard-line-${cell}`} orientation="vertical" />] : []),
-          <Box key={`${id}-dashboard-${cell}`} grow shrink={shrink} width={width} minWidth={0} gap="none">
-            <Text size="xs" muted truncate>
-              {heading}
-            </Text>
-            <Text size="md" truncate>
-              {value}
-            </Text>
-          </Box>,
-        ])}
+      <Box key={`${id}-dashboard-cells`} direction="row" gap="none">
+        {inset === undefined ? null : indent(inset)}
+        <Box grow width={0} direction="row" gap="none" height={56}>
+          {cells.flatMap(({ cell, heading, value }, index) => [
+            ...(index > 0 ? [spacer(`before-line-${cell}`, beforeLine)] : []),
+            ...(index > 0 || inset !== undefined
+              ? [
+                  <Separator key={`${id}-dashboard-line-${cell}`} orientation="vertical" />,
+                  spacer(`after-line-${cell}`, afterLine),
+                ]
+              : []),
+            <Box key={`${id}-dashboard-${cell}`} grow width={0} minWidth={0} paddingY="sm" gap="none">
+              <Text size="xs" muted truncate>
+                {heading}
+              </Text>
+              <Text size="md" truncate>
+                {value}
+              </Text>
+            </Box>,
+          ])}
+        </Box>
       </Box>
       {progress ? progressRow({ ...progress, total: Math.max(progress.total, 1), inset: 0, paddingY: 'none' }) : null}
       {tabs === 'below' ? space : null}
