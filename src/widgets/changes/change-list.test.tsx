@@ -1866,7 +1866,21 @@ test('shows one empty state at a time without any change, each tab its own', asy
 function mountArchive(changes: Change[], older: number): Promise<TestPanel> {
   const state = changeListState()
   return mount(() =>
-    changeList({ id: 'changes', changes, archived: true, older, state, onOpen: () => {}, onSwitchArchive: () => {} })
+    changeList({
+      id: 'changes',
+      changes,
+      archived: true,
+      older,
+      state,
+      onOpen: () => {},
+      empty: {
+        icon: 'package',
+        title: 'No archived changes',
+        description: 'Changes you archive will show up here.',
+        button: 'Active changes',
+        onPress: () => {},
+      },
+    })
   )
 }
 const listRows = (view: TestPanel) =>

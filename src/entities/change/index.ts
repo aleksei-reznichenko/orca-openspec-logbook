@@ -13,5 +13,5 @@ export {
 } from './data'
 export { changeKey, readChangeKey } from './keys'
 export { archiveDate, statusLabel } from './labels'
-export { currentChange, currentGroup, shownGroups } from './progress'
+export { currentChange, currentGroup, shownGroups, taskCounts } from './progress'
 export { sampleArchivedChanges, sampleChanges } from './samples'

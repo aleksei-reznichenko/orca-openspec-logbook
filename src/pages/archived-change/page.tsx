@@ -1,15 +1,38 @@
 import type { OrcaNode } from 'orca'
 import { read } from 'orca'
-import { changePageDashboard } from '../../dashboard'
-import { changeKey, panelData } from '../../entities/change'
+import { archiveDate, changeKey, panelData, statusLabel } from '../../entities/change'
+import type { Change } from '../../shared/openspec'
+import { splitArchiveName } from '../../shared/openspec'
+import type { DashboardCell } from '../../shared/ui'
+import { countLabel, dashboard } from '../../shared/ui'
 import type { ChangeListState } from '../../widgets/changes'
 import { changePageArtifacts, changePageContent, changePageTitle } from '../../widgets/changes'
 import { notFound } from './not-found'
 
 /**
+ * The dashboard of an archived change's page (see `dashboard`):
+ * - "Archived": the date the change's folder name starts with (see `archiveDate`);
+ * - "Tasks": their number, as the change's row in the list counts them (see `countLabel`);
+ * - "Status": "Done", "No tasks" or, with tasks left, "Partial" (see `statusLabel`).
+ *
+ * Its progress, keyed `change-page-progress-<change>` after the change's key (see `changeKey`), is the
+ * change's. A change without tasks shows none.
+ */
+function archivedChangeDashboard(change: Change): OrcaNode {
+  const { completedTasks: checked, totalTasks: total } = change
+  const cells: DashboardCell[] = [
+    { cell: 'archived', heading: 'Archived', value: archiveDate(splitArchiveName(change.name).date) },
+    { cell: 'tasks', heading: 'Tasks', value: countLabel(checked, total), shrink: false },
+    { cell: 'status', heading: 'Status', value: statusLabel(change) },
+  ]
+  const progress = total > 0 ? { key: `change-page-progress-${changeKey(change)}`, checked, total } : null
+  return dashboard({ id: 'change-page', cells, progress, tabs: 'below' })
+}
+
+/**
  * The page of the archived change keyed `key` (see `changeKey`), for the change layout: its title row,
  * with the change's name and a back button that calls `onBack` (see `changePageTitle`); then, pinned
- * while the change is listed, its dashboard (see `changePageDashboard`) and any artifacts it has (see
+ * while the change is listed, its dashboard (see `archivedChangeDashboard`) and any artifacts it has (see
  * `changePageArtifacts`); and its content, which starts with its task groups (see
  * `changePageContent`), or a warning in its place while the last reload doesn't find the change (see
  * `notFound`).
@@ -23,13 +46,12 @@ export function archivedChangePage({
   state: ChangeListState
   onBack: () => void
 }): { title: OrcaNode; pinned: OrcaNode[]; body: OrcaNode } {
-  const { changes, archive } = read(panelData)
-  const change = [...changes, ...archive].find((item) => changeKey(item) === key)
+  const change = read(panelData).archive.find((item) => changeKey(item) === key)
   return {
     title: changePageTitle({ id: 'change-page', key, change, state, onBack }),
     pinned: change
       ? [
-          changePageDashboard({ id: 'change-page', change }),
+          archivedChangeDashboard(change),
           ...(change.artifacts.length > 0 ? [changePageArtifacts({ id: 'change-page', change, state })] : []),
         ]
       : [],

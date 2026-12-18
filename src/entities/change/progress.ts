@@ -18,3 +18,11 @@ export function currentGroup(change: Change): TaskGroup | undefined {
 export function currentChange(changes: readonly Change[]): Change | undefined {
   return changes.find((change) => !change.archived && change.completedTasks < change.totalTasks)
 }
+
+/** The tasks of all `changes`: how many of them are checked, and how many there are. */
+export function taskCounts(changes: readonly Change[]): { checked: number; total: number } {
+  return {
+    checked: changes.reduce((sum, change) => sum + change.completedTasks, 0),
+    total: changes.reduce((sum, change) => sum + change.totalTasks, 0),
+  }
+}

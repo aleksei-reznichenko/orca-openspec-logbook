@@ -10,7 +10,7 @@ import type { ChangeListState } from './state'
  * place under the header: a back button at the left edge, and right after it the change's name in `md`
  * text, 16px, the largest Orca's Text has and two sizes up from the list's 12px names, shortened
  * with an ellipsis when it is too long. An archived change's name comes without its date, which the
- * dashboard under the row shows (see `changePageDashboard`).
+ * dashboard under the row shows.
  *
  * The button that expands or collapses the change's task groups ends the strip of its artifacts (see
  * `artifactStrip`). Only a change without artifacts, which has no strip, has it here, at the row's
@@ -86,7 +86,7 @@ export function changePageArtifacts({
  * under the change's row (see `changeDetails`), drawn from the same `state`, so a group opened or a
  * task's details shown on one shows the same way on the other. Unlike the list, the details start
  * at the left edge, without the list's indent under the change's name, leave out the progress line and
- * the artifacts, pinned above (see `changePageDashboard` and `changePageArtifacts`), so they start
+ * the artifacts, pinned above (see `changePageArtifacts`), so they start
  * with the task groups, and end with the last task or "No tasks yet.", not a divider. Under them, the
  * artifact opened last is reported as "Opened: <change>/<artifact>", as under the list.
  *

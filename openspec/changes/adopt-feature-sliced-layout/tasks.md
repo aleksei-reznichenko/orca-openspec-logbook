@@ -121,7 +121,7 @@
 
 ## 6. The Active and Archived branches move to their pages
 
-- [ ] 6.1 Give each list page its own (design: "The Active and Archived branches move to their pages"):
+- [x] 6.1 Give each list page its own (design: "The Active and Archived branches move to their pages"):
   - dashboard cells, built with `shared/ui`'s `dashboard` in place of `changesDashboard`;
   - empty state icon and texts;
   - reading and failed texts;
@@ -131,14 +131,14 @@
 
   Verify:
   - `npm test` passes with the baseline count;
-  - `grep -rn "archived ?" src/widgets src/app` finds nothing.
-- [ ] 6.2 Give each change page its own dashboard cells and `not-found.tsx`, and make each look in its own list. Remove `src/dashboard.tsx`, which is now empty.
+  - `grep -rn "archived ?" src/widgets src/app --exclude='*.test.tsx'` finds nothing. Test files are left out: they moved into `src/widgets/changes/` in task 4.3, and their fixtures branch on `archived`.
+- [x] 6.2 Give each change page its own dashboard cells and `not-found.tsx`, and make each look in its own list. Remove `src/dashboard.tsx`, which is now empty.
 
   Verify:
   - `npm test` passes with the baseline count;
   - `grep -rn "No longer active\|No longer in the archive" src` finds each text only in its page's `not-found.tsx` and in tests;
   - `git ls-files src/dashboard.tsx` prints nothing.
-- [ ] 6.3 In `CLAUDE.md`, say that each page builds its own dashboard and texts. Verify with the path check of task 2.3.
+- [x] 6.3 In `CLAUDE.md`, say that each page builds its own dashboard and texts. Verify with the path check of task 2.3.
 
 ## 7. Tests follow the pages
 

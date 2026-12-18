@@ -1,4 +1,4 @@
-import type { OrcaNode } from 'orca'
+import type { IconName, OrcaNode } from 'orca'
 import { Box, Button, Callout, EmptyState, IconButton, Row, read, Separator, Spinner, set, Text } from 'orca'
 import type { ListState } from '../../entities/change'
 import { changeKey, currentChange, currentGroup, readChangeKey, shownGroups } from '../../entities/change'
@@ -123,21 +123,22 @@ export function changesToggle({
 }
 
 /**
- * Orca's empty state, in place of a list without changes: the archived ones' with `archived`, and
- * otherwise the active ones'. Above its text, a box stands for the archive, as Orca has no icon of
- * one, and a pencil for changes being worked on. The button under the text goes to the other list by
- * calling `onSwitchArchive`.
+ * What takes the place of a list without changes, as its page gives it: Orca's empty state, its
+ * `icon` above its `title` and `description`, and under them a button labeled `button` that calls
+ * `onPress`, such as one that shows the other list.
+ */
+export type EmptyList = { icon: IconName; title: string; description: string; button: string; onPress: () => void }
+
+/**
+ * The empty state `empty` describes, in place of a list without changes.
  *
  * Keys: `<id>-empty`, and `<id>-empty-switch` for its button.
  */
-function emptyState(id: string, archived: boolean, onSwitchArchive: () => void): OrcaNode {
-  const [title, description, label] = archived
-    ? ['No archived changes', 'Changes you archive will show up here.', 'Active changes']
-    : ['No active changes', 'New changes will show up here.', 'Archived changes']
+function emptyState(id: string, { icon, title, description, button, onPress }: EmptyList): OrcaNode {
   return (
-    <EmptyState key={`${id}-empty`} icon={archived ? 'package' : 'edit'} title={title} description={description}>
-      <Button key={`${id}-empty-switch`} size="xs" variant="outline" onPress={onSwitchArchive}>
-        {label}
+    <EmptyState key={`${id}-empty`} icon={icon} title={title} description={description}>
+      <Button key={`${id}-empty-switch`} size="xs" variant="outline" onPress={onPress}>
+        {button}
       </Button>
     </EmptyState>
   )
@@ -164,8 +165,7 @@ function emptyState(id: string, archived: boolean, onSwitchArchive: () => void):
  * the name. Its details start hidden even when a task is unchecked, as it is never the current change.
  * A muted line after the archived changes counts the `older` ones that `changes` leaves out, if any.
  *
- * With nothing of either to show, an empty state takes the list's place (see `emptyState`). Its
- * button calls `onSwitchArchive`, to show the other kind.
+ * With nothing to show, the empty state `empty` describes takes the list's place (see `emptyState`).
  *
  * Keys start with `id`, and `<change>` in them is a change's key (see `changeKey`): `<id>-list`,
  * `<id>-empty` and `<id>-opened` for the list, its empty state and its opened line; `<id>-rows` for
@@ -181,7 +181,7 @@ export function changeList({
   older = 0,
   state,
   onOpen,
-  onSwitchArchive,
+  empty,
 }: {
   id: string
   changes: readonly Change[]
@@ -189,10 +189,12 @@ export function changeList({
   older?: number
   state: ChangeListState
   onOpen: (key: string) => void
-  onSwitchArchive: () => void
+  empty: EmptyList
 }): OrcaNode {
-  if (changes.length === 0 && older === 0) return emptyState(id, archived, onSwitchArchive)
+  if (changes.length === 0 && older === 0) return emptyState(id, empty)
   const opened = read(state.opened)
+  // `opened` starts with its change's key, which says which list it belongs to.
+  const openedListed = opened !== '' && readChangeKey(opened).archived === archived
   const choices = read(state.detailChoices)
 
   // A change without tasks shows no count. The button that starts the row shows or hides the details
@@ -273,8 +275,7 @@ export function changeList({
       <Box key={`${id}-rows`} gap="none">
         {[...changes.flatMap(changeRows), ...olderLine]}
       </Box>
-      {/* `opened` starts with its change's key, which says which list it belongs to. */}
-      {opened && readChangeKey(opened).archived === archived ? (
+      {openedListed ? (
         <Text key={`${id}-opened`} size="xs" muted>
           {`Opened: ${opened}`}
         </Text>
@@ -294,10 +295,10 @@ const emptyReasons: Record<Exclude<ChangesAnswer['kind'], 'changes'>, string> = 
  * A list of changes, with what takes its place while it can't show: the active changes or, with
  * `archived`, the archived ones (see `changeList`), as `list` says what is known of them (see
  * `activeListState` and `archiveListState`). Until a worktree's are first read, a spinner labeled
- * "Reading changes" or "Reading archived changes" takes its place. When the last read failed, a
- * warning titled "Couldn't read changes" or "Couldn't read archived changes" gives the reason above
- * the changes the last read that worked found, or alone when none has. When there is nowhere to read
- * changes from, an empty state that says why takes its place.
+ * `reading`, such as "Reading changes", takes its place. When the last read failed, a warning titled
+ * `failed`, such as "Couldn't read changes", gives the reason above the changes the last read that
+ * worked found, or alone when none has. When there is nowhere to read changes from, an empty state
+ * that says why takes its place, and a list without changes shows `empty` (see `changeList`).
  *
  * Keys: `<id>-reading` for the spinner's box, `<id>-failed` and `<id>-error` for the box holding the
  * warning and the warning, `<id>-empty` for the empty state, and the list's own (see `changeList`).
@@ -309,7 +310,9 @@ export function changesContent({
   list: { kind, older, error },
   state,
   onOpen,
-  onSwitchArchive,
+  reading,
+  failed,
+  empty,
 }: {
   id: string
   changes: readonly Change[]
@@ -317,11 +320,10 @@ export function changesContent({
   list: ListState
   state: ChangeListState
   onOpen: (key: string) => void
-  onSwitchArchive: () => void
+  reading: string
+  failed: string
+  empty: EmptyList
 }): OrcaNode {
-  const [reading, failed] = archived
-    ? ['Reading archived changes', "Couldn't read archived changes"]
-    : ['Reading changes', "Couldn't read changes"]
   if (kind === undefined && error === '') {
     return (
       <Box key={`${id}-reading`} align="center" paddingY="md">
@@ -331,7 +333,7 @@ export function changesContent({
   }
   const content =
     kind === undefined ? null : kind === 'changes' ? (
-      changeList({ id, changes, archived, older, state, onOpen, onSwitchArchive })
+      changeList({ id, changes, archived, older, state, onOpen, empty })
     ) : (
       <EmptyState key={`${id}-empty`} title="Nothing to show yet" description={emptyReasons[kind]} />
     )

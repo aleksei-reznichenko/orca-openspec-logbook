@@ -26,8 +26,9 @@ export type Route = { page: Tab } | { page: 'active-change' | 'archived-change';
 export const route = derived((): Route => {
   if (read(showGallery)) return { page: 'gallery' }
   const key = read(openChange)
-  if (key !== '') return { page: readChangeKey(key).archived ? 'archived-change' : 'active-change', key }
-  return { page: read(shownTab) }
+  if (key === '') return { page: read(shownTab) }
+  if (readChangeKey(key).archived) return { page: 'archived-change', key }
+  return { page: 'active-change', key }
 })
 
 /**
