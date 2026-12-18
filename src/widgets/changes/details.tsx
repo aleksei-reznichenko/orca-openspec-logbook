@@ -1,46 +1,20 @@
 import type { Atom, BoxProps, OrcaNode } from 'orca'
-import { Box, IconButton, Row, read, set, Text } from 'orca'
+import { Box, IconButton, read, set } from 'orca'
 import { changeKey, currentGroup, shownGroups } from '../../entities/change'
 import type { Change, Task, TaskGroup } from '../../shared/openspec'
-import { countBadge, indent, mutedLine, prefixedText, progressRow, slot, tabStrip } from '../../shared/ui'
+import {
+  childInset,
+  countBadge,
+  expanderTooltip,
+  indent,
+  markWidth,
+  mutedLine,
+  progressRow,
+  slot,
+  tabStrip,
+  treeNode,
+} from '../../shared/ui'
 import type { ChangeListState } from './state'
-
-/**
- * The width of a task's mark: the 12px mark, drawn from the box's left edge, then the 4px gap that
- * also separates a task's number from its text.
- */
-const markWidth = 16
-
-/**
- * The tooltip every chevron and expander shares: "Expand" while what it shows is hidden and
- * "Collapse" while it shows. Its accessible name, the `label`, still says what it shows, for
- * screen readers. Orca shows an IconButton's `tooltip`, or its `label` when there is none, and
- * can't hide it: an empty one is drawn as an empty bubble.
- */
-export function expanderTooltip(open: boolean): string {
-  return open ? 'Collapse' : 'Expand'
-}
-
-/** How far in from its left edge an `xs` icon button draws its chevron: about 10px. */
-const chevronInset = 10
-
-/**
- * The indents of a change's details, from `inset`, the line they start on: 24px in the list, where
- * the change's name starts, and 0 on the change's page, where they start at the left edge. None
- * goes below 0.
- * - `strip`: the artifact strip's and the progress row's, so the artifacts' rows and the progress
- *   line start on it, their left edges under the change's name's first letter (24px in the list);
- * - `group`: a group's, so its chevron starts on it (14px in the list);
- * - `title`: where a group's title starts, after its indent and its chevron (38px in the list), as
- *   does "No tasks yet.";
- * - `mark`: where a task's mark starts, 1px before its group's title (37px in the list), which lines
- *   the circle's left edge up with the title's first letter by eye.
- */
-function detailIndents(inset: number): { strip: number; group: number; title: number; mark: number } {
-  const group = Math.max(0, inset - chevronInset)
-  const title = group + slot
-  return { strip: Math.max(0, inset), group, title, mark: title - 1 }
-}
 
 /**
  * Keys a group by its change and title, so a choice survives groups added or removed above it. A
@@ -101,19 +75,6 @@ export function artifactName(id: string): string {
 function toggle(state: Atom<readonly string[]>, key: string) {
   const keys = read(state)
   set(state, keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key])
-}
-
-/** A task's mark: a green dot when done, otherwise a muted circle. */
-function doneMark(done: boolean): OrcaNode {
-  return done ? (
-    <Text size="xs" tone="success">
-      ●
-    </Text>
-  ) : (
-    <Text size="xs" muted>
-      ○
-    </Text>
-  )
 }
 
 /**
@@ -227,25 +188,29 @@ export function artifactStrip({
  *   4px under it. A change without tasks shows none, as it shows no count;
  * - its task groups, each with a chevron that opens or collapses it, its title (its number muted)
  *   and its count with its small progress line;
- * - under an open group, its tasks: a mark, the number, the first line of the text and a details
- *   expander, whose details are a placeholder for now. The expander is the only control: the mark
- *   and the text don't react to the pointer, so nothing can check or uncheck a task.
+ * - under an open group, its tasks, with a guide, a line down from the middle of the group's chevron,
+ *   beside them: each a mark, the number, the first line of the text and a details expander, whose
+ *   details are a placeholder for now. The expander is the only control: the mark and the text don't
+ *   react to the pointer, so nothing can check or uncheck a task.
  * Without `head`, as the change's page asks, the first two are left out: the page pins them above.
  * The group with the first unchecked task starts open and the others collapsed; a group the person
- * opens or collapses stays that way. The artifact strip, the progress line and the groups' chevrons
- * start on `inset` (see `detailIndents`): by default 24px in, where the change's name starts in the
- * list, while the change's page passes 0, so they start at its left edge. A task's mark starts 1px before its
- * group's title, so its left edge sits under the title's first letter; "No tasks yet." starts where
- * the title does. The groups' counts end `countInset` in from the right edge: by default at the edge,
- * and 26px in in the list, where a change's own count comes 2px before a 24px button (see `openGap`),
- * so that they stay under it. The rows end with the last task or "No tasks yet.": whoever draws them
- * adds any divider after them.
+ * opens or collapses stays that way. The artifact strip and the progress line start on `labelStart`:
+ * 24px in, in the list, where the change's name starts, and 0 on the change's page, so they start
+ * at its left edge. The groups and their tasks are the branches and leaves of a tree (see
+ * `treeNode`): a group's chevron sits under that line, and a task's mark under its group's title,
+ * its left edge under the title's first letter (see `childInset`). "No tasks yet." starts where a
+ * group's title would. The groups' counts end `countInset` in from the right edge: by default at
+ * the edge, and 26px in in the list, where a change's own count comes 2px before a 24px button (see
+ * `openGap`), so that they stay under it. The rows end with the last task or "No tasks yet.":
+ * whoever draws them adds any divider after them.
  *
  * Keys start with `id`, and `<change>` in them is the change's key (see `changeKey`): the strip's own
  * (see `artifactStrip`); `<id>-progress-<change>` for its progress line's row and, without a strip,
  * `<id>-space-<change>` for the space under it; `<id>-group-<change>:<n>`,
  * `<id>-chevron-<change>:<n>` and `<id>-count-<change>:<n>` for its nth shown group, that group's
- * chevron and its count (from 1); `<id>-task-<change>:<n>:<i>`, `<id>-expander-<change>:<n>:<i>` and
+ * chevron and its count (from 1), and while it is open `<id>-children-<change>:<n>` and
+ * `<id>-guide-<change>:<n>` for the box under its row and the guide in it (see `treeNode`);
+ * `<id>-task-<change>:<n>:<i>`, `<id>-expander-<change>:<n>:<i>` and
  * `<id>-task-details-<change>:<n>:<i>` for the ith task of that group (from 1), its details expander
  * and its details; and `<id>-no-tasks-<change>` when there are no groups. Tasks are keyed by
  * position, not by number: a `tasks.md` can repeat a number by mistake, and Orca refuses two children
@@ -255,95 +220,88 @@ export function changeDetails({
   id,
   change,
   state,
-  inset = slot,
+  labelStart,
   countInset = 0,
   head = true,
 }: {
   id: string
   change: Change
   state: ChangeListState
-  inset?: number
+  labelStart: number
   countInset?: number
   head?: boolean
 }): OrcaNode[] {
   const key = changeKey(change)
   const choices = read(state.groupChoices)
   const taskDetails = read(state.taskDetails)
-  const at = detailIndents(inset)
+  // Where a group's chevron starts, so that it sits under the line the details start on (14px in, in
+  // the list).
+  const groupInset = childInset(labelStart, 'chevron')
 
-  // A group, 14px in: its chevron starting where the change's name does, then its title, its
-  // number muted and the rest in the same colour as a change's name, and its count at the right end,
-  // under the change's count.
-  const groupRow = (group: TaskGroup, n: number, open: boolean): OrcaNode => {
-    const title = splitGroupTitle(group.title)
-    return (
-      <Box key={`${id}-group-${key}:${n}`} direction="row" align="center" gap="none">
-        {indent(at.group)}
-        <IconButton
-          key={`${id}-chevron-${key}:${n}`}
-          icon={open ? 'expand' : 'next'}
-          label={`${open ? 'Collapse' : 'Expand'} ${group.title}`}
-          tooltip={expanderTooltip(open)}
-          size="xs"
-          variant="ghost"
-          onPress={() => set(state.groupChoices, { ...read(state.groupChoices), [groupKey(change, group)]: !open })}
-        />
-        <Box grow width={0}>
-          <Row justify="between" gap="sm">
-            {/* The title's number, muted as a task's is and keeping its width, then the rest,
-                shortened to fit. */}
-            {prefixedText(
-              title.number,
-              <Text size="xs" truncate>
-                {title.name}
-              </Text>
-            )}
-            {countBadge(`${id}-count-${key}:${n}`, group.tasks.filter((task) => task.done).length, group.tasks.length)}
-          </Row>
-        </Box>
-        {countInset > 0 ? indent(countInset) : null}
-      </Box>
-    )
-  }
-
-  // The ith task of the nth group, its mark's left edge where the group's title starts: the mark, the
-  // number, the first line of the text, shortened to fit, and at the right edge a details expander.
-  // The expander is there for what a task will show later: for now its details are a placeholder
-  // line under the task, lined up with its number. It points down while they are hidden and up while
-  // they show, so it reads apart from the chevrons on the left.
-  const taskRow = (task: Task, n: number, i: number): OrcaNode[] => {
-    const taskKey = `${key}:${n}:${i}`
+  // A task keyed `taskKey`, a leaf of its group, `inset` in: its mark, the number, the first line of
+  // the text, shortened to fit, and at the right edge a details expander. The expander is there for
+  // what a task will show later: for now its details are a placeholder line under the task, lined up
+  // with its number. It points down while they are hidden and up while they show, so it reads apart
+  // from the chevrons on the left.
+  const taskNode = (task: Task, taskKey: string, inset: number): OrcaNode[] => {
     const open = taskDetails.includes(taskKey)
     return [
-      <Box key={`${id}-task-${taskKey}`} direction="row" align="center" gap="none">
-        {indent(at.mark)}
-        <Box width={markWidth} height={slot} align="start" justify="center" shrink={false}>
-          {doneMark(task.done)}
-        </Box>
-        <Box grow width={0} direction="row" align="center" gap="xs">
-          <Box shrink={false}>
-            <Text size="xs" muted>
-              {task.id}
-            </Text>
-          </Box>
-          <Box grow width={0}>
-            <Text size="xs" truncate>
-              {taskLine(task)}
-            </Text>
-          </Box>
-        </Box>
-        <IconButton
-          key={`${id}-expander-${taskKey}`}
-          icon={open ? 'collapse' : 'expand'}
-          label={`${open ? 'Hide' : 'Show'} details for task ${task.id}`}
-          tooltip={expanderTooltip(open)}
-          size="xs"
-          variant="ghost"
-          onPress={() => toggle(state.taskDetails, taskKey)}
-        />
-      </Box>,
-      ...(open ? [mutedLine(`${id}-task-details-${taskKey}`, at.mark + markWidth, 'Details will show up here.')] : []),
+      ...treeNode({
+        key: `${id}-task-${taskKey}`,
+        inset,
+        lead: { mark: { done: task.done } },
+        prefix: task.id,
+        text: taskLine(task),
+        end: [
+          <IconButton
+            key={`${id}-expander-${taskKey}`}
+            icon={open ? 'collapse' : 'expand'}
+            label={`${open ? 'Hide' : 'Show'} details for task ${task.id}`}
+            tooltip={expanderTooltip(open)}
+            size="xs"
+            variant="ghost"
+            onPress={() => toggle(state.taskDetails, taskKey)}
+          />,
+        ],
+      }),
+      ...(open ? [mutedLine(`${id}-task-details-${taskKey}`, inset + markWidth, 'Details will show up here.')] : []),
     ]
+  }
+
+  // The nth group, a branch whose children are its tasks: its chevron, then its title, its number
+  // muted and the rest in the same colour as a change's name, and its count at the right end, under
+  // the change's count. Its tasks' marks start under its title's first letter.
+  const groupNode = (group: TaskGroup, n: number): OrcaNode[] => {
+    const open = isOpen(choices, change, group)
+    const title = splitGroupTitle(group.title)
+    return treeNode({
+      key: `${id}-group-${key}:${n}`,
+      inset: groupInset,
+      lead: {
+        chevron: {
+          key: `${id}-chevron-${key}:${n}`,
+          open,
+          label: `${open ? 'Collapse' : 'Expand'} ${group.title}`,
+          onToggle: () => set(state.groupChoices, { ...read(state.groupChoices), [groupKey(change, group)]: !open }),
+        },
+      },
+      prefix: title.number,
+      text: title.name,
+      trailing: countBadge(
+        `${id}-count-${key}:${n}`,
+        group.tasks.filter((task) => task.done).length,
+        group.tasks.length
+      ),
+      end: countInset > 0 ? [indent(countInset)] : [],
+      children: {
+        key: `${id}-children-${key}:${n}`,
+        guideKey: `${id}-guide-${key}:${n}`,
+        rows: (at) => {
+          const markInset = childInset(at.labelStart, 'mark')
+          return group.tasks.flatMap((task, i) => taskNode(task, `${key}:${n}:${i + 1}`, markInset))
+        },
+      },
+    })
   }
 
   // The artifacts, of a change that has some, then its progress (see `progressRow`), as wide as their
@@ -358,25 +316,17 @@ export function changeDetails({
             key: `${id}-progress-${key}`,
             checked: change.completedTasks,
             total: change.totalTasks,
-            inset: at.strip,
+            inset: labelStart,
             paddingY: 'none',
           }),
           ...(withStrip ? [] : [topLineSpace(`${id}-space-${key}`)]),
         ]
       : []
   const above = head
-    ? [...(withStrip ? [artifactStrip({ id, change, state, inset: at.strip, paddingY: 'xs' })] : []), ...progress]
+    ? [...(withStrip ? [artifactStrip({ id, change, state, inset: labelStart, paddingY: 'xs' })] : []), ...progress]
     : []
   const groups = shownGroups(change)
-  if (groups.length === 0) return [...above, mutedLine(`${id}-no-tasks-${key}`, at.title, 'No tasks yet.')]
-  return [
-    ...above,
-    ...groups.flatMap((group, index) => {
-      const open = isOpen(choices, change, group)
-      return [
-        groupRow(group, index + 1, open),
-        ...(open ? group.tasks.flatMap((task, i) => taskRow(task, index + 1, i + 1)) : []),
-      ]
-    }),
-  ]
+  // "No tasks yet." starts where a group's title would.
+  if (groups.length === 0) return [...above, mutedLine(`${id}-no-tasks-${key}`, groupInset + slot, 'No tasks yet.')]
+  return [...above, ...groups.flatMap((group, index) => groupNode(group, index + 1))]
 }

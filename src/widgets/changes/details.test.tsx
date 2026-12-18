@@ -26,9 +26,11 @@ import {
   showAll,
   showDetails,
   showTab,
+  startOf,
   stripEnd,
   task,
   text,
+  treeRows,
   worker,
 } from '../../testing'
 import { artifactName, splitGroupTitle } from './details'
@@ -85,7 +87,7 @@ test('starts the details with the artifacts, tasks first and capitalized, as lis
   // starts 24px in, where the change's name does after its 24px details button, so the rows' left
   // edges line up with the name.
   const row = nodes(view).find((node) => node.key === 'changes-artifacts-add-data-worker')
-  assert.equal((row?.children?.[0] as TreeSnapshot | undefined)?.props?.width, 24, 'indented 24px')
+  assert.equal(startOf(view, 'changes-artifacts-add-data-worker'), 24, 'indented 24px')
   const line = row?.children?.[1] as TreeSnapshot | undefined
   assert.equal(line?.props?.wrap, undefined, 'no wrapping')
   // Once the names don't fit, the longest, Proposal, is shortened first: the others keep their width,
@@ -207,10 +209,10 @@ test("shows the share of checked tasks as a line, under the artifacts in the lis
   )
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
-  /** The progress row keyed `key` as [its indent, its padding above and below, its height, its alignment]. */
+  /** The progress row keyed `key` as [where it starts, its padding above and below, its height, its alignment]. */
   const placement = (key: string) => {
     const row = nodes(view).find((node) => node.key === key)
-    return [boxes(row?.children)[0]?.props?.width, row?.props?.paddingY, row?.props?.height, row?.props?.align]
+    return [startOf(view, key), row?.props?.paddingY, row?.props?.height, row?.props?.align]
   }
 
   // In the list: right under the artifacts, and so before the groups, 24px in like the strip and the
@@ -447,7 +449,7 @@ test('opens and collapses a group from its chevron, named after the group', asyn
   // after the change's 24px details button.
   const groupIndents = nodes(view)
     .filter((node) => node.key?.startsWith('changes-group-'))
-    .map((node) => (node.children?.[0] as TreeSnapshot | undefined)?.props?.width)
+    .map((node) => startOf(view, node.key ?? ''))
   assert.deepEqual(groupIndents, [14, 14, 14])
 
   await pressChevron(view, 'add-data-worker', 1)
@@ -503,7 +505,7 @@ test('shows each task with its mark, its number and the first line of its text',
   // The mark's left edge sits 1px before where the group's title starts, 37px in: it is drawn from
   // the left of a 16px box, so the number starts 4px after the 12px mark.
   const taskRows = nodes(view).filter((node) => node.key?.startsWith('changes-task-'))
-  const indents = taskRows.map((node) => (node.children?.[0] as TreeSnapshot | undefined)?.props?.width)
+  const indents = taskRows.map((node) => startOf(view, node.key ?? ''))
   assert.deepEqual(indents, [37, 37])
   const markBoxes = taskRows.map((node) => {
     const props = (node.children?.[1] as TreeSnapshot | undefined)?.props
@@ -564,8 +566,7 @@ test("shows and hides a task's details from the expander at the end of its row",
   assert.equal(keys[at + 1], 'changes-task-details-add-data-worker:2:1', 'right under the task')
   assert.equal(text(view, 'changes-task-details-add-data-worker:2:1'), 'Details will show up here.')
   // Lined up with the task's number: after the task's 37px indent and its 16px mark box.
-  const details = nodes(view).find((node) => node.key === 'changes-task-details-add-data-worker:2:1')
-  assert.equal((details?.children?.[0] as TreeSnapshot | undefined)?.props?.width, 53)
+  assert.equal(startOf(view, 'changes-task-details-add-data-worker:2:1'), 53)
 
   // A second task's details show too, without hiding the first's.
   await view.press({ testId: 'changes-expander-add-data-worker:2:2' })
@@ -606,8 +607,7 @@ test('says "No tasks yet." under the artifacts of a change without task groups',
     'changes-no-tasks-add-view-switcher',
   ])
   assert.equal(text(view, 'changes-no-tasks-add-view-switcher'), 'No tasks yet.')
-  const line = nodes(view).find((node) => node.key === 'changes-no-tasks-add-view-switcher')
-  assert.equal((line?.children?.[0] as TreeSnapshot | undefined)?.props?.width, 38, 'where group titles start')
+  assert.equal(startOf(view, 'changes-no-tasks-add-view-switcher'), 38, 'where group titles start')
   await done(view)
 })
 
@@ -624,9 +624,9 @@ test('starts the details of a change without artifacts with its progress row, or
   await showDetails(view, 'try-notes')
   // No strip: the progress row comes right under the change's row, with 4px under it; a change
   // without tasks either shows only "No tasks yet.".
-  const rows = nodes(view).find((node) => node.key === 'changes-rows')
+  const rows = treeRows(view, 'changes-rows')
   assert.deepEqual(
-    boxes(rows?.children).map((row) => row.key),
+    rows.map((row) => row.key),
     [
       'changes-row-try-research',
       'changes-progress-try-research',
@@ -641,7 +641,7 @@ test('starts the details of a change without artifacts with its progress row, or
       'changes-end-try-notes',
     ]
   )
-  const space = boxes(rows?.children)[2]
+  const space = rows[2]
   assert.deepEqual([space?.props?.height, space?.props?.shrink, boxes(space?.children).length], [4, false, 0])
   assert.deepEqual([strip(view, 'try-research'), strip(view, 'try-notes')], [[], []])
   assert.deepEqual(progress(view, 'try-research', 'changes'), [[0, bar(33, 1, 3)], '33%'])

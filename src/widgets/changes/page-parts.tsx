@@ -105,7 +105,7 @@ export function changePageContent({
   const opened = read(state.opened)
   return (
     <Box key={`${id}-content`} gap="xs">
-      <Box gap="none">{changeDetails({ id, change, state, inset: 0, head: false })}</Box>
+      <Box gap="none">{changeDetails({ id, change, state, labelStart: 0, head: false })}</Box>
       {opened ? (
         <Text key={`${id}-opened`} size="xs" muted>
           {`Opened: ${opened}`}

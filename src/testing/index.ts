@@ -1,5 +1,6 @@
 export { archived, artifacts, change, group, sixArchived, task, worker } from './fixtures'
 export {
+  around,
   bar,
   boxes,
   count,
@@ -10,6 +11,8 @@ export {
   done,
   emptyState,
   goBack,
+  guide,
+  guideKeys,
   listed,
   look,
   mountWith,
@@ -31,8 +34,10 @@ export {
   showAll,
   showDetails,
   showTab,
+  startOf,
   stripEnd,
   tabs,
   tabsOn,
   text,
+  treeRows,
 } from './panel'
