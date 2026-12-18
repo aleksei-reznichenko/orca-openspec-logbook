@@ -1,0 +1,1 @@
+export { specsPage } from './page'

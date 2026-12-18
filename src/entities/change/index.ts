@@ -1,3 +1,4 @@
+export type { ListState } from './data'
 export {
   activeListState,
   archiveListState,

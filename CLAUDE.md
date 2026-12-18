@@ -37,11 +37,33 @@ Loading needs the person's approval. If `orca plugin list --json` doesn't show `
 
 ## Architecture
 
+`src/` is laid out by an adapted Feature-Sliced Design. Its layers, from the top: `app/`, `pages/`, `widgets/`, `features/` (none yet), `entities/` and `shared/`. Three rules bind:
+
+- a file imports only from layers below its own;
+- folders on one layer ("slices", such as `pages/active` and `pages/archived`) don't import each other;
+- code outside a slice uses it only through its `index.ts`; inside, files import each other directly.
+
+Outside the layers: the manifest's entries, `src/panel.tsx` (re-exports `src/app/`) and `src/worker.ts`; `src/node.d.ts`; and `src/openspec-reader/`, the worker's reader, which imports only `node:*` and `src/shared/openspec/`. No panel file imports it, as `node:fs` fails in the panel. It isn't named `worker/` because Orca resolves `./worker` to `worker.ts` first.
+
+- **`src/app/`** (no slices): `Panel()` draws the route's page in its layout. `routes.ts` derives the route from `showGallery`, `openChange` and `shownTab` (`navigation.ts`), in that order: the gallery, the open change's page (`active-change` or `archived-change`, by its key), or the tab's page. Its `routeTable` pairs each page with its layout (`layouts.tsx`: tabs, change and bare) and passes it its key, its callbacks and the one `changeListState()` the list and change pages share, so nothing below `app/` reads the route. `header.tsx` draws the header, and `setup.ts` follows the focused worktree and runs the heartbeat.
+- **`src/pages/`:** one slice per view: `active`, `archived`, `specs`, `active-change` and `archived-change` (each with a `not-found.tsx` for a change the last reload no longer found), and `gallery`. A page returns its layout's slots: a tab's page the end of the tabs' row, its dashboard rows and its body; a change's page its title row, its pinned rows and its body; the gallery its body.
+- **`src/widgets/changes/`:** draws changes wherever they show: the lists and what takes their place while they can't show (`list.tsx`), a change's details (`changeDetails()` in `details.tsx`), which the change pages' parts (`page-parts.tsx`) reuse, and the state the list and the pages share (`state.ts`).
+- **`src/entities/change/`:** the panel's changes, with no UI: the reads and their state (`data.ts`), keys (`keys.ts`), progress (`progress.ts`), labels (`labels.ts`) and the sample changes (`samples.ts`).
+- **`src/shared/`:** `openspec/` holds the types that mirror the CLI's JSON and the panel-worker protocol, imports nothing from outside it, and both runtimes use it. `ui/` holds parts several views draw that know nothing of changes: they take plain values and import nothing outside the folder but `orca`. `lib/` holds `refresh()`.
 - **Data:** the worker answers `openspec.changes` and `openspec.archive` for the worktree focused in Orca. `src/openspec-reader/scan.ts` reads `openspec/changes` by OpenSpec CLI 2.4.1's rules, following no links; `src/shared/openspec/protocol.ts` types both sides. `Change` (`src/shared/openspec/change.ts`) mirrors the CLI's JSON (`openspec list --json`, `openspec status --change <name> --json`) plus the parsed `tasks.md`.
-- **Reading:** the panel shows `src/entities/change/samples.ts` or the worktree's changes (header switch, persisted `dataSource`) via the `panelData` atom; `src/entities/change/data.ts` holds both, and the reads. Reads are numbered; only the newest answer lands. It reads on switching, opening and worktree focus, and a 1 s heartbeat re-reads 5 beats after the last read; never while hidden, mid-read or on sample data. The archive is read only while the Archived tab shows, with its own state (`archiveData`), so it never holds up the active list.
+- **Reading:** the panel shows `src/entities/change/samples.ts` or the worktree's changes (header switch, persisted `dataSource`) via the `panelData` atom; `src/entities/change/data.ts` holds both, and the reads. Reads are numbered; only the newest answer lands. It reads on switching, opening and worktree focus, and a 1 s heartbeat (`src/app/setup.ts`) re-reads 5 beats after the last read; never while hidden, mid-read or on sample data. The archive is read only while the Archived tab shows, with its own state (`archiveData`), so it never holds up the active list.
 - **Keys:** `changeKey()` (`src/entities/change/keys.ts`) is `<name>`, or `archive/<name>` for an archived change; element keys, remembered choices and the open page use it.
-- **Views:** tabs Active, Archived and Specs (a placeholder), persisted in `shownTab`. `src/widgets/changes/` draws the lists (`list.tsx`) and a change's details (`changeDetails()` in `details.tsx`), which the page's parts (`page-parts.tsx`, shown while `openChange` holds a key) reuse; both share one `changeListState()` (`state.ts`). `src/dashboard.tsx` fills the dashboards. `src/pages/gallery/page.tsx` samples Orca's components; its `iconNames` must list every `IconName`, so `tsc` fails when Orca adds one.
-- **`src/shared/ui/`:** parts several views draw that know nothing of changes. They take plain values and import nothing outside the folder but `orca`.
+- **Views:** tabs Active, Archived and Specs (a placeholder), persisted in `shownTab`; a change's page shows while `openChange` holds a key. `src/dashboard.tsx` fills the dashboards. `src/pages/gallery/page.tsx` samples Orca's components; its `iconNames` must list every `IconName`, so `tsc` fails when Orca adds one.
+
+How the layout grows:
+
+1. **A new view** is a new page slice and one entry in the route table: a spec's page, say, or an artifact's view.
+2. **Code starts in the page that uses it.** When a second page needs it, it moves down: a UI block to `widgets/`, data or domain logic to `entities/`, plain parts to `shared/`.
+3. **A new kind of data** gets an entity slice, such as `entities/spec` once the Specs tab reads specs.
+4. **`features/`** is created for the first action used in two places, such as opening an artifact, archiving a change or checking a task.
+5. **A slice with more than five source files** (`index.ts` and tests aside) gets `ui/`, `model/` and `lib/` subfolders.
+6. **The parts that could become packages** (`shared/openspec`, `shared/ui`, `openspec-reader`) keep their narrow imports, and become packages only once a second program needs one.
+7. **Code below `app/` that must navigate** takes a callback. If that spreads, the route atoms move to `shared/routes`.
 
 ## Orca limits
 

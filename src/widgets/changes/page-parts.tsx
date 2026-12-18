@@ -1,5 +1,5 @@
 import type { OrcaNode } from 'orca'
-import { Box, Callout, IconButton, read, Text } from 'orca'
+import { Box, IconButton, read, Text } from 'orca'
 import { readChangeKey } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import { artifactStrip, changeDetails, groupsToggle } from './details'
@@ -90,40 +90,18 @@ export function changePageArtifacts({
  * with the task groups, and end with the last task or "No tasks yet.", not a divider. Under them, the
  * artifact opened last is reported as "Opened: <change>/<artifact>", as under the list.
  *
- * Without a `change`, because the last reload no longer found it among the active changes, or among
- * the archived ones for an archived change, it shows a warning that says so in place of the details
- * instead. The page stays, so the person sees why the details went, and a later reload that finds
- * the change again brings them back.
- *
- * Keys: `<id>-content` for the content, `<id>-opened` for the opened line, `<id>-gone` for the
- * warning, and the details' own keys, as `changeDetails` gives them with `id`.
+ * Keys: `<id>-content` for the content, `<id>-opened` for the opened line, and the details' own keys,
+ * as `changeDetails` gives them with `id`.
  */
 export function changePageContent({
   id,
-  key,
   change,
   state,
 }: {
   id: string
-  key: string
-  change: Change | undefined
+  change: Change
   state: ChangeListState
 }): OrcaNode {
-  if (!change) {
-    const { archived } = readChangeKey(key)
-    return (
-      <Callout
-        key={`${id}-gone`}
-        tone="warning"
-        icon="warning"
-        title={archived ? 'No longer in the archive' : 'No longer active'}
-      >
-        <Text size="xs">
-          {`This change wasn't found in the last reload. It may have been ${archived ? 'moved' : 'archived'} or removed.`}
-        </Text>
-      </Callout>
-    )
-  }
   const opened = read(state.opened)
   return (
     <Box key={`${id}-content`} gap="xs">

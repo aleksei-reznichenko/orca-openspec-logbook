@@ -96,7 +96,7 @@
 
 ## 5. The app, its routes and the pages
 
-- [ ] 5.1 Move `Panel`, the header, `setup`, `worktreeName`, the route state and its presses from `src/panel.tsx` into `src/app/` (design: "The layout"). `src/panel.tsx` becomes `export { default, setup } from './app'`. `src/panel.test.tsx` moves to `src/app/panel.test.tsx`, with only its imports changed.
+- [x] 5.1 Move `Panel`, the header, `setup`, `worktreeName`, the route state and its presses from `src/panel.tsx` into `src/app/` (design: "The layout"). `src/panel.tsx` becomes `export { default, setup } from './app'`. `src/panel.test.tsx` moves to `src/app/panel.test.tsx`, with only its imports changed.
 
   First check that Orca accepts the re-exported default (design: "The entries stay where the manifest points"): run `npm run check`, and take a live shot after `orca plugin dev watch` reloads. If Orca refuses it, keep `Panel` and `setup` in `src/panel.tsx`, and note this in `design.md`.
 
@@ -104,14 +104,14 @@
   - `npm run typecheck` and `npm run check` pass;
   - `npm test` passes with the baseline count;
   - the live panel opens on the tab it was left on.
-- [ ] 5.2 Add the derived route and the route table in `src/app/routes.ts`, and the tabs, change and bare layouts in `src/app/layouts.tsx`, drawing today's keys (design: "The route is derived from today's state" and "Pages fill a layout's slots"). `Panel()` draws the route's layout around its content. Verify that `npm test` passes with the baseline count, and that `npm run check` passes.
-- [ ] 5.3 Create the page slices `src/pages/active`, `archived`, `specs`, `active-change` and `archived-change`, the last two with a `not-found.tsx`, and wire `src/pages/gallery` into the route table. Each page returns its layout's slots. `src/app/` passes each one its parameters and callbacks, and the single `ChangeListState` it creates.
+- [x] 5.2 Add the derived route and the route table in `src/app/routes.ts`, and the tabs, change and bare layouts in `src/app/layouts.tsx`, drawing today's keys (design: "The route is derived from today's state" and "Pages fill a layout's slots"). `Panel()` draws the route's layout around its content. Verify that `npm test` passes with the baseline count, and that `npm run check` passes.
+- [x] 5.3 Create the page slices `src/pages/active`, `archived`, `specs`, `active-change` and `archived-change`, the last two with a `not-found.tsx`, and wire `src/pages/gallery` into the route table. Each page returns its layout's slots. `src/app/` passes each one its parameters and callbacks, and the single `ChangeListState` it creates.
 
   Verify:
   - `npm run check` passes;
   - `npm test` passes with the baseline count;
   - no file under `src/pages/` imports another page or `src/app/`. Lint enforces this from group 8; until then, `grep -rnE "from '\.\./(\.\./app|[a-z-]+')" src/pages` should find nothing.
-- [ ] 5.4 Rewrite the Architecture section of `CLAUDE.md` for the layout (design: "An adapted FSD", "The layout"):
+- [x] 5.4 Rewrite the Architecture section of `CLAUDE.md` for the layout (design: "An adapted FSD", "The layout"):
   - the layers, the three rules and the folders outside them;
   - the route and its pages;
   - the reads, keys and views as they stand;

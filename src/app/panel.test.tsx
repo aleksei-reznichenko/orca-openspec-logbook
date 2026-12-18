@@ -2,10 +2,10 @@ import { mock } from 'node:test'
 import { set } from 'orca'
 import type { MockRequests, MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, hostError, mockHost, mount, test } from 'orca/testing'
-import { changeKey, panelData, sampleArchivedChanges, sampleChanges } from './entities/change'
-import * as panel from './panel'
-import { refreshing } from './shared/lib'
-import type { ArchiveAnswer, Change, ChangesAnswer } from './shared/openspec'
+import { changeKey, panelData, sampleArchivedChanges, sampleChanges } from '../entities/change'
+import * as panel from '../panel'
+import { refreshing } from '../shared/lib'
+import type { ArchiveAnswer, Change, ChangesAnswer } from '../shared/openspec'
 
 /** A change with its counts only: no artifacts and no task groups. */
 function summary(name: string, completedTasks: number, totalTasks: number): Change {

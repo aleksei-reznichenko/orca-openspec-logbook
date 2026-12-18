@@ -114,7 +114,7 @@ export function forgetWorktree(): void {
 }
 
 /** What a list of changes can show: see `activeListState` and `archiveListState`. */
-type ListState = { kind?: ChangesAnswer['kind']; older: number; error: string }
+export type ListState = { kind?: ChangesAnswer['kind']; older: number; error: string }
 
 /**
  * What is known of the active changes: the kind of answer the last read that worked gave, or undefined

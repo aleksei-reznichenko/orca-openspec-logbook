@@ -1,0 +1,96 @@
+import type { PanelContext } from 'orca'
+import { atom, on, read, set } from 'orca'
+import {
+  archiveReadRunning,
+  dataSource,
+  dropReads,
+  forgetWorktree,
+  readArchived,
+  readWorktree,
+  worktreeData,
+} from '../entities/change'
+import { openChange, readShown, shownTab } from './navigation'
+
+/**
+ * The name of the workspace focused in Orca, as Orca's sidebar names it, or '' while none is
+ * focused. `setup` keeps it current.
+ */
+export const worktreeName = atom('')
+
+/**
+ * Follows the workspace focused in Orca, which needs the manifest's `workspace:read` capability:
+ * Orca sends a new subscriber the current context first, then a new one each time another workspace
+ * is focused or its terminals change. A workspace without a name of its own shows its branch.
+ *
+ * While the worktree's changes show, it reads them when the panel opens, and again, closing a
+ * change's page first, when Orca focuses another worktree. Between those, a heartbeat each second
+ * keeps them current: it reads them five heartbeats after the last read finished, and on the first
+ * heartbeat after the panel was hidden. It reads nothing while the panel is hidden, while a read
+ * runs, or while the sample changes show.
+ *
+ * While the Archived tab shows too, each of these also reads the archived changes. A heartbeat goes
+ * by the active changes' reads alone: while a read of the archive takes longer than those, it reads
+ * the active changes as ever and leaves that one to finish.
+ */
+export function setup(ctx: PanelContext): void {
+  // The reads an earlier run of the panel left running.
+  dropReads()
+  // Whether a read was due while the panel was hidden, or the panel was hidden at a heartbeat: the
+  // next heartbeat that finds it visible reads.
+  let missed = false
+  const readWhenVisible = () => {
+    if (read(ctx.visible)) void readShown()
+    else missed = true
+  }
+
+  // The focused worktree, by id, branch and name: undefined until the first context arrives, which
+  // names the worktree the panel opened on, already read below.
+  let focused: string | undefined
+  ctx.subscriptions.push(
+    on('workspace.changed', ({ context }) => {
+      set(worktreeName, context ? context.displayName || context.branch : '')
+      const identity = context ? [context.workspaceId ?? '', context.branch, context.displayName].join('\n') : ''
+      const first = focused === undefined
+      // The same worktree, whose terminals opened, closed or were renamed.
+      if (identity === focused) return
+      focused = identity
+      if (first || read(dataSource) !== 'worktree') return
+      set(openChange, '')
+      forgetWorktree()
+      readWhenVisible()
+    })
+  )
+  if (read(dataSource) === 'worktree') {
+    forgetWorktree()
+    readWhenVisible()
+  }
+
+  // Heartbeats since the last read finished, counted rather than timed, and that read's count.
+  let beats = 0
+  let lastFinished = read(worktreeData).finished
+  const beat = () => {
+    if (read(dataSource) !== 'worktree') return
+    if (!read(ctx.visible)) {
+      missed = true
+      return
+    }
+    const data = read(worktreeData)
+    if (data.reading) return
+    if (data.finished !== lastFinished) {
+      lastFinished = data.finished
+      beats = 0
+    }
+    beats += 1
+    if (missed || beats >= 5) {
+      missed = false
+      beats = 0
+      void readWorktree()
+      if (read(shownTab) === 'archived' && !archiveReadRunning()) void readArchived()
+    }
+  }
+  const heartbeat = setInterval(beat, 1000)
+  // Under Node, as in the tests, the heartbeat alone mustn't keep the process running: a test that
+  // fails before unmounting the panel would never end. Elsewhere the timer is a number.
+  ;(heartbeat as unknown as { unref?: () => void }).unref?.()
+  ctx.subscriptions.push({ dispose: () => clearInterval(heartbeat) })
+}

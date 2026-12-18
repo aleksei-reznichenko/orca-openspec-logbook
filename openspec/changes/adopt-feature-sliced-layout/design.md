@@ -65,10 +65,10 @@ src/
     index.ts               Panel and setup
     panel.tsx              Panel(): the route's layout and page
     routes.ts              Route, the derived route, the route table
-    navigation.ts          shownTab, openChange, showGallery; showTab, open, back, switchData
+    navigation.ts          shownTab, openChange, showGallery; showTab, open, back, switchData, readShown()
     layouts.tsx            the tabs, change and bare layouts
     header.tsx             the title and the gallery, data and refresh buttons
-    setup.ts               following the worktree, the heartbeat, readShown(), worktreeName
+    setup.ts               following the worktree, the heartbeat, worktreeName
     panel.test.tsx
   pages/                   one slice per view
     active/                index.ts  page.tsx  page.test.tsx
@@ -94,8 +94,8 @@ Where today's code goes:
 | Today | Goes to |
 | --- | --- |
 | `panel.tsx`: `Panel`, the header, the layouts, `loadNothing` | `app/panel.tsx`, `app/header.tsx`, `app/layouts.tsx` |
-| `panel.tsx`: `setup`, `readShown`, `worktreeName` | `app/setup.ts` |
-| `panel.tsx`: `shownTab`, `openChange`, `showGallery`, `showTab`, `switchData`, the tabs' list | `app/navigation.ts` |
+| `panel.tsx`: `setup`, `worktreeName` | `app/setup.ts` |
+| `panel.tsx`: `shownTab`, `openChange`, `showGallery`, `showTab`, `switchData`, `readShown`, the tabs' list | `app/navigation.ts` |
 | `panel.tsx`: `dataSource`, `panelData`, `worktreeData`, `archiveData`, the reads, `forgetWorktree`, `dropReads`, `listState` | `entities/change/data.ts`, with `listState` split into `activeListState` and `archiveListState` |
 | `panel.tsx`: `changesContent`, `emptyReasons` | `widgets/changes/list.tsx`, as the list's states (reading, failed, nowhere to read), with texts each page passes |
 | `panel.tsx`: `tabDashboard`, `tabContent` | the list pages, `pages/specs`, and the route table |
@@ -115,6 +115,8 @@ Where today's code goes:
 | `components/*` | `shared/ui/*` |
 | `gallery.tsx`, `list-row-table.tsx`, `list-row-tree.tsx` | `pages/gallery/` |
 | `worker.ts`, `node.d.ts` | stay |
+
+`readShown()` sits in `navigation.ts`, not in `setup.ts`: `switchData` calls it, and `setup.ts` imports `navigation.ts`, so there it would close an import cycle, which `noImportCycles` refuses.
 
 Within a slice, files import each other directly. Only code outside it uses its `index.ts`, so no slice loads itself through its own index.
 

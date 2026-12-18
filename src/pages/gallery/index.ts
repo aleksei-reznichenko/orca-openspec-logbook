@@ -1,1 +1,1 @@
-export { gallery } from './page'
+export { galleryPage } from './page'

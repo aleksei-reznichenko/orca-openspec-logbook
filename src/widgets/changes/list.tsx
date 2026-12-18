@@ -1,7 +1,8 @@
 import type { OrcaNode } from 'orca'
-import { Box, Button, EmptyState, IconButton, Row, read, Separator, set, Text } from 'orca'
+import { Box, Button, Callout, EmptyState, IconButton, Row, read, Separator, Spinner, set, Text } from 'orca'
+import type { ListState } from '../../entities/change'
 import { changeKey, currentChange, currentGroup, readChangeKey, shownGroups } from '../../entities/change'
-import type { Change } from '../../shared/openspec'
+import type { Change, ChangesAnswer } from '../../shared/openspec'
 import { countBadge, indent, mutedLine, prefixedText, slot } from '../../shared/ui'
 import { changeDetails, chooseGroups, expanderTooltip, isOpen } from './details'
 import type { ChangeListState } from './state'
@@ -278,6 +279,71 @@ export function changeList({
           {`Opened: ${opened}`}
         </Text>
       ) : null}
+    </Box>
+  )
+}
+
+/** A list's empty state while there is nowhere to read the worktree's changes from: why. */
+const emptyReasons: Record<Exclude<ChangesAnswer['kind'], 'changes'>, string> = {
+  'no-worktree': 'Open a worktree to see its changes.',
+  'no-openspec': 'This worktree has no openspec folder.',
+  remote: "Changes in remote worktrees can't be read yet.",
+}
+
+/**
+ * A list of changes, with what takes its place while it can't show: the active changes or, with
+ * `archived`, the archived ones (see `changeList`), as `list` says what is known of them (see
+ * `activeListState` and `archiveListState`). Until a worktree's are first read, a spinner labeled
+ * "Reading changes" or "Reading archived changes" takes its place. When the last read failed, a
+ * warning titled "Couldn't read changes" or "Couldn't read archived changes" gives the reason above
+ * the changes the last read that worked found, or alone when none has. When there is nowhere to read
+ * changes from, an empty state that says why takes its place.
+ *
+ * Keys: `<id>-reading` for the spinner's box, `<id>-failed` and `<id>-error` for the box holding the
+ * warning and the warning, `<id>-empty` for the empty state, and the list's own (see `changeList`).
+ */
+export function changesContent({
+  id,
+  changes,
+  archived,
+  list: { kind, older, error },
+  state,
+  onOpen,
+  onSwitchArchive,
+}: {
+  id: string
+  changes: readonly Change[]
+  archived: boolean
+  list: ListState
+  state: ChangeListState
+  onOpen: (key: string) => void
+  onSwitchArchive: () => void
+}): OrcaNode {
+  const [reading, failed] = archived
+    ? ['Reading archived changes', "Couldn't read archived changes"]
+    : ['Reading changes', "Couldn't read changes"]
+  if (kind === undefined && error === '') {
+    return (
+      <Box key={`${id}-reading`} align="center" paddingY="md">
+        <Spinner label={reading} />
+      </Box>
+    )
+  }
+  const content =
+    kind === undefined ? null : kind === 'changes' ? (
+      changeList({ id, changes, archived, older, state, onOpen, onSwitchArchive })
+    ) : (
+      <EmptyState key={`${id}-empty`} title="Nothing to show yet" description={emptyReasons[kind]} />
+    )
+  if (error === '') return content
+  return (
+    <Box key={`${id}-failed`} gap="sm">
+      {[
+        <Callout key={`${id}-error`} tone="warning" icon="warning" title={failed}>
+          <Text size="xs">{error}</Text>
+        </Callout>,
+        ...(content ? [content] : []),
+      ]}
     </Box>
   )
 }

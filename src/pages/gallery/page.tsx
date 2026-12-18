@@ -957,9 +957,9 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
   },
 ]
 
-/** Every component under its name, with a divider between them. */
-export function gallery(): OrcaNode {
-  return (
+/** The gallery's page, for the bare layout: every component under its name, with a divider between them. */
+export function galleryPage(): { body: OrcaNode } {
+  const body = (
     <Box key="gallery" gap="none">
       {samples.map(({ name, sample }) => (
         <Box key={`gallery-${name}`} gap="sm" paddingY="sm">
@@ -972,6 +972,7 @@ export function gallery(): OrcaNode {
       ))}
     </Box>
   )
+  return { body }
 }
 
 /** The catalog components shown, without the extra comparison samples. */
