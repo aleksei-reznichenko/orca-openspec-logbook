@@ -4,8 +4,10 @@ import type { TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mount, test } from 'orca/testing'
 import * as panel from '../../panel'
 import type { Change } from '../../shared/openspec'
+import { openBranchNodes } from '../../shared/ui'
 import {
   archived,
+  around,
   bar,
   boxes,
   change,
@@ -16,6 +18,8 @@ import {
   emptyState,
   goBack,
   group,
+  guide,
+  guideKeys,
   listed,
   mountWith,
   nodes,
@@ -29,10 +33,12 @@ import {
   showDetails,
   showTab,
   sixArchived,
+  startOf,
   stripEnd,
   tabs,
   task,
   text,
+  treeRows,
   worker,
 } from '../../testing'
 import { changeList } from './list'
@@ -239,7 +245,8 @@ test("ends an open change's details with a divider, 4px from either side, before
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
   // The list's rows, in order, each as [key, type, the type of its only child, its padding above
-  // and below]; a row with more children than one shows its type alone.
+  // and below]; a row with more children than one shows its type alone. An open change's details are
+  // one of them, the box under its row, which holds them beside their guide.
   const rows = () => {
     const list = nodes(view).find((node) => node.key === 'changes-rows')
     return boxes(list?.children).map((row) => {
@@ -256,9 +263,11 @@ test("ends an open change's details with a divider, 4px from either side, before
     [end('add-data-worker'), ['changes-row-add-view-switcher', 'Box']],
     'after the last task'
   )
-  // A change without tasks ends with "No tasks yet.", and the last change's details end with it too.
+  // A change without tasks ends with "No tasks yet.", and the last change's details end with it too:
+  // the divider comes right after their box, so their guide ends above it.
   await pressDetails(view, 'add-view-switcher')
-  assert.deepEqual(rows().slice(-2), [['changes-no-tasks-add-view-switcher', 'Box'], end('add-view-switcher')])
+  assert.deepEqual(rows().slice(-2), [['changes-children-add-view-switcher', 'Box'], end('add-view-switcher')])
+  assert.equal(treeRows(view, 'changes-rows').at(-2)?.key, 'changes-no-tasks-add-view-switcher')
 
   await pressDetails(view, 'add-data-worker')
   assert.deepEqual(rows().filter(isEnd), [end('add-view-switcher')], 'gone with the details')
@@ -313,7 +322,7 @@ test("starts the list right under the dashboard, and a page's groups right under
   // group right under it.
   await goBack(view)
   await showDetails(view, 'add-data-worker')
-  const rows = childKeys('changes-rows')
+  const rows = treeRows(view, 'changes-rows').map((row) => row.key)
   const at = rows.indexOf('changes-progress-add-data-worker')
   assert.deepEqual(
     [
@@ -568,7 +577,7 @@ test("shows an archived change's details under its row, as an active change's", 
   const view = await mountWith([worker()], [archived('2026-12-17-load-changes', [...taskGroups])])
   /** The keys of a change's rows in the list, the divider too, with its own key taken out of them. */
   const rowsOf = (item: string) =>
-    boxes(nodes(view).find((node) => node.key === 'changes-rows')?.children)
+    treeRows(view, 'changes-rows')
       .map((row) => row.key ?? '')
       .filter((rowKey) => rowKey.endsWith(`-${item}`) || rowKey.includes(`-${item}:`))
       .map((rowKey) => rowKey.replace(item, '*'))
@@ -721,6 +730,12 @@ const layoutSize = (view: TestPanel) =>
     0
   )
 
+/** How many elements and texts `node` and all it holds count for, as `layoutSize` counts them. */
+const sizeOf = (node: TreeSnapshot): number =>
+  1
+  + (node.children ?? []).filter((child) => typeof child === 'string').length
+  + boxes(node.children).reduce((sum, child) => sum + sizeOf(child), 0)
+
 test('expands only the first changes that fit in what Orca accepts, and says how many', async () => {
   /** `count` groups of `tasks` tasks, all checked or, with `open`, all but the first, so its group starts open. */
   const groups = (count: number, tasks: number, open = false) =>
@@ -802,6 +817,19 @@ test('expands only the first changes that fit in what Orca accepts, and says how
   await done(giant)
 })
 
+test('draws `openBranchNodes` layout nodes for each open change or group beyond its rows, as the changes button counts them', async () => {
+  // The current change shows its details, and in them its current group, the second, its tasks.
+  const view = await mountWith([worker()])
+  const key = 'changes-children-add-data-worker'
+  const box = nodes(view).find((node) => node.key === key)
+  if (!box) throw new Error(`nothing is keyed ${key}`)
+  const rows = treeRows(view, key)
+  assert.equal(rows.length, 7, "the strip, the progress row, the three groups and the open group's two tasks")
+  // All else under the change's row: the boxes and the lines of two guides, the change's and its group's.
+  assert.equal(sizeOf(box) - rows.reduce((sum, row) => sum + sizeOf(row), 0), 2 * openBranchNodes)
+  await done(view)
+})
+
 test("steps the listed changes' details alone from the changes button, and on Archived goes from all to none", async () => {
   const oneTask = (done: boolean) => [group('1. Work', task('1.1', done))]
   const active = [change('all-done', oneTask(true)), change('next-up', oneTask(false)), change('later', oneTask(false))]
@@ -838,5 +866,167 @@ test("steps the listed changes' details alone from the changes button, and on Ar
   }
   await showTab(view, 'active')
   assert.deepEqual(shownDetails(view), ['next-up'], "the active ones' are as they were")
+  await done(view)
+})
+
+// The guides under open chevrons (see `treeNode`), one test for each scenario of the change-list
+// spec's "Guides under open chevrons" and "Guides take no room". Tests see props, not layout: each
+// reads the boxes that place a line and the rows beside it, and shots check the drawing.
+
+test('guides, an open change: a line under its details button runs along its details and ends before the divider', async () => {
+  const view = await mountWith([
+    change('add-data-worker', [
+      group('1. Worker entry', task('1.1', true), task('1.2', true)),
+      group('2. Load changes', task('2.1', false), task('2.2', false)),
+    ]),
+  ])
+  // The current change shows its details, and in them its current group, the second, is open. Its
+  // line is 12px in, under the middle of the 24px details button, along all its details.
+  assert.deepEqual(guide(view, 'changes', 'add-data-worker'), [
+    12,
+    [
+      'changes-artifacts-add-data-worker',
+      'changes-progress-add-data-worker',
+      'changes-group-add-data-worker:1',
+      'changes-group-add-data-worker:2',
+      'changes-task-add-data-worker:2:1',
+      'changes-task-add-data-worker:2:2',
+    ],
+  ])
+  // Its box comes right under the change's row, and the divider right after it, outside it.
+  assert.deepEqual(around(view, 'changes-children-add-data-worker'), [
+    'changes-row-add-data-worker',
+    'changes-end-add-data-worker',
+  ])
+  await done(view)
+})
+
+test("guides, an open group: a second line runs under the group's chevron along its tasks", async () => {
+  const view = await mountWith([worker()])
+  // Group 2 holds the first unchecked task, so it is open. Its chevron's button starts 14px in, so
+  // its line is 26px in, under the middle of it.
+  assert.deepEqual(guide(view, 'changes', 'add-data-worker:2'), [
+    26,
+    ['changes-task-add-data-worker:2:1', 'changes-task-add-data-worker:2:2'],
+  ])
+  assert.deepEqual(around(view, 'changes-children-add-data-worker:2'), [
+    'changes-group-add-data-worker:2',
+    'changes-group-add-data-worker:3',
+  ])
+  assert.deepEqual(guideKeys(view), ['changes-guide-add-data-worker', 'changes-guide-add-data-worker:2'])
+  await done(view)
+})
+
+test("guides, a task's details: the group's line runs past them, and none runs under the task's expander", async () => {
+  const view = await mountWith([worker()])
+  await view.press({ testId: 'changes-expander-add-data-worker:2:1' })
+  assert.deepEqual(guide(view, 'changes', 'add-data-worker:2')?.[1], [
+    'changes-task-add-data-worker:2:1',
+    'changes-task-details-add-data-worker:2:1',
+    'changes-task-add-data-worker:2:2',
+  ])
+  assert.deepEqual(
+    guideKeys(view),
+    ['changes-guide-add-data-worker', 'changes-guide-add-data-worker:2'],
+    "the change's and the group's alone"
+  )
+  await done(view)
+})
+
+test("guides, nothing open: no line under a hidden change's button or a collapsed group's chevron", async () => {
+  const view = await mountWith([worker(), { ...worker(), name: 'add-sample-data' }])
+  // The current change's details show, the next change's don't; its open group is collapsed.
+  await pressChevron(view, 'add-data-worker', 2)
+  assert.deepEqual([detailsShown(view, 'add-sample-data'), openGroups(view, 'add-data-worker')], [false, []])
+  assert.equal(guide(view, 'changes', 'add-sample-data'), null)
+  assert.equal(guide(view, 'changes', 'add-data-worker:2'), null)
+  assert.deepEqual(guideKeys(view), ['changes-guide-add-data-worker'], "the open change's alone")
+  await done(view)
+})
+
+test("guides, several changes open: each change's line runs along its own details and ends before its divider", async () => {
+  const view = await mountWith([worker(), { ...worker(4), name: 'add-sample-data' }])
+  await showDetails(view, 'add-sample-data')
+  const details = (name: string, open: number) => [
+    `changes-artifacts-${name}`,
+    `changes-progress-${name}`,
+    ...[1, 2, 3].flatMap((n) => [
+      `changes-group-${name}:${n}`,
+      ...(n === open ? [1, 2].map((i) => `changes-task-${name}:${n}:${i}`) : []),
+    ]),
+  ]
+  // Each opens on its current group: the second of the first, the third of the other.
+  assert.deepEqual(guide(view, 'changes', 'add-data-worker'), [12, details('add-data-worker', 2)])
+  assert.deepEqual(guide(view, 'changes', 'add-sample-data'), [12, details('add-sample-data', 3)])
+  for (const name of ['add-data-worker', 'add-sample-data']) {
+    assert.deepEqual(around(view, `changes-children-${name}`), [`changes-row-${name}`, `changes-end-${name}`])
+  }
+  await done(view)
+})
+
+test('guides, a change without tasks: its line runs past its artifact strip to the end of "No tasks yet."', async () => {
+  const view = await mountWith([change('add-view-switcher')])
+  await showDetails(view, 'add-view-switcher')
+  assert.deepEqual(guide(view, 'changes', 'add-view-switcher'), [
+    12,
+    ['changes-artifacts-add-view-switcher', 'changes-no-tasks-add-view-switcher'],
+  ])
+  assert.deepEqual(around(view, 'changes-children-add-view-switcher'), [
+    'changes-row-add-view-switcher',
+    'changes-end-add-view-switcher',
+  ])
+  await done(view)
+})
+
+test("guides, an archived change: a line runs under its details button along its details, as an active change's", async () => {
+  const { taskGroups } = worker()
+  const view = await mountWith([worker()], [archived('2026-12-17-load-changes', [...taskGroups])])
+  /** The guide under a change's details button, the change's key in its rows' keys taken out. */
+  const guideOf = (key: string) => {
+    const [line, rows] = guide(view, 'changes', key) ?? [null, []]
+    return [line, rows.map((row) => row.replace(key, '*'))]
+  }
+  const active = guideOf('add-data-worker')
+  await showTab(view, 'archived')
+  const key = 'archive/2026-12-17-load-changes'
+  await pressDetails(view, key)
+  assert.deepEqual(guideOf(key), active)
+  assert.deepEqual(around(view, `changes-children-${key}`), [`changes-row-${key}`, `changes-end-${key}`])
+  await done(view)
+})
+
+test("guides, under the dashboard's first line: the change's line is in that line's column", async () => {
+  const view = await mountWith([worker()])
+  const first = nodes(view).find((node) => node.key?.startsWith('changes-dashboard-line-'))?.key ?? ''
+  assert.equal(startOf(view, first), 12, "the dashboard's first line, half a slot in")
+  assert.equal(guide(view, 'changes', 'add-data-worker')?.[0], startOf(view, first))
+  await done(view)
+})
+
+test('guides, beside the rows: every row keeps its place, right of the lines, each mark under its title', async () => {
+  const view = await mountWith([worker()])
+  await view.press({ testId: 'changes-expander-add-data-worker:2:1' })
+  const [changeLine = 0] = guide(view, 'changes', 'add-data-worker') ?? []
+  const [groupLine = 0] = guide(view, 'changes', 'add-data-worker:2') ?? []
+  const starts = (keys: string[]) => keys.map((key) => startOf(view, `changes-${key}`))
+  // Where they start without the guides, past the change's 1px line: the strip and the progress row
+  // under the change's name, the chevrons 10px before it, and the marks.
+  const besideChange = [
+    'artifacts-add-data-worker',
+    'progress-add-data-worker',
+    ...[1, 2, 3].map((n) => `group-add-data-worker:${n}`),
+    'task-add-data-worker:2:1',
+    'task-add-data-worker:2:2',
+  ]
+  assert.deepEqual(starts(besideChange), [24, 24, 14, 14, 14, 37, 37])
+  assert.ok(Math.min(...starts(besideChange)) >= changeLine + 1, "right of the change's line")
+  // Past the group's line: its tasks' marks and the task's details line, lined up with the number.
+  const besideGroup = ['task-add-data-worker:2:1', 'task-details-add-data-worker:2:1', 'task-add-data-worker:2:2']
+  assert.deepEqual(starts(besideGroup), [37, 53, 37])
+  assert.ok(Math.min(...starts(besideGroup)) >= groupLine + 1, "right of the group's line")
+  // Each mark's box starts 1px before the group's title, after the 24px chevron, so the circle's
+  // left edge lines up with the title's first letter.
+  const title = startOf(view, 'changes-chevron-add-data-worker:2') + 24
+  assert.deepEqual(starts(['task-add-data-worker:2:1', 'task-add-data-worker:2:2']), [title - 1, title - 1])
   await done(view)
 })

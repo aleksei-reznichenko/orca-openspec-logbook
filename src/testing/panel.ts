@@ -150,6 +150,104 @@ export function detailKeys(view: TestPanel, prefix: string): string[] {
     .map((key) => key.slice(prefix.length + 1))
 }
 
+/** Whether `node` is the box under an open branch's row: the first box in it is its guide (see `treeNode`). */
+const isBranchBox = (node: TreeSnapshot) =>
+  node.key?.includes('-children-') === true
+  && boxes(node.children)[0]?.key === node.key.replace('-children-', '-guide-')
+
+/**
+ * The rows of the box keyed `key`, or, for the box under an open branch's row, the rows beside its
+ * guide, in drawing order, as a flat list: the rows under an open branch come in place of the box
+ * that holds them beside their guide (see `treeNode`).
+ */
+export function treeRows(view: TestPanel, key: string): TreeSnapshot[] {
+  const rows = (box: TreeSnapshot | undefined): TreeSnapshot[] =>
+    boxes(box?.children).flatMap((child) => (isBranchBox(child) ? rows(boxes(child.children)[1]) : [child]))
+  const box = nodes(view).find((node) => node.key === key)
+  return rows(box && isBranchBox(box) ? boxes(box.children)[1] : box)
+}
+
+/** The keys of the guides drawn, in drawing order: one for each open branch (see `treeNode`). */
+export const guideKeys = (view: TestPanel) =>
+  nodes(view)
+    .filter(isBranchBox)
+    .map((node) => boxes(node.children)[0]?.key)
+
+/**
+ * The guide under the open branch whose boxes are keyed `<prefix>-children-<at>` and
+ * `<prefix>-guide-<at>` (see `treeNode`), as [where its line starts, in px (see `startOf`), the keys
+ * of the rows beside it, in drawing order (see `treeRows`)], or null while there is none. Fails
+ * unless it is drawn as a guide: a box first in a row box that stretches what it holds to the
+ * rows' height, with a vertical line, Orca's Separator, alone at its right end, and the rows' box
+ * taking the rest of the width.
+ */
+export function guide(view: TestPanel, prefix: string, at: string): [number, string[]] | null {
+  const box = nodes(view).find((node) => node.key === `${prefix}-children-${at}`)
+  if (!box) return null
+  const [line, rows] = boxes(box.children)
+  assert.deepEqual(
+    [
+      [box.props?.direction, box.props?.align],
+      [line?.key, line?.props?.justify, line?.props?.shrink],
+      boxes(line?.children).map((item) => [item.type, item.props?.orientation]),
+      [rows?.props?.grow, rows?.props?.width],
+    ],
+    [['row', 'stretch'], [`${prefix}-guide-${at}`, 'end', false], [['Separator', 'vertical']], [true, 0]],
+    `the guide of ${at}`
+  )
+  const width = line?.props?.width
+  if (typeof width !== 'number') throw new Error(`the guide of ${at} has no fixed width`)
+  return [startOf(view, `${prefix}-guide-${at}`) + width - 1, treeRows(view, box.key ?? '').map((row) => row.key ?? '')]
+}
+
+/** The keys of the boxes right before and right after the one keyed `key`, among its parent's: null for none. */
+export function around(view: TestPanel, key: string): [string | null, string | null] {
+  const siblings = boxes(nodes(view).find((node) => boxes(node.children).some((child) => child.key === key))?.children)
+  const at = siblings.findIndex((child) => child.key === key)
+  return [siblings[at - 1]?.key ?? null, siblings[at + 1]?.key ?? null]
+}
+
+/**
+ * Where what the node keyed `key` draws starts, in px from the left edge of what holds the list or the
+ * page: the widths of the boxes before it in each row box around it, and then, for a row box that
+ * starts with an indent, an empty box of fixed width, that indent. A change's details and a group's
+ * tasks sit beside their guide, in a box of their own (see `treeNode`), so a row's own indent no longer
+ * says where it starts. Throws when nothing has that key, when a box before it has no fixed width, and
+ * when room it doesn't count could move it: padding or a margin around it, or a gap before it in a row.
+ */
+export function startOf(view: TestPanel, key: string): number {
+  const path: TreeSnapshot[] = []
+  const find = (node: TreeSnapshot): boolean => {
+    path.push(node)
+    if (node.key === key || boxes(node.children).some(find)) return true
+    path.pop()
+    return false
+  }
+  const root = view.tree()
+  if (!(typeof root === 'object' && root !== null && find(root))) throw new Error(`nothing is keyed ${key}`)
+  const widthOf = (node: TreeSnapshot) => {
+    const width = node.props?.width
+    if (typeof width !== 'number') throw new Error(`${node.key ?? node.type}, before ${key}, has no fixed width`)
+    return width
+  }
+  let start = 0
+  for (const [index, node] of path.entries()) {
+    const { padding, paddingX, margin, gap } = node.props ?? {}
+    for (const [name, room] of Object.entries({ padding, paddingX, margin })) {
+      if (room !== undefined && room !== 'none') throw new Error(`${node.key ?? node.type}, around ${key}, has ${name}`)
+    }
+    const next = path[index + 1]
+    if (next === undefined || node.props?.direction !== 'row') continue
+    const before = boxes(node.children).slice(0, boxes(node.children).indexOf(next))
+    if (before.length > 0 && gap !== 'none') throw new Error(`${node.key ?? node.type}, before ${key}, has a gap`)
+    for (const box of before) start += widthOf(box)
+  }
+  const own = path.at(-1)
+  const first = boxes(own?.children)[0]
+  const indent = first?.type === 'Box' && (first.children ?? []).every((child) => child === null)
+  return own?.props?.direction === 'row' && first && indent ? start + widthOf(first) : start
+}
+
 export const pressDetails = (view: TestPanel, name: string) => view.press({ testId: `changes-details-${name}` })
 
 /** Whether a change's details show, as its details button says. */

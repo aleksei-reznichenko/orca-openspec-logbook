@@ -3,17 +3,21 @@
 import type { TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, test } from 'orca/testing'
 import {
+  around,
   boxes,
   change,
   detailKeys,
   done,
   group,
+  guide,
+  guideKeys,
   mountWith,
   nodes,
   openPage,
   rootKeys,
   showAll,
   showDetails,
+  startOf,
   stripEnd,
   task,
   text,
@@ -51,9 +55,12 @@ test("shows the change's details on its page as the list shows them, with the pr
     [inBody('progress-add-data-worker'), inBody('artifacts-add-data-worker'), inBody('group-add-data-worker:1')],
     [false, false, true]
   )
-  // The list ends a change's details with a divider; the page doesn't.
+  // The list ends a change's details with a divider; the page doesn't. Its only lines are the guides
+  // of its open groups, which stand upright.
   assert.equal(
-    view.findAll({ type: 'Separator' }).filter((item) => item.path.includes('/change-page-body/')).length,
+    view
+      .findAll({ type: 'Separator' })
+      .filter((item) => item.path.includes('/change-page-body/') && item.props.orientation !== 'vertical').length,
     0,
     'no divider'
   )
@@ -65,10 +72,10 @@ test("starts the page's details at the left edge, without the list's indent unde
   const view = await mountWith([worker(3), change('add-view-switcher')])
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
-  // Each detail row starts with its indent: a box as wide as the indent.
+  // Where each detail row starts (see `startOf`).
   const indents = (prefix: string, name: string) =>
     [`artifacts-${name}`, `progress-${name}`, `group-${name}:1`, `task-${name}:2:1`, `task-details-${name}:2:1`].map(
-      (key) => boxes(nodes(view).find((node) => node.key === `${prefix}-${key}`)?.children)[0]?.props?.width ?? null
+      (key) => startOf(view, `${prefix}-${key}`)
     )
   await showDetails(view, 'add-data-worker')
   await view.press({ testId: 'changes-expander-add-data-worker:2:1' })
@@ -80,8 +87,11 @@ test("starts the page's details at the left edge, without the list's indent unde
   assert.deepEqual(indents('change-page', 'add-data-worker'), [0, 0, 0, 23, 39])
   await view.press({ testId: 'change-page-back' })
   await openPage(view, 'add-view-switcher')
-  const noTasks = boxes(nodes(view).find((node) => node.key === 'change-page-no-tasks-add-view-switcher')?.children)[0]
-  assert.equal(noTasks?.props?.width, 24, '"No tasks yet." where a group title would start')
+  assert.equal(
+    startOf(view, 'change-page-no-tasks-add-view-switcher'),
+    24,
+    '"No tasks yet." where a group title would start'
+  )
   await done(view)
 })
 
@@ -379,5 +389,64 @@ test('shares opened and collapsed groups between the page and the list, both way
   await openPage(view, 'add-data-worker')
   assert.deepEqual([...new Set(open('change-page'))], ['1', '3'], 'the page shows what the list left')
   assert.ok(view.find({ testId: 'change-page-task-details-add-data-worker:1:1' }), "with the task's details")
+  await done(view)
+})
+
+// The guides on a change's page (see `treeNode`), one test for each scenario of the change-page spec's
+// "Guides on a change's page".
+
+test("guides on a change's page, an open group: a line under its chevron, in the dashboard's first line's column", async () => {
+  const view = await mountWith([worker()])
+  await openPage(view, 'add-data-worker')
+  // Group 2 holds the first unchecked task, so it is open. The groups' chevrons start at the left
+  // edge, so its line is 12px in, under the middle of its chevron, as the dashboard's first line is.
+  assert.deepEqual(guide(view, 'change-page', 'add-data-worker:2'), [
+    12,
+    ['change-page-task-add-data-worker:2:1', 'change-page-task-add-data-worker:2:2'],
+  ])
+  assert.deepEqual(around(view, 'change-page-children-add-data-worker:2'), [
+    'change-page-group-add-data-worker:2',
+    'change-page-group-add-data-worker:3',
+  ])
+  const first = nodes(view).find((node) => node.key?.startsWith('change-page-dashboard-line-'))?.key ?? ''
+  assert.equal(startOf(view, first), 12, "the dashboard's first line")
+  // Its tasks' marks start right of the line, their boxes 1px before the group's title, after its
+  // 24px chevron, so each circle's left edge lines up with the title's first letter.
+  const title = startOf(view, 'change-page-chevron-add-data-worker:2') + 24
+  assert.deepEqual(
+    ['2:1', '2:2'].map((at) => startOf(view, `change-page-task-add-data-worker:${at}`)),
+    [title - 1, title - 1]
+  )
+  assert.ok(title - 1 >= 12 + 1, 'right of the line')
+  await done(view)
+})
+
+test("guides on a change's page, beside the groups: no line beside the groups' rows, only along the open one's tasks", async () => {
+  const view = await mountWith([worker()])
+  await openPage(view, 'add-data-worker')
+  // Three groups, only the second open: its guide is the only one, beside its tasks alone, and no
+  // group's row is beside a guide.
+  assert.deepEqual(guideKeys(view), ['change-page-guide-add-data-worker:2'])
+  assert.deepEqual(guide(view, 'change-page', 'add-data-worker:2')?.[1], [
+    'change-page-task-add-data-worker:2:1',
+    'change-page-task-add-data-worker:2:2',
+  ])
+  assert.deepEqual(
+    [1, 2, 3].map((n) => view.find({ testId: `change-page-group-add-data-worker:${n}` })?.path.includes('-children-')),
+    [false, false, false]
+  )
+  await done(view)
+})
+
+test("guides on a change's page, every group collapsed: no line under any group's chevron", async () => {
+  const view = await mountWith([worker()])
+  await openPage(view, 'add-data-worker')
+  await view.press({ testId: 'change-page-chevron-add-data-worker:2' })
+  assert.deepEqual(guideKeys(view), [])
+  assert.equal(
+    view.findAll({ type: 'Separator' }).filter((item) => item.path.includes('/change-page-body/')).length,
+    0,
+    'no line in the body'
+  )
   await done(view)
 })
