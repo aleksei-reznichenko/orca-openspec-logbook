@@ -1,0 +1,20 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "extends": ["@dvashim/biome-config/recommended", "./biome.layers.json"],
+  "files": {
+    "includes": ["**", "!openspec"]
+  },
+  "formatter": {
+    "lineWidth": 120
+  },
+  "linter": {
+    "rules": {
+      "performance": {
+        "noReExportAll": "error"
+      },
+      "suspicious": {
+        "noImportCycles": "error"
+      }
+    }
+  }
+}

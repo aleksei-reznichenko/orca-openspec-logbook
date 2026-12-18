@@ -2,97 +2,102 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## What this repo is
+## Overview
 
-An [Orca](https://github.com/stablyai/orca) plugin, `openspec-tracker`, that adds an OpenSpec panel to Orca's right sidebar. It is planned spec-first with [OpenSpec](https://github.com/Fission-AI/OpenSpec) (`@fission-ai/openspec` CLI 2.x, workflow schema `spec-driven`).
+[Orca](https://github.com/stablyai/orca) plugin `openspec-tracker`: an OpenSpec panel in Orca's right sidebar, planned spec-first with [OpenSpec](https://github.com/Fission-AI/OpenSpec) (CLI 2.x, schema `spec-driven`). The repo root is the plugin folder; `orca-plugin.json` is the manifest. Orca's plugin docs: https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md
 
-The repository root is the plugin folder. `orca-plugin.json` is the manifest, and `src/panel.tsx` is the panel, built from Orca's components (`ui: "components"`). There is no `package.json` and no build step: Orca transpiles the TS and TSX files when it loads them. The panel imports only `orca` and relative files, and can't read files or run processes, so the plugin's worker reads for it. Orca closes a components panel while it is hidden and loads it again when it shows, so `setup` runs on every show.
+- No build step: Orca transpiles the TS/TSX on load. `package.json` only pins dev tools (TypeScript, Biome).
+- The panel (`src/panel.tsx`) may import only `orca` and relative files and can't read files; the worker (`src/worker.ts`, `trusted-worker`) reads for it. Orca's typings have no Node modules: declare the ones used in `src/node.d.ts`.
+- The worker runs on Orca's own runtime, not the tests' Node, and they differ (e.g. `mtime` precision): verify worker changes with `orca plugin dev request`.
+- Orca unloads a hidden panel, so `setup` runs on every show.
 
-`src/worker.ts` is that worker (`main` in the manifest). It answers two requests about the worktree focused in Orca: `openspec.changes`, with the active changes in its `openspec/changes` folder, and `openspec.archive`, with the archived ones in `openspec/changes/archive`. `src/scan.ts` reads them with `node:fs/promises`. It follows the rules of OpenSpec CLI 2.4.1, whose task-line patterns it copies, except that it follows no link, so it reads nothing outside `openspec`. `src/protocol.ts` types the requests for both sides. `src/node.d.ts` declares the few Node modules the worker and the tests use, since Orca's typings have none. A worker needs `"execution": "trusted-worker"`: Orca runs it in a process of its own, with the person's account access, and its approval says so. That process runs Orca's own runtime, not the Node that runs the tests, and the two differ in places (its `mtime` drops the sub-millisecond fraction that Node rounds), so check a worker change with `orca plugin dev request . <request>`, which calls the worker as the panel does. `orca plugin logs local.openspec-tracker` prints what it logged.
-
-The panel shows the placeholder changes in `src/sample-changes.ts` or the focused worktree's, as the person picks with the header's data switch. The `dataSource` atom in `src/panel.tsx` keeps that choice across panel runs (`persist: 'plugin'`); until the first press, the panel opens on the sample changes. While the worktree's changes show, `readWorktree()` asks the worker for the active ones and puts them in the `panelData` atom, which the panel draws. Each read is numbered, and only the newest one's answer lands, so a read for a worktree no longer focused is dropped. The panel reads at once when the person switches to them, when it opens on them, and when Orca focuses another worktree. Between those, a one-second heartbeat in `setup` reads again five heartbeats after the last read finished, and at the first heartbeat after a hidden panel shows again. It never reads while the panel is hidden, while a read runs, or while the sample changes show.
-
-A change's Open button shows its page, drawn by `src/change-page.tsx`, in place of the list. The `openChange` atom holds the change's key, and the page looks the change up in `panelData` on every render, so a reload updates it, and a change that a reload no longer finds shows a warning in place of its details. The list and the page draw a change's details with the same `changeDetails()` and keep the person's choices in one `changeListState()`, so a group opened on one shows open on the other.
-
-`src/dashboard.tsx` draws the dashboards, which end with a progress line. On the main layout, one under the tabs sums up the list of the tab that shows, once it is read. Specs has none. A change's page has one for the change, above its artifacts.
-
-The tabs under the title row, Active, Archived and Specs, switch what the panel's body shows: the active changes or the archived ones, the sample ones or the worktree's, or the specs. Specs is a placeholder for now, as nothing reads them yet. `tabStrip()` in `src/change-list.tsx` draws the tabs and a change's artifacts alike. The `shownTab` atom keeps the choice across panel runs, as `dataSource` keeps the switch. While the Archived tab shows, `readArchived()` reads the worktree's archive whenever the active changes are read, and at once when a press switches to it. The active ones are read whichever tab shows, so switching back shows them at once. The archive's reads have their own numbers, state (`archiveData`) and warning, so an archive that is slow or can't be read never holds up the active changes. A heartbeat that finds the archive's last read still running starts no other.
-
-An archived change is a `Change` with `archived: true`, drawn by the same code as an active one. The panel knows every change by `changeKey(change)`, the path of its folder under `openspec/changes`: `<name>`, or `archive/<name>` for an archived one. Elements' keys, the person's choices and the open page all use it, since an active and an archived change can be in folders of the same name.
-
-Orca refuses a layout of more than 5,000 nodes, elements and texts alike, and keeps showing the last one it accepted, so a press that goes past it seems to do nothing. About 30 changes the size of this repository's reach that with their details open. So the button that expands every change, at the end of the tabs, expands only the first ones that fit: `countThatFit()` in `src/change-list.tsx` adds up what each part of the list draws, so its numbers have to follow a change to how rows are drawn. And the archived ones' list stops at the 100 newest, whose closed rows take a third of it. Orca also refuses a worker's answer past 1 MiB or 10,000 objects, so `readArchive()` in `src/scan.ts` gives fewer when their task lists would pass that. A line under the list counts the ones left out.
-
-`src/refresh.ts` holds Refresh's busy state. Its `refresh(load)` keeps the `refreshing` atom true until `load` settles, and meanwhile the header shows a spinner in place of the Refresh button. A press during a reload is ignored. While the worktree's changes show, Refresh passes `readShown`, which reads the active changes and, while the Archived tab shows, the archive, and settles once both reads have. While the sample changes show, it passes `loadNothing`, which resolves at once.
-
-The changes are `Change` values from `src/changes.ts`, whose fields match the CLI's JSON: `openspec list --json` for the summary, `openspec status --change <name> --json` for the artifacts, and the change's `tasks.md`, parsed, for the task groups.
-
-The header's package button switches the pane to a component gallery, `src/gallery.tsx`: a sample of each component in Orca's catalog, and hand-built trees and tables to compare with Orca's own, which `src/list-row-tree.tsx` and `src/list-row-table.tsx` draw for it alone. Its `iconNames` has to list every `IconName` in Orca's typings, so when an Orca update adds an icon, `tsc` fails there until the name is added.
-
-## Plugin commands
-
-Run these from the repository root. Loaded from a folder, the plugin's key is `local.openspec-tracker`:
+## Commands
 
 ```bash
-orca plugin types .                                  # writes typings to .orca/types/ (git-ignored), which tsconfig.json extends
-npx -p typescript tsc -p .                           # type-check; a bare `npx tsc` fetches the outdated `tsc` package, not TypeScript
-orca plugin test .                                   # runs every *.test.ts(x) in Node with orca/testing
-orca plugin check .                                  # renders the panel once; reports thrown errors, refused layouts and dropped props
-orca plugin validate .                               # checks orca-plugin.json
-orca plugin dev watch . --check --shot .orca/shots   # loads into Orca, reloads on save, checks and screenshots each reload; Ctrl-C unloads
-orca plugin dev request . openspec.changes           # calls the worker's handler as the panel does (once the folder is loaded)
-orca plugin dev request . openspec.archive           # the same, for the archived changes
-orca plugin shot local.openspec-tracker --width 280  # shows the panel in Orca and saves a PNG of it, 280px wide, to .orca/shots/
-orca plugin logs local.openspec-tracker              # what the worker logged, and its activation errors
+npm install                                          # pinned TypeScript and Biome
+npm run types                                        # orca plugin types .: typings in .orca/types/, which tsconfig.json extends (run first)
+npm run typecheck                                    # tsc -p .
+npm run lint                                         # Biome: formatting, lint, import order (lint:fix applies fixes)
+npm test                                             # orca plugin test .: every *.test.ts(x), Node + orca/testing
+npm run check                                        # orca plugin check .: renders the panel once; errors, refused layouts, dropped props
+npm run validate                                     # orca plugin validate .
+orca plugin dev watch . --check --shot .orca/shots   # load into Orca, reload on save
+orca plugin dev request . openspec.changes           # call the worker as the panel does (also openspec.archive)
+orca plugin shot local.openspec-tracker --width 280  # PNG of the live panel in .orca/shots/
+orca plugin logs local.openspec-tracker              # worker logs, activation errors
 ```
 
-The first `dev watch` exits 3 with `approval_required`. Show the person what the approval would grant (at `trusted-worker`, running the plugin's own code in a separate Node.js process with their account's access), and re-run with `--approve <fingerprint>` only after they agree. The fingerprint is bound to the plugin's files, and here that means the whole repository (including `openspec/`). Change nothing between getting the fingerprint and re-running; otherwise Orca answers `approval_stale` with a new one. Before asking, see whether it is loaded and approved already: `orca plugin list --json` then lists `local.openspec-tracker` with `isDev: true` and `needsReconsent: false`.
-
-`orca plugin test` takes no filter. To run one file, or only the tests whose names match a pattern, run Node with the test hooks Orca ships, here from the macOS app (leave out `--test-name-pattern` for the whole file):
+One test file (`orca plugin test` takes no filter; drop `--test-name-pattern` for the whole file):
 
 ```bash
-ORCA_PLUGIN_TEST_ROOT="$PWD" node --import /Applications/Orca.app/Contents/Resources/app.asar.unpacked/resources/plugins/declarative/orca-test-register.mjs --test --test-name-pattern='archived' src/change-list.test.tsx
+ORCA_PLUGIN_TEST_ROOT="$PWD" node --import /Applications/Orca.app/Contents/Resources/app.asar.unpacked/resources/plugins/declarative/orca-test-register.mjs --test --test-name-pattern='archived' src/widgets/changes/list.test.tsx
 ```
 
-The tests of what the panel draws mount the whole panel with `orca/testing`'s `mount`. They put chosen changes in `panelData`, or answer the worker's requests with `mockHost({ requests })`, and start the panel on a saved choice with `persisted: { plugin: { dataSource: 'worktree' } }`. The heartbeat's tests step `node:test`'s mock timers. `src/worker.test.ts` runs the worker over a mock host and real temporary folders. Tests and `orca plugin check` see the props the panel draws, not how Orca lays them out, so check truncation and spacing in shots at a few sidebar widths.
+Loading needs the person's approval. If `orca plugin list --json` doesn't show `local.openspec-tracker` with `isDev: true` and `needsReconsent: false`, the first `dev watch` exits 3 with `approval_required`: tell the person what it grants (the plugin's code in a separate Node.js process with their account's access) and re-run with `--approve <fingerprint>` only once they agree. The fingerprint covers every file but `.git`, `.orca` and `node_modules`; any change in between gives `approval_stale`.
 
-## OpenSpec layout
+## Architecture
 
-- `openspec/specs/<capability>/spec.md`: the source of truth for how the system behaves today. `sidebar-panel` covers the panel, its header and its tabs; `panel-data` where the changes come from and how they stay current; `change-list` the Active and Archived lists and their dashboards; `change-page` a change's page.
-- `openspec/changes/<change-name>/`: one in-flight change. It holds:
-  - `.openspec.yaml`: schema and created date, plus an optional `skip_specs: true`.
-  - `proposal.md`: the why.
-  - `specs/<capability>/spec.md`: delta specs.
-  - `design.md`: the how.
-  - `tasks.md`: the checklist.
-- `openspec/changes/archive/`: completed changes. Archiving merges a change's deltas into `openspec/specs/`.
-- `openspec/config.yaml`: holds project `context`, per-artifact `rules` and `operations.<apply|archive>.guidance`. Apart from `schema: spec-driven`, everything in it is commented out for now. `context` and `rules` are injected into every `openspec instructions` result, so constraints on how artifacts are written belong there, not in this file.
+`src/` is laid out by an adapted Feature-Sliced Design. Its layers, from the top: `app/`, `pages/`, `widgets/`, `features/` (none yet), `entities/` and `shared/`. Three rules bind:
 
-A change moves through these stages: proposal → specs + design → tasks → apply (implement by checking off `tasks.md`) → archive. `openspec status` shows which artifacts are blocked and what each one is waiting on.
+- a file imports only from layers below its own;
+- folders on one layer ("slices", such as `pages/active` and `pages/archived`) don't import each other;
+- code outside a slice uses it only through its `index.ts`; inside, files import each other directly.
 
-## OpenSpec commands
+Outside the layers: the manifest's entries, `src/panel.tsx` (re-exports `src/app/`) and `src/worker.ts`; `src/node.d.ts`; `src/testing/`, the tests' fixtures and helpers; and `src/openspec-reader/`, the worker's reader, which imports only `node:*` and `src/shared/openspec/`. No panel file imports it, as `node:fs` fails in the panel. It isn't named `worker/` because Orca resolves `./worker` to `worker.ts` first.
+
+- **`src/app/`** (no slices): `Panel()` draws the route's page in its layout. `routes.ts` derives the route from `showGallery`, `openChange` and `shownTab` (`navigation.ts`), in that order: the gallery, the open change's page (`active-change` or `archived-change`, by its key), or the tab's page. Its `routeTable` pairs each page with its layout (`layouts.tsx`: tabs, change and bare) and passes it its key, its callbacks and the one `changeListState()` the list and change pages share, so nothing below `app/` reads the route. `header.tsx` draws the header, and `setup.ts` follows the focused worktree and runs the heartbeat.
+- **`src/pages/`:** one slice per view: `active`, `archived`, `specs`, `active-change` and `archived-change` (each with a `not-found.tsx` for a change the last reload no longer found), and `gallery`. A page returns its layout's slots: a tab's page the end of the tabs' row, its dashboard rows and its body; a change's page its title row, its pinned rows and its body; the gallery its body.
+- **`src/widgets/changes/`:** draws changes wherever they show: the lists and what takes their place while they can't show (`list.tsx`), a change's details (`changeDetails()` in `details.tsx`), which the change pages' parts (`page-parts.tsx`) reuse, and the state the list and the pages share (`state.ts`).
+- **`src/entities/change/`:** the panel's changes, with no UI: the reads and their state (`data.ts`), keys (`keys.ts`), progress (`progress.ts`), labels (`labels.ts`) and the sample changes (`samples.ts`).
+- **`src/shared/`:** `openspec/` holds the types that mirror the CLI's JSON and the panel-worker protocol, imports nothing from outside it, and both runtimes use it. `ui/` holds parts several views draw that know nothing of changes: they take plain values and import nothing outside the folder but `orca`. `lib/` holds `refresh()`.
+- **Data:** the worker answers `openspec.changes` and `openspec.archive` for the worktree focused in Orca. `src/openspec-reader/scan.ts` reads `openspec/changes` by OpenSpec CLI 2.4.1's rules, following no links; `src/shared/openspec/protocol.ts` types both sides. `Change` (`src/shared/openspec/change.ts`) mirrors the CLI's JSON (`openspec list --json`, `openspec status --change <name> --json`) plus the parsed `tasks.md`.
+- **Reading:** the panel shows `src/entities/change/samples.ts` or the worktree's changes (header switch, persisted `dataSource`) via the `panelData` atom; `src/entities/change/data.ts` holds both, and the reads. Reads are numbered; only the newest answer lands. It reads on switching, opening and worktree focus, and a 1 s heartbeat (`src/app/setup.ts`) re-reads 5 beats after the last read; never while hidden, mid-read or on sample data. The archive is read only while the Archived tab shows, with its own state (`archiveData`), so it never holds up the active list.
+- **Keys:** `changeKey()` (`src/entities/change/keys.ts`) is `<name>`, or `archive/<name>` for an archived change; element keys, remembered choices and the open page use it.
+- **Views:** tabs Active, Archived and Specs (a placeholder), persisted in `shownTab`; a change's page shows while `openChange` holds a key. Each page builds its own dashboard cells with `dashboard()` (`src/shared/ui/dashboard.tsx`) and has its own texts: a list page passes the widget its empty state and its reading and failed texts, and a change page draws its own `not-found.tsx` warning. `src/pages/gallery/page.tsx` samples Orca's components; its `iconNames` must list every `IconName`, so `tsc` fails when Orca adds one.
+
+How the layout grows:
+
+1. **A new view** is a new page slice and one entry in the route table: a spec's page, say, or an artifact's view.
+2. **Code starts in the page that uses it.** When a second page needs it, it moves down: a UI block to `widgets/`, data or domain logic to `entities/`, plain parts to `shared/`.
+3. **A new kind of data** gets an entity slice, such as `entities/spec` once the Specs tab reads specs.
+4. **`features/`** is created for the first action used in two places, such as opening an artifact, archiving a change or checking a task.
+5. **A slice with more than five source files** (`index.ts` and tests aside) gets `ui/`, `model/` and `lib/` subfolders.
+6. **The parts that could become packages** (`shared/openspec`, `shared/ui`, `openspec-reader`) keep their narrow imports, and become packages only once a second program needs one.
+7. **Code below `app/` that must navigate** takes a callback. If that spreads, the route atoms move to `shared/routes`.
+
+## Orca limits
+
+- A layout over 5,000 nodes is refused and Orca keeps the last one, so "expand all" expands only what `countThatFit()` (`src/widgets/changes/list.tsx`) says fits: keep its counts in step with how rows draw there and in `details.tsx`.
+- A worker answer over 1 MiB or 10,000 objects is refused: `readArchive()` (`src/openspec-reader/scan.ts`) returns at most the 100 newest archived changes, fewer if needed, and counts the rest.
+
+## Conventions
+
+- More than three arguments: take one object instead (test helpers too).
+- Biome: `@dvashim/biome-config` recommended preset, 120-character lines, `openspec/` skipped (the CLI writes it in its own style). Also on: `noImportCycles` (a cycle can leave a module's atom undefined when the panel loads) and `noReExportAll` (an `index.ts` names what it exports).
+- Lint checks the layer rules: imports go only down, sibling slices don't import each other, and a slice is used only through its `index.ts`. `biome.layers.json`, extended after the preset in `biome.json`, gives `style/noRestrictedImports` an allow-list for each set of files, with a message saying what they may import; test files and `src/testing/` have none. A pattern matches the import as written, whole: `*` is one path segment and also matches `..`, `**` any number (a trailing `/**` needs one), `!` allows again, and the last pattern that matches wins. Between two entries for a file the later one wins, so the entry for `shared/openspec` follows the one for `shared`. One segment after a layer's name reaches only a slice's `index.ts`; the same lists keep Orca's limits: no packages, no `node:*` in panel code, `orca/testing` only in tests, `orca/worker` only in the worker. A new slice, `features/` or a slice's subfolder needs no new entry; a new folder outside the layers does.
+- Don't install Vitest: with `node_modules/vitest` present, `orca plugin test` switches to it.
+- Tests sit next to the code they cover, such as `src/pages/active/page.test.tsx` for the Active page. `src/testing/` holds their fixtures and helpers (`change()`, `worker()`, `mountWith()` and the like), exported from its `index.ts`: a helper moves there once a second test file needs it. Test files and `src/testing/` are exempt from the layer rules.
+- Tests mount the whole panel with `orca/testing`'s `mount`, setting `panelData` or answering requests with `mockHost({ requests })`; `persisted: { plugin: { dataSource: 'worktree' } }` starts on a saved choice. Heartbeat tests step `node:test` mock timers. Tests and `check` see props, not layout: check truncation and spacing in shots at a few widths.
+
+## OpenSpec
+
+- `openspec/specs/<capability>/spec.md` is current behavior: `sidebar-panel`, `panel-data`, `change-list`, `change-page`.
+- A change, `openspec/changes/<name>/`: `.openspec.yaml` (optional `skip_specs: true`), `proposal.md`, `specs/<capability>/spec.md` (deltas), `design.md`, `tasks.md`. Flow: proposal → specs + design → tasks → apply (check off `tasks.md`) → archive (merges deltas into `openspec/specs/`).
+- Use the user-level `openspec-*` skills; archive with `openspec-archive-change`, not `openspec archive`. Edit `openspec/config.yaml` through the `openspec` skill.
 
 ```bash
-openspec list --specs                     # existing capabilities (check before naming a new one)
-openspec list                             # in-flight changes only; does NOT list specs
-openspec show <spec-id> --type spec       # full spec; add --json --no-scenarios for an overview
-openspec new change <kebab-name>          # creates openspec/changes/<name>/.openspec.yaml only
-openspec status --change <name>           # artifact progress and the next step
-openspec instructions <artifact> --change <name> --json   # template + rules for proposal|specs|design|tasks
-openspec validate <name> --strict         # validate one change or spec (--strict also fails on warnings)
-openspec validate --all --strict          # validate everything
-openspec show <name> --json --deltas-only # debug "Change must have at least one delta"
+openspec list --specs                                     # existing capabilities
+openspec status --change <name>                           # artifact progress, next step
+openspec instructions <artifact> --change <name> --json   # template and rules
+openspec validate <name> --strict                         # or --all --strict
+openspec show <name> --json --deltas-only                 # debug "Change must have at least one delta"
 ```
 
-Archive with the `openspec-archive-change` skill rather than `openspec archive`, because the CLI's spec merge is in maintenance mode. The `openspec-*` skills are installed at user level, not in this repo. They cover the whole lifecycle (explore → propose / new + continue → apply → verify → archive), so prefer them for multi-step work. Make edits to `openspec/config.yaml` through the `openspec` skill.
+Rules validation and archive depend on:
 
-## Artifact rules that validation and archive depend on
-
-- Delta specs group requirements under `## ADDED|MODIFIED|REMOVED|RENAMED Requirements`. Each requirement is a `### Requirement: <name>` block written with SHALL/MUST.
-- Scenarios are `#### Scenario: <name>`. The heading needs **exactly four** `#`, and the scenario needs `- **WHEN** …` and `- **THEN** …` steps. A three-`#` heading or a plain bullet fails *silently*. Every requirement needs at least one scenario.
-- A `MODIFIED` block must contain the *entire* requirement copied from `openspec/specs/…`, with the header text matching. Partial content loses detail at archive. Purely additive behavior goes under `ADDED` instead.
-- `REMOVED` entries need `**Reason**` and `**Migration**`.
-- `## Purpose` (50+ chars) goes only in the delta for a *new* capability. Without it, archive leaves a `TBD` placeholder in the new main spec.
-- A change with zero deltas fails validation. Set `skip_specs: true` in its `.openspec.yaml` only when no behavior changes (refactor, tooling, docs), and never invent a requirement just to pass validation.
-- Name each capability after a lasting behavior, in kebab-case (`user-auth`, not `add-login-endpoint`). Reuse an existing capability path rather than creating a near-duplicate.
-- Specs describe observable behavior. Class names, libraries and implementation steps belong in `design.md` or `tasks.md`.
-- Progress in `tasks.md` is parsed from `- [ ] X.Y …` checkboxes. Only an `x` (either case) in the box counts as done; `[~]` and `[-]` read as unfinished.
+- Deltas: `## ADDED|MODIFIED|REMOVED|RENAMED Requirements`; each `### Requirement: <name>` uses SHALL/MUST and has at least one `#### Scenario: <name>` (exactly four `#`, or it is silently dropped) with `- **WHEN**` and `- **THEN**` steps.
+- `MODIFIED` copies the whole requirement from `openspec/specs/`, header matching; additive behavior goes under `ADDED`. `REMOVED` needs `**Reason**` and `**Migration**`.
+- `## Purpose` (50+ chars) only in a new capability's delta; without it archive writes `TBD`.
+- No deltas fails validation: use `skip_specs: true` only when no behavior changes, never an invented requirement.
+- Capabilities: lasting behavior, kebab-case, reuse existing ones. Specs state observable behavior; implementation goes in `design.md`/`tasks.md`.
+- `tasks.md` progress comes from `- [ ] X.Y …` checkboxes; only `x`/`X` counts as done.

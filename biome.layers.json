@@ -1,0 +1,329 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "overrides": [
+    {
+      "includes": ["src/panel.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!./app"],
+                    "message": "src/panel.tsx, the panel's entry, imports only ./app."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/worker.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!node:*", "!node:*/*", "!orca/worker", "!./openspec-reader", "!./shared/openspec"],
+                    "message": "src/worker.ts imports node:*, orca/worker, ./openspec-reader and ./shared/openspec."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/app/**", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../pages/*",
+                      "!../widgets/*",
+                      "!../features/*",
+                      "!../entities/*",
+                      "!../shared/*",
+                      "!orca"
+                    ],
+                    "message": "src/app/ imports its own files, the index.ts of a slice in pages, widgets, features, entities or shared, and orca."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/pages/*/*", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../../widgets/*",
+                      "!../../features/*",
+                      "!../../entities/*",
+                      "!../../shared/*",
+                      "!orca"
+                    ],
+                    "message": "A page imports its own files, the index.ts of a slice in widgets, features, entities or shared, and orca."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/widgets/*/*", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!./**", "!../../features/*", "!../../entities/*", "!../../shared/*", "!orca"],
+                    "message": "A widget imports its own files, the index.ts of a slice in features, entities or shared, and orca."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/features/*/*", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!./**", "!../../entities/*", "!../../shared/*", "!orca"],
+                    "message": "A feature imports its own files, the index.ts of a slice in entities or shared, and orca."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/entities/*/*", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!./**", "!../../shared/*", "!orca"],
+                    "message": "An entity imports its own files, the index.ts of a slice in shared, and orca."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/pages/*/*/**", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../*/**",
+                      "../../**",
+                      "!../../../widgets/*",
+                      "!../../../features/*",
+                      "!../../../entities/*",
+                      "!../../../shared/*",
+                      "!orca"
+                    ],
+                    "message": "A file in a subfolder of a page's slice imports its subfolder's files, the other subfolders of its slice, the index.ts of a slice in widgets, features, entities or shared, and orca."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/widgets/*/*/**", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../*/**",
+                      "../../**",
+                      "!../../../features/*",
+                      "!../../../entities/*",
+                      "!../../../shared/*",
+                      "!orca"
+                    ],
+                    "message": "A file in a subfolder of a widget's slice imports its subfolder's files, the other subfolders of its slice, the index.ts of a slice in features, entities or shared, and orca."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/features/*/*/**", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../*/**",
+                      "../../**",
+                      "!../../../entities/*",
+                      "!../../../shared/*",
+                      "!orca"
+                    ],
+                    "message": "A file in a subfolder of a feature's slice imports its subfolder's files, the other subfolders of its slice, the index.ts of a slice in entities or shared, and orca."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/entities/*/*/**", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!./**", "!../*/**", "../../**", "!../../../shared/*", "!orca"],
+                    "message": "A file in a subfolder of an entity's slice imports its subfolder's files, the other subfolders of its slice, the index.ts of a slice in shared, and orca."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/shared/**", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!./**", "!orca"],
+                    "message": "A folder in shared imports its own files and orca."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/shared/openspec/**", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!./**"],
+                    "message": "shared/openspec imports only its own files: the worker uses it too."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/openspec-reader/**", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!./**", "!node:*", "!node:*/*", "!../shared/openspec"],
+                    "message": "The worker's reader imports its own files, node:* and ../shared/openspec."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

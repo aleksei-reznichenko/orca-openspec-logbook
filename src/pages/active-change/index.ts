@@ -1,0 +1,1 @@
+export { activeChangePage } from './page'

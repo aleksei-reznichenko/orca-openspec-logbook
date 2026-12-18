@@ -3,8 +3,8 @@
 // the focused worktree's `openspec` folder: it writes nothing and starts no process.
 import { stat } from 'node:fs/promises'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { ArchiveAnswer, ChangesAnswer } from './protocol'
-import { readArchive, readChanges } from './scan'
+import { readArchive, readChanges } from './openspec-reader'
+import type { ArchiveAnswer, ChangesAnswer } from './shared/openspec'
 
 /** Whether `path` is a folder: `false` when nothing is there or it is a file. */
 async function isFolder(path: string): Promise<boolean> {

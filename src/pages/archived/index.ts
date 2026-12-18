@@ -1,0 +1,1 @@
+export { archivedPage } from './page'
