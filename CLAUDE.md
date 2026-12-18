@@ -21,6 +21,7 @@ npm run lint                                         # Biome: formatting, lint, 
 npm test                                             # orca plugin test .: every *.test.ts(x), Node + orca/testing
 npm run check                                        # orca plugin check .: renders the panel once; errors, refused layouts, dropped props
 npm run validate                                     # orca plugin validate .
+npm run timing                                       # agent time per OpenSpec change: phases, artifacts, tasks (-- <name> for one)
 orca plugin dev watch . --check --shot .orca/shots   # load into Orca, reload on save
 orca plugin dev request . openspec.changes           # call the worker as the panel does (also openspec.archive)
 orca plugin shot local.openspec-tracker --width 280  # PNG of the live panel in .orca/shots/
@@ -84,6 +85,8 @@ How the layout grows:
 - `openspec/specs/<capability>/spec.md` is current behavior: `sidebar-panel`, `panel-data`, `change-list`, `change-page`.
 - A change, `openspec/changes/<name>/`: `.openspec.yaml` (optional `skip_specs: true`), `proposal.md`, `specs/<capability>/spec.md` (deltas), `design.md`, `tasks.md`. Flow: proposal → specs + design → tasks → apply (check off `tasks.md`) → archive (merges deltas into `openspec/specs/`).
 - Use the user-level `openspec-*` skills; archive with `openspec-archive-change`, not `openspec archive`. Edit `openspec/config.yaml` through the `openspec` skill.
+- **Timing:** the hooks in `.claude/settings.json` run `.claude/hooks/openspec-timing.mjs` on each prompt, OpenSpec skill call, file-changing tool call and turn end. It appends phases (explore, propose, apply, verify, archive), artifact writes and task ticks to `openspec/changes/<name>/timing.jsonl`: commit it with the change; archiving moves it along. A session that starts a phase before its change exists waits in `.orca/openspec-timing/` (also the hook's state and `errors.log`) until a change is worked on; other sessions aren't logged. `npm run timing` reports it. Since the log is a file of the change, it moves the change's last-modified time.
+- During apply, tick each task in `tasks.md` in its own edit as soon as its checks pass: ticks are the only task boundaries the timing sees.
 
 ```bash
 openspec list --specs                                     # existing capabilities

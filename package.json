@@ -9,7 +9,8 @@
     "format": "biome format --write",
     "test": "orca plugin test .",
     "check": "orca plugin check .",
-    "validate": "orca plugin validate ."
+    "validate": "orca plugin validate .",
+    "timing": "node scripts/openspec-timing.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
