@@ -1,5 +1,5 @@
-import { Box, EmptyState, List, ListItem, Text, atom, read, set } from 'orca'
 import type { Atom, OrcaNode } from 'orca'
+import { atom, Box, EmptyState, List, ListItem, read, set, Text } from 'orca'
 import type { Change } from './changes'
 
 /** What a table remembers: its selected row and the rows showing details. */
@@ -40,7 +40,7 @@ export function listRowTable({
   rows,
   state,
   empty,
-  textSize = 'sm'
+  textSize = 'sm',
 }: {
   id: string
   rows: readonly Change[]
@@ -106,9 +106,9 @@ export function listRowTable({
                   <Text size="xs" muted>
                     Details will show up here.
                   </Text>
-                </Box>
+                </Box>,
               ]
-            : [])
+            : []),
         ]
       })}
     </Box>

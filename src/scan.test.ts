@@ -7,11 +7,11 @@ import { artifactStates, parseTasks, readArchive, readChanges, readMetadata } fr
 function outline(text: string): string[][] {
   return parseTasks(text).taskGroups.map((group) => [
     group.title,
-    ...group.tasks.map((task) => `${task.id} ${task.done ? 'x' : '-'} ${task.text}`)
+    ...group.tasks.map((task) => `${task.id} ${task.done ? 'x' : '-'} ${task.text}`),
   ])
 }
 
-test("counts the task lines the CLI counts, and only `x` or `X` as checked", () => {
+test('counts the task lines the CLI counts, and only `x` or `X` as checked', () => {
   const progress = parseTasks(
     [
       '## 1. Marks',
@@ -29,7 +29,7 @@ test("counts the task lines the CLI counts, and only `x` or `X` as checked", () 
       '- [A](https://example.com) is a link, not a task',
       '- [1](./one) is a reference link',
       '- [WIP] has a label of more than one character',
-      '- plain note'
+      '- plain note',
     ].join('\n')
   )
   assert.equal(progress.totalTasks, 11)
@@ -48,7 +48,7 @@ test("counts the task lines the CLI counts, and only `x` or `X` as checked", () 
       ['1.7', false],
       ['1.8', true],
       ['1.9', false],
-      ['1.10', false]
+      ['1.10', false],
     ]
   )
 })
@@ -61,11 +61,12 @@ test('derives the status as `openspec list` does', () => {
 })
 
 test('reads CRLF line endings as LF ones', () => {
-  const text = '# Tasks\n\n## 1. Group\n\n- [x] 1.1 First\n  continued\n- [ ] 1.2 Second\n\n## 2. Next\n- [~] 2.1 Third\n'
+  const text =
+    '# Tasks\n\n## 1. Group\n\n- [x] 1.1 First\n  continued\n- [ ] 1.2 Second\n\n## 2. Next\n- [~] 2.1 Third\n'
   assert.deepEqual(parseTasks(text.replace(/\n/g, '\r\n')), parseTasks(text))
   assert.deepEqual(outline(text.replace(/\n/g, '\r\n')), [
     ['1. Group', '1.1 x First\ncontinued', '1.2 - Second'],
-    ['2. Next', '2.1 - Third']
+    ['2. Next', '2.1 - Third'],
   ])
 })
 
@@ -87,14 +88,14 @@ test('groups tasks under `## ` headings, keeps notes-only groups, and puts earli
     '## 4. Closed heading ##',
     '##No space, so not a heading',
     '    ## Indented four spaces, so not a heading',
-    '- [ ] 4.1 Last'
+    '- [ ] 4.1 Last',
   ].join('\n')
   assert.deepEqual(outline(text), [
     ['Tasks', '0.1 - Before any group'],
     ['1. First', '1.1 x Under the sub-heading, still in the first group', '1.2 - Still in the first group'],
     ['2. Notes only'],
     ['', '3.1 - Under an empty heading'],
-    ['4. Closed heading', '4.1 - Last']
+    ['4. Closed heading', '4.1 - Last'],
   ])
 })
 
@@ -116,7 +117,7 @@ test("joins a task's continuation lines with line breaks, up to where the CLI st
     '* * *',
     '- a note bullet',
     '1. an ordered item',
-    '- [ ] 1.2 another task'
+    '- [ ] 1.2 another task',
   ]
   for (const stop of stops) {
     const text = ['- [ ] 1.1 First line', '  second line', stop, '  not part of the task'].join('\n')
@@ -147,7 +148,7 @@ test('takes the number a task starts with as its id, or else its position in the
     '## 2. More',
     '- [ ] 2.1',
     '  with its text on the next line',
-    '- [ ] Also without a number'
+    '- [ ] Also without a number',
   ].join('\n')
   assert.deepEqual(outline(text), [
     [
@@ -156,9 +157,9 @@ test('takes the number a task starts with as its id, or else its position in the
       '1.2 - With a trailing dot',
       '3 - Without a number',
       '10 - A single number',
-      '5 - 1.5x faster is text, not a number'
+      '5 - 1.5x faster is text, not a number',
     ],
-    ['2. More', '2.1 - with its text on the next line', '7 - Also without a number']
+    ['2. More', '2.1 - with its text on the next line', '7 - Also without a number'],
   ])
 })
 
@@ -172,7 +173,7 @@ test('marks each spec-driven artifact done when its file exists', () => {
     'proposal done',
     'specs done',
     'design done',
-    'tasks done'
+    'tasks done',
   ])
   assert.deepEqual(states([]), ['proposal ready', 'specs blocked', 'design blocked', 'tasks blocked'])
   assert.deepEqual(states(['tasks.md']), ['proposal ready', 'specs blocked', 'design blocked', 'tasks done'])
@@ -182,32 +183,49 @@ test('counts any `*.md` under `specs/` as the specs, outside dot-named folders a
   const specs = (file: string) => states(['proposal.md', file])[1]
   assert.equal(specs('specs/spec.md'), 'specs done')
   assert.equal(specs('specs/a/b/notes.md'), 'specs done')
-  for (const file of ['specs/a/spec.txt', 'specs/.drafts/spec.md', 'specs/a/.spec.md', 'specs.md', 'other/specs/a.md', 'specs']) {
+  for (const file of [
+    'specs/a/spec.txt',
+    'specs/.drafts/spec.md',
+    'specs/a/.spec.md',
+    'specs.md',
+    'other/specs/a.md',
+    'specs',
+  ]) {
     assert.equal(specs(file), 'specs ready', file)
   }
 })
 
 test('makes an artifact ready once what it requires is done, and blocked until then', () => {
   // "Artifacts still to write": the specs entry is ready and the tasks entry blocked.
-  assert.deepEqual(states(['proposal.md', 'design.md']), ['proposal done', 'specs ready', 'design done', 'tasks blocked'])
+  assert.deepEqual(states(['proposal.md', 'design.md']), [
+    'proposal done',
+    'specs ready',
+    'design done',
+    'tasks blocked',
+  ])
   assert.deepEqual(states(['proposal.md']), ['proposal done', 'specs ready', 'design ready', 'tasks blocked'])
   assert.deepEqual(states(['proposal.md', 'specs/a/spec.md']), [
     'proposal done',
     'specs done',
     'design ready',
-    'tasks blocked'
+    'tasks blocked',
   ])
 })
 
 test('skips the specs with `skip_specs: true`, unless spec files exist', () => {
   // "Specs skipped": the specs entry is skipped, and the tasks entry ready, since it blocks nothing.
   const yaml = 'schema: spec-driven\ncreated: 2026-12-16\nskip_specs: true\n'
-  assert.deepEqual(states(['proposal.md', 'design.md'], yaml), ['proposal done', 'specs skipped', 'design done', 'tasks ready'])
+  assert.deepEqual(states(['proposal.md', 'design.md'], yaml), [
+    'proposal done',
+    'specs skipped',
+    'design done',
+    'tasks ready',
+  ])
   assert.deepEqual(states(['proposal.md', 'design.md', 'specs/a/spec.md'], yaml), [
     'proposal done',
     'specs done',
     'design done',
-    'tasks ready'
+    'tasks ready',
   ])
   assert.deepEqual(states([], yaml), ['proposal ready', 'specs skipped', 'design blocked', 'tasks blocked'])
 })
@@ -216,16 +234,22 @@ test('reads `.openspec.yaml` line by line, as spec-driven when it is missing', (
   assert.deepEqual(readMetadata(undefined), { schema: 'spec-driven', skipSpecs: false })
   assert.deepEqual(readMetadata(''), { schema: 'spec-driven', skipSpecs: false })
   assert.deepEqual(readMetadata('created: 2026-12-16\n'), { schema: 'spec-driven', skipSpecs: false })
-  assert.deepEqual(readMetadata('schema: spec-driven\r\nskip_specs: true\r\n'), { schema: 'spec-driven', skipSpecs: true })
+  assert.deepEqual(readMetadata('schema: spec-driven\r\nskip_specs: true\r\n'), {
+    schema: 'spec-driven',
+    skipSpecs: true,
+  })
   assert.deepEqual(readMetadata('schema: "research-first" # a comment\nskip_specs: True'), {
     schema: 'research-first',
-    skipSpecs: true
+    skipSpecs: true,
   })
-  assert.deepEqual(readMetadata("schema: 'spec-driven'\nskip_specs: false"), { schema: 'spec-driven', skipSpecs: false })
+  assert.deepEqual(readMetadata("schema: 'spec-driven'\nskip_specs: false"), {
+    schema: 'spec-driven',
+    skipSpecs: false,
+  })
   // Only a YAML boolean counts, and only a key at the start of a line.
   assert.deepEqual(readMetadata('skip_specs: "true"\n  schema: other\n# schema: other'), {
     schema: 'spec-driven',
-    skipSpecs: false
+    skipSpecs: false,
   })
 })
 
@@ -279,7 +303,7 @@ test('reads one change per folder, leaving out `archive` and plain files', async
       'add-scan/proposal.md': ['# Proposal', 30],
       'add-scan/tasks.md': ['# Tasks\n\n## 1. Scan\n\n- [x] 1.1 Read the folder\n- [ ] 1.2 Parse\n  the tasks\n', 20],
       'try-research/.openspec.yaml': ['schema: research-first\n', 40],
-      'try-research/tasks.md': ['- [x] 1 One\n- [ ] 2 Two\n- [ ] 3 Three\n', 40]
+      'try-research/tasks.md': ['- [x] 1 One\n- [ ] 2 Two\n- [ ] 3 Three\n', 40],
     },
     async (changesDir) => {
       assert.deepEqual(await readChanges(changesDir), [
@@ -293,17 +317,17 @@ test('reads one change per folder, leaving out `archive` and plain files', async
             { id: 'proposal', status: 'done' },
             { id: 'specs', status: 'ready' },
             { id: 'design', status: 'ready' },
-            { id: 'tasks', status: 'done' }
+            { id: 'tasks', status: 'done' },
           ],
           taskGroups: [
             {
               title: '1. Scan',
               tasks: [
                 { id: '1.1', text: 'Read the folder', done: true },
-                { id: '1.2', text: 'Parse\nthe tasks', done: false }
-              ]
-            }
-          ]
+                { id: '1.2', text: 'Parse\nthe tasks', done: false },
+              ],
+            },
+          ],
         },
         // "A change on another schema": its tasks, without artifacts.
         {
@@ -319,11 +343,11 @@ test('reads one change per folder, leaving out `archive` and plain files', async
               tasks: [
                 { id: '1', text: 'One', done: true },
                 { id: '2', text: 'Two', done: false },
-                { id: '3', text: 'Three', done: false }
-              ]
-            }
-          ]
-        }
+                { id: '3', text: 'Three', done: false },
+              ],
+            },
+          ],
+        },
       ])
     }
   )
@@ -337,7 +361,7 @@ test('takes `lastModified` from the newest file at any depth, or from the folder
       'empty/': ['', 15],
       // Only folders, so the change's own folder gives the time.
       'only-folders/specs/': ['', 1],
-      'only-folders/': ['', 25]
+      'only-folders/': ['', 25],
     },
     async (changesDir) => {
       const changes = await readChanges(changesDir)
@@ -346,10 +370,13 @@ test('takes `lastModified` from the newest file at any depth, or from the folder
         [
           ['nested', ago(5).toISOString(), 'no-tasks'],
           ['empty', ago(15).toISOString(), 'no-tasks'],
-          ['only-folders', ago(25).toISOString(), 'no-tasks']
+          ['only-folders', ago(25).toISOString(), 'no-tasks'],
         ]
       )
-      assert.deepEqual(changes[0]?.artifacts.map((artifact) => artifact.status), ['done', 'done', 'ready', 'blocked'])
+      assert.deepEqual(
+        changes[0]?.artifacts.map((artifact) => artifact.status),
+        ['done', 'done', 'ready', 'blocked']
+      )
       assert.deepEqual(changes[1]?.taskGroups, [])
     }
   )
@@ -370,7 +397,7 @@ test('lists the changes newest first, then by name', async () => {
       'b-second/proposal.md': ['', 10],
       'c-newest/proposal.md': ['', 1],
       'a-second/proposal.md': ['', 10],
-      'd-oldest/proposal.md': ['', 100]
+      'd-oldest/proposal.md': ['', 100],
     },
     async (changesDir) => {
       assert.deepEqual(
@@ -411,7 +438,7 @@ test('follows no link, wherever it points, so it reads nothing outside the `open
         ['proposal', 'done'],
         ['specs', 'ready'],
         ['design', 'ready'],
-        ['tasks', 'blocked']
+        ['tasks', 'blocked'],
       ]
     )
     assert.deepEqual(await readChanges(`${changesDir}/../linked-changes`), [])
@@ -438,7 +465,7 @@ test('reads one archived change per folder in `archive`, leaving out dot-named f
       'archive/2026-12-14-add-openspec-panel/design.md': ['# Design', 30],
       'archive/2026-12-14-add-openspec-panel/specs/sidebar-panel/spec.md': ['# Spec', 30],
       'archive/2026-12-14-add-openspec-panel/tasks.md': ['## 1. Panel\n\n- [x] 1.1 Draw it\n- [x] 1.2 Test it\n', 30],
-      'archive/2026-12-15-add-change-list/tasks.md': ['- [x] 1.1 List\n- [x] 1.2 Count\n- [ ] 1.3 Never done\n', 40]
+      'archive/2026-12-15-add-change-list/tasks.md': ['- [x] 1.1 List\n- [x] 1.2 Count\n- [ ] 1.3 Never done\n', 40],
     },
     async (changesDir) => {
       assert.deepEqual(await readArchive(changesDir), {
@@ -454,7 +481,7 @@ test('reads one archived change per folder in `archive`, leaving out dot-named f
               { id: 'proposal', status: 'ready' },
               { id: 'specs', status: 'blocked' },
               { id: 'design', status: 'blocked' },
-              { id: 'tasks', status: 'done' }
+              { id: 'tasks', status: 'done' },
             ],
             taskGroups: [
               {
@@ -462,10 +489,10 @@ test('reads one archived change per folder in `archive`, leaving out dot-named f
                 tasks: [
                   { id: '1.1', text: 'List', done: true },
                   { id: '1.2', text: 'Count', done: true },
-                  { id: '1.3', text: 'Never done', done: false }
-                ]
-              }
-            ]
+                  { id: '1.3', text: 'Never done', done: false },
+                ],
+              },
+            ],
           },
           {
             name: '2026-12-14-add-openspec-panel',
@@ -480,17 +507,20 @@ test('reads one archived change per folder in `archive`, leaving out dot-named f
                 title: '1. Panel',
                 tasks: [
                   { id: '1.1', text: 'Draw it', done: true },
-                  { id: '1.2', text: 'Test it', done: true }
-                ]
-              }
-            ]
-          }
+                  { id: '1.2', text: 'Test it', done: true },
+                ],
+              },
+            ],
+          },
         ],
-        older: 0
+        older: 0,
       })
       // The active changes are read as before: none from `archive`, and none marked archived.
       const active = await readChanges(changesDir)
-      assert.deepEqual(active.map((change) => [change.name, 'archived' in change]), [['add-scan', false]])
+      assert.deepEqual(
+        active.map((change) => [change.name, 'archived' in change]),
+        [['add-scan', false]]
+      )
     }
   )
 })
@@ -505,9 +535,11 @@ test("lists archived changes newest first by their names' dates, then by name, u
     '2026-12-14-add-openspec-panel',
     '2025-12-31-last-year',
     'a-trial',
-    'old-experiment'
+    'old-experiment',
   ]
-  const files = Object.fromEntries(ordered.map((name, i) => [`archive/${name}/proposal.md`, ['', 100 - i] as [string, number]]))
+  const files = Object.fromEntries(
+    ordered.map((name, i) => [`archive/${name}/proposal.md`, ['', 100 - i] as [string, number]])
+  )
   await withChanges(files, async (changesDir) => {
     const names = async () => (await readArchive(changesDir)).changes.map((change) => change.name)
     assert.deepEqual(await names(), ordered)
@@ -538,7 +570,11 @@ test('gives no archived changes when `archive` is missing, or when it or `change
     await symlink(`${outside}/design.md`, `${changesDir}/archive/2026-01-02-inside/design.md`)
     const { changes } = await readArchive(changesDir)
     assert.deepEqual(
-      changes.map((change) => [change.name, change.totalTasks, change.artifacts.find((artifact) => artifact.id === 'design')?.status]),
+      changes.map((change) => [
+        change.name,
+        change.totalTasks,
+        change.artifacts.find((artifact) => artifact.id === 'design')?.status,
+      ]),
       [['2026-01-02-inside', 1, 'blocked']]
     )
     // The same archive, reached through a linked `changes`.
@@ -567,7 +603,10 @@ test('reads the 100 newest archived changes, and only counts the older ones', as
     await chmod(folder(names[100]), 0o000)
     try {
       const { changes, older } = await readArchive(changesDir)
-      assert.deepEqual(changes.map((change) => change.name), names.slice(0, 100))
+      assert.deepEqual(
+        changes.map((change) => change.name),
+        names.slice(0, 100)
+      )
       assert.equal(older, 12)
     } finally {
       await chmod(folder(names[100]), 0o755)
@@ -627,13 +666,20 @@ test('keeps the archived changes within what Orca lets a worker answer, and coun
       const { changes, older } = await readArchive(changesDir)
       kept = changes.length
       assert.ok(kept > 0 && kept < 40, `some of them: ${kept}`)
-      assert.deepEqual(changes.map((change) => change.name), names.slice(0, kept), 'the newest')
+      assert.deepEqual(
+        changes.map((change) => change.name),
+        names.slice(0, kept),
+        'the newest'
+      )
       assert.equal(older, 40 - kept)
       counted = countedByOrca({ kind: 'changes', changes, older })
       assert.ok(counted.bytes <= 1_048_576 && counted.objects <= 10_000, JSON.stringify(counted))
     })
     // With one more like them, the answer would pass the limit kept below Orca's.
-    return { bytes: (counted.bytes * (kept + 1)) / kept > 1_000_000, objects: (counted.objects * (kept + 1)) / kept > 9_500 }
+    return {
+      bytes: (counted.bytes * (kept + 1)) / kept > 1_000_000,
+      objects: (counted.objects * (kept + 1)) / kept > 9_500,
+    }
   }
   // One task of 50,000 bytes each, half as many characters: the bytes run out first.
   assert.deepEqual(await readFull(`- [x] 1.1 ${'é'.repeat(25_000)}\n`), { bytes: true, objects: false })

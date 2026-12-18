@@ -1,57 +1,11 @@
-import { Box, RelativeTime, Separator, Text } from 'orca'
 import type { OrcaNode } from 'orca'
-import { countLabel, currentGroup, progressRow } from './change-list'
-import { changeKey, splitArchiveName } from './changes'
+import { RelativeTime } from 'orca'
+import { currentGroup } from './change-list'
 import type { Change } from './changes'
-
-/** A dashboard's cell: a heading over its value, and how it is sized (see `dashboard`). */
-type Cell = { cell: string; heading: string; value: OrcaNode; width?: number; shrink?: boolean }
-
-/**
- * A dashboard, pinned above a page's scrolling content: a row of `cells` with a vertical line between
- * them, then the `progress` of all the tasks they count. Each cell is a muted 12px heading over its
- * value in 16px text, the largest Orca has.
- *
- * Each cell is as wide as its text, plus an equal share of the room left: in equal cells, a narrow
- * panel would cut the longer ones. "Updated" is sized from 66px instead, room for "59m ago": it
- * counts every second of the first minute, and the lines would move with it. When
- * there is too little room even so, the cells with `shrink` false keep theirs, as a number cut short
- * says nothing. The other cells give some up, and their texts end in an ellipsis.
- *
- * The row is 40px tall, as its two lines are, because Orca's vertical Separator is as tall as the
- * height its row is given. Right under it comes the progress, from edge to edge: the line and the
- * percentage the list shows under a change's artifacts (see `progressRow`). Its row leaves 4px above
- * the line. With a gap of 8px as well, the line would be as far from the cells as from a list below.
- *
- * The page's tabs are right above or below the dashboard, as `tabs` says. On that side, 8px of space
- * come on top of the panel's 8px gap, so that the two stand apart.
- *
- * Keys: `<id>-dashboard` for the dashboard, `<id>-dashboard-<cell>` for each cell and
- * `<id>-dashboard-line-<cell>` for the line before it.
- */
-function dashboard(id: string, cells: readonly Cell[], progress: OrcaNode | null, tabs: 'above' | 'below'): OrcaNode {
-  const space = <Box height={8} shrink={false} />
-  return (
-    <Box key={`${id}-dashboard`} gap="none">
-      {tabs === 'above' ? space : null}
-      <Box direction="row" gap="sm" height={40}>
-        {cells.flatMap(({ cell, heading, value, width, shrink }, index) => [
-          ...(index > 0 ? [<Separator key={`${id}-dashboard-line-${cell}`} orientation="vertical" />] : []),
-          <Box key={`${id}-dashboard-${cell}`} grow shrink={shrink} width={width} minWidth={0} gap="none">
-            <Text size="xs" muted truncate>
-              {heading}
-            </Text>
-            <Text size="md" truncate>
-              {value}
-            </Text>
-          </Box>
-        ])}
-      </Box>
-      {progress}
-      {tabs === 'below' ? space : null}
-    </Box>
-  )
-}
+import { changeKey, splitArchiveName } from './changes'
+import type { DashboardCell } from './components/dashboard'
+import { dashboard } from './components/dashboard'
+import { countLabel } from './components/progress'
 
 /**
  * An archive date as Orca writes its own: "2026-12-17" as "Dec 17", with the year when it isn't the
@@ -75,7 +29,7 @@ function statusLabel({ archived, status }: Change): string {
   const labels: Readonly<Record<string, string>> = {
     complete: 'Done',
     'in-progress': archived ? 'Partial' : 'Ongoing',
-    'no-tasks': 'No tasks'
+    'no-tasks': 'No tasks',
   }
   return labels[status] ?? status
 }
@@ -97,17 +51,21 @@ function statusLabel({ archived, status }: Change): string {
 export function changePageDashboard({ id, change }: { id: string; change: Change }): OrcaNode {
   const { completedTasks: checked, totalTasks: total } = change
   const next = change.archived ? undefined : currentGroup(change)?.tasks.find((task) => !task.done)
-  const cells: Cell[] = [
+  const cells: DashboardCell[] = [
     change.archived
       ? { cell: 'archived', heading: 'Archived', value: archiveDate(splitArchiveName(change.name).date) }
-      : { cell: 'updated', heading: 'Updated', value: <RelativeTime at={Date.parse(change.lastModified)} />, width: 66 },
+      : {
+          cell: 'updated',
+          heading: 'Updated',
+          value: <RelativeTime at={Date.parse(change.lastModified)} />,
+          width: 66,
+        },
     { cell: 'tasks', heading: 'Tasks', value: countLabel(checked, total), shrink: false },
     { cell: 'status', heading: 'Status', value: statusLabel(change) },
-    ...(next ? [{ cell: 'next', heading: 'Next', value: next.id, shrink: false }] : [])
+    ...(next ? [{ cell: 'next', heading: 'Next', value: next.id, shrink: false }] : []),
   ]
-  const progress =
-    total > 0 ? progressRow(`${id}-progress-${changeKey(change)}`, checked, total, { inset: 0, paddingY: 'none' }) : null
-  return dashboard(id, cells, progress, 'below')
+  const progress = total > 0 ? { key: `${id}-progress-${changeKey(change)}`, checked, total } : null
+  return dashboard({ id, cells, progress, tabs: 'below' })
 }
 
 /**
@@ -130,7 +88,7 @@ export function changesDashboard({
   id,
   changes,
   archived,
-  older
+  older,
 }: {
   id: string
   changes: readonly Change[]
@@ -144,15 +102,13 @@ export function changesDashboard({
   const dates = changes.flatMap(({ name }) => splitArchiveName(name).date ?? []).sort()
   const updated = changes.map(({ lastModified }) => Date.parse(lastModified))
   const none = changes.length === 0 ? '–' : undefined
-  const cells: Cell[] = [
+  const cells: DashboardCell[] = [
     archived
       ? { cell: 'archived', heading: 'Last archived', value: none ?? archiveDate(dates[dates.length - 1]) }
       : { cell: 'updated', heading: 'Updated', value: none ?? <RelativeTime at={Math.max(...updated)} />, width: 66 },
     { cell: 'changes', heading: 'Changes', value: `${changes.length + older}`, shrink: false },
     ...(archived ? [] : [{ cell: 'done', heading: 'Done', value: `${complete.length}`, shrink: false }]),
-    { cell: 'tasks', heading: 'Tasks', value: countLabel(checked, total), shrink: false }
+    { cell: 'tasks', heading: 'Tasks', value: countLabel(checked, total), shrink: false },
   ]
-  // 0 of 0 counts as full, so no tasks go in as 0 of 1.
-  const progress = progressRow(`${id}-dashboard-progress`, checked, Math.max(total, 1), { inset: 0, paddingY: 'none' })
-  return dashboard(id, cells, progress, 'above')
+  return dashboard({ id, cells, progress: { key: `${id}-dashboard-progress`, checked, total }, tabs: 'above' })
 }

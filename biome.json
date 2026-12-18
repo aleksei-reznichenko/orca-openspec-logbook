@@ -1,0 +1,10 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "extends": ["@dvashim/biome-config/recommended"],
+  "files": {
+    "includes": ["**", "!openspec"]
+  },
+  "formatter": {
+    "lineWidth": 120
+  }
+}

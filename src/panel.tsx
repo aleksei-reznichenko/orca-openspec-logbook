@@ -1,11 +1,12 @@
-import { Box, Callout, EmptyState, IconButton, Row, Spinner, Text, atom, on, plugin, read, set } from 'orca'
 import type { OrcaNode, PanelContext } from 'orca'
-import { changeKey } from './changes'
-import type { Change } from './changes'
-import { gallery } from './gallery'
-import { changeList, changeListState, changesToggle, tabStrip } from './change-list'
+import { atom, Box, Callout, EmptyState, IconButton, on, plugin, Row, read, Spinner, set, Text } from 'orca'
+import { changeList, changeListState, changesToggle } from './change-list'
 import { changePageArtifacts, changePageContent, changePageTitle } from './change-page'
+import type { Change } from './changes'
+import { changeKey } from './changes'
+import { tabStrip } from './components/tab-strip'
 import { changePageDashboard, changesDashboard } from './dashboard'
+import { gallery } from './gallery'
 import type { ArchiveAnswer, ChangesAnswer } from './protocol'
 import { refresh, refreshing } from './refresh'
 import { sampleArchivedChanges, sampleChanges } from './sample-changes'
@@ -40,7 +41,7 @@ type Tab = 'active' | 'archived' | 'specs'
 const tabs: readonly { id: Tab; name: string }[] = [
   { id: 'active', name: 'Active' },
   { id: 'archived', name: 'Archived' },
-  { id: 'specs', name: 'Specs' }
+  { id: 'specs', name: 'Specs' },
 ]
 
 /**
@@ -55,7 +56,7 @@ const shownTab = atom<Tab>('shownTab', 'active', { persist: 'plugin' })
  */
 export const panelData = atom<{ changes: readonly Change[]; archive: readonly Change[] }>({
   changes: sampleChanges,
-  archive: sampleArchivedChanges
+  archive: sampleArchivedChanges,
 })
 
 /**
@@ -270,7 +271,7 @@ function switchData(): void {
 const emptyReasons: Record<Exclude<ChangesAnswer['kind'], 'changes'>, string> = {
   'no-worktree': 'Open a worktree to see its changes.',
   'no-openspec': 'This worktree has no openspec folder.',
-  remote: "Changes in remote worktrees can't be read yet."
+  remote: "Changes in remote worktrees can't be read yet.",
 }
 
 /**
@@ -299,7 +300,9 @@ function tabDashboard(tab: Tab): OrcaNode[] {
   const { changes, archive } = read(panelData)
   const archived = tab === 'archived'
   const { kind, older } = listState(archived)
-  return kind === 'changes' ? [changesDashboard({ id: 'changes', changes: archived ? archive : changes, archived, older })] : []
+  return kind === 'changes'
+    ? [changesDashboard({ id: 'changes', changes: archived ? archive : changes, archived, older })]
+    : []
 }
 
 /**
@@ -332,7 +335,7 @@ function changesContent(archived: boolean): OrcaNode {
         older,
         state: changesList,
         onOpen: (key) => set(openChange, key),
-        onSwitchArchive: () => showTab(archived ? 'active' : 'archived')
+        onSwitchArchive: () => showTab(archived ? 'active' : 'archived'),
       })
     ) : (
       <EmptyState key="changes-empty" title="Nothing to show yet" description={emptyReasons[kind]} />
@@ -344,7 +347,7 @@ function changesContent(archived: boolean): OrcaNode {
         <Callout key="changes-error" tone="warning" icon="warning" title={failed}>
           <Text size="xs">{error}</Text>
         </Callout>,
-        ...(content ? [content] : [])
+        ...(content ? [content] : []),
       ]}
     </Box>
   )
@@ -369,15 +372,7 @@ export default function Panel() {
   // returns to; on the main layout, "Sample" while the sample changes show, and otherwise "Worktree"
   // while Orca names the focused worktree; none under the component gallery, or while the
   // worktree's changes show and no worktree is named.
-  const section = pageShown
-    ? 'Changes'
-    : galleryShown
-      ? ''
-      : sampleShown
-        ? 'Sample'
-        : worktree !== ''
-          ? 'Worktree'
-          : ''
+  const section = pageShown ? 'Changes' : galleryShown ? '' : sampleShown ? 'Sample' : worktree !== '' ? 'Worktree' : ''
   const header = (
     <Row key="header" justify="between">
       {/* The title and the buttons keep their size when the row runs short of room. */}
@@ -465,7 +460,7 @@ export default function Panel() {
       key: openKey,
       change,
       state: changesList,
-      onBack: () => set(openChange, '')
+      onBack: () => set(openChange, ''),
     })
     const body = (
       <Box key="change-page-body" grow scroll="y">
@@ -482,7 +477,7 @@ export default function Panel() {
           ...(change && change.artifacts.length > 0
             ? [changePageArtifacts({ id: 'change-page', change, state: changesList })]
             : []),
-          body
+          body,
         ]}
       </Box>
     )
@@ -504,7 +499,7 @@ export default function Panel() {
             <Text size="md" truncate>
               {titleText}
             </Text>
-          </Box>
+          </Box>,
         ]
   const tab = read(shownTab)
   const listed = { active: changes, archived: archive, specs: [] }[tab]
@@ -516,8 +511,8 @@ export default function Panel() {
       slotKey: `tab-slot-${id}`,
       name,
       current: id === tab,
-      onPress: () => showTab(id)
-    }))
+      onPress: () => showTab(id),
+    })),
   })
   // Each tab scrolls in a body of its own, so a press opens another one at its top.
   const body = (

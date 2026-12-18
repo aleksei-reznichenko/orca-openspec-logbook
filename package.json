@@ -1,0 +1,19 @@
+{
+  "name": "openspec-tracker",
+  "private": true,
+  "scripts": {
+    "types": "orca plugin types .",
+    "typecheck": "tsc -p .",
+    "lint": "biome check",
+    "lint:fix": "biome check --write",
+    "format": "biome format --write",
+    "test": "orca plugin test .",
+    "check": "orca plugin check .",
+    "validate": "orca plugin validate ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@dvashim/biome-config": "1.23.0",
+    "typescript": "7.1.2"
+  }
+}

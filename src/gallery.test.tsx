@@ -1,5 +1,5 @@
-import { assert, mount, test } from 'orca/testing'
 import type { TestElement, TestPanel, TestQuery, TreeSnapshot } from 'orca/testing'
+import { assert, mount, test } from 'orca/testing'
 import { galleryNames, iconNames } from './gallery'
 import * as panel from './panel'
 
@@ -31,12 +31,22 @@ async function mountGallery(): Promise<TestPanel> {
 
 /** The drawn nodes under the one keyed `key` (itself included) that pass `match`. Unlike find and
  *  findAll, the drawn tree also holds layout boxes. */
-function nodesUnder(node: TreeSnapshot | string | null, key: string, match: (node: TreeSnapshot) => boolean, inside = false): TreeSnapshot[] {
+function nodesUnder({
+  node,
+  key,
+  match,
+  inside = false,
+}: {
+  node: TreeSnapshot | string | null
+  key: string
+  match: (node: TreeSnapshot) => boolean
+  inside?: boolean
+}): TreeSnapshot[] {
   if (node === null || typeof node === 'string') return []
   const within = inside || node.key === key
   return [
     ...(within && match(node) ? [node] : []),
-    ...(node.children ?? []).flatMap((child) => nodesUnder(child, key, match, within))
+    ...(node.children ?? []).flatMap((child) => nodesUnder({ node: child, key, match, inside: within })),
   ]
 }
 
@@ -54,9 +64,17 @@ test('shows every catalog component under its name, without warnings', async () 
 test('opens folders and selects files in the hand-built tree', async () => {
   const view = await mountGallery()
   const tree = () => view.find({ testId: 'gallery-Tree, hand-built at 12px' })?.text ?? ''
-  assert.equal(tree(), 'Tree, hand-built at 12px openspec changes add-view-switcher 0/8 add-openspec-panel 16/16 specs', 'openspec and changes start open')
+  assert.equal(
+    tree(),
+    'Tree, hand-built at 12px openspec changes add-view-switcher 0/8 add-openspec-panel 16/16 specs',
+    'openspec and changes start open'
+  )
   await view.press({ type: 'Button', text: 'specs' })
-  assert.equal(tree(), 'Tree, hand-built at 12px openspec changes add-view-switcher 0/8 add-openspec-panel 16/16 specs sidebar-panel', 'specs opens')
+  assert.equal(
+    tree(),
+    'Tree, hand-built at 12px openspec changes add-view-switcher 0/8 add-openspec-panel 16/16 specs sidebar-panel',
+    'specs opens'
+  )
   await view.press({ type: 'Button', text: 'changes' })
   assert.equal(tree(), 'Tree, hand-built at 12px openspec changes specs sidebar-panel', 'changes closes')
   await view.press({ type: 'Button', text: 'sidebar-panel' })
@@ -70,20 +88,35 @@ test('opens and closes folders from chevrons or names, and opens files by name, 
   const view = await mountGallery()
   const title = 'Tree, chevron and link at 12px'
   const tree = () => view.find({ testId: `gallery-${title}` })?.text ?? ''
-  assert.equal(tree(), `${title} openspec changes ○ add-view-switcher 0/8 ● add-openspec-panel 16/16 specs`, 'openspec and changes start open')
+  assert.equal(
+    tree(),
+    `${title} openspec changes ○ add-view-switcher 0/8 ● add-openspec-panel 16/16 specs`,
+    'openspec and changes start open'
+  )
   await pressIn(view, title, { type: 'IconButton', label: 'Expand specs' })
-  assert.equal(tree(), `${title} openspec changes ○ add-view-switcher 0/8 ● add-openspec-panel 16/16 specs ○ sidebar-panel`, 'the chevron opens specs')
+  assert.equal(
+    tree(),
+    `${title} openspec changes ○ add-view-switcher 0/8 ● add-openspec-panel 16/16 specs ○ sidebar-panel`,
+    'the chevron opens specs'
+  )
   await view.press({ type: 'Link', text: 'changes' })
   assert.equal(tree(), `${title} openspec changes specs ○ sidebar-panel`, 'the name closes changes')
   await view.press({ type: 'Link', text: 'sidebar-panel' })
-  assert.equal(tree(), `${title} openspec changes specs ○ sidebar-panel Opened: sidebar-panel`, 'a file name opens the file')
+  assert.equal(
+    tree(),
+    `${title} openspec changes specs ○ sidebar-panel Opened: sidebar-panel`,
+    'a file name opens the file'
+  )
   assert.equal(oneIn(view, title, { type: 'IconButton', label: 'Expand sidebar-panel' }), null, 'files have no chevron')
   // Visible files now: sidebar-panel (no count) only, since changes is closed. Open it again to
   // see one file that is done and one that is not.
   await pressIn(view, title, { type: 'IconButton', label: 'Expand changes' })
   const circles = allIn(view, title, { type: 'Text', text: '○' })
   assert.equal(circles.length, 2, 'add-view-switcher 0/8 and sidebar-panel (no count) show a circle')
-  assert.ok(circles.every((circle) => circle.props.muted === true), 'the circles are muted')
+  assert.ok(
+    circles.every((circle) => circle.props.muted === true),
+    'the circles are muted'
+  )
   assert.equal(oneIn(view, title, { type: 'IconButton', label: 'File' }), null, 'files have no icon button')
   const dots = allIn(view, title, { type: 'Text', text: '●' })
   assert.equal(dots.length, 1, 'only the done file shows a filled dot')
@@ -99,17 +132,27 @@ test("shows and hides a file's details from the expander after its count", async
   const tree = () => view.find({ testId: `gallery-${title}` })?.text ?? ''
   const closed = `${title} openspec changes ○ add-view-switcher 0/8 ● add-openspec-panel 16/16 specs`
   assert.equal(tree(), closed, 'details start closed')
-  assert.equal(oneIn(view, title, { type: 'IconButton', label: 'Show details for add-view-switcher' })?.props.icon, 'expand')
+  assert.equal(
+    oneIn(view, title, { type: 'IconButton', label: 'Show details for add-view-switcher' })?.props.icon,
+    'expand'
+  )
   await pressIn(view, title, { type: 'IconButton', label: 'Show details for add-view-switcher' })
   assert.equal(
     tree(),
     `${title} openspec changes ○ add-view-switcher 0/8 Details will show up here. ● add-openspec-panel 16/16 specs`,
     'the placeholder opens under add-view-switcher only'
   )
-  assert.equal(oneIn(view, title, { type: 'IconButton', label: 'Hide details for add-view-switcher' })?.props.icon, 'collapse')
+  assert.equal(
+    oneIn(view, title, { type: 'IconButton', label: 'Hide details for add-view-switcher' })?.props.icon,
+    'collapse'
+  )
   await pressIn(view, title, { type: 'IconButton', label: 'Hide details for add-view-switcher' })
   assert.equal(tree(), closed, 'details close again')
-  assert.equal(oneIn(view, title, { type: 'IconButton', label: 'Show details for changes' }), null, 'folders have no details expander')
+  assert.equal(
+    oneIn(view, title, { type: 'IconButton', label: 'Show details for changes' }),
+    null,
+    'folders have no details expander'
+  )
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -146,7 +189,10 @@ test('opens folders and selects files from their rows, and shows details, in the
   assert.equal(oneIn(view, title, { type: 'Text', text: 'changes' })?.props.size, 'sm')
   assert.equal(oneIn(view, title, { type: 'Text', text: '0/8' })?.props.size, 'xs')
   // Each row's content is 20px tall, so its text centres on the chevron Orca sets 2px down.
-  assert.equal(nodesUnder(view.tree(), `gallery-${title}`, (node) => node.props?.height === 20).length, rows.length)
+  assert.equal(
+    nodesUnder({ node: view.tree(), key: `gallery-${title}`, match: (node) => node.props?.height === 20 }).length,
+    rows.length
+  )
   // The only buttons outside the rows are the files' details expanders.
   assert.deepEqual(
     allIn(view, title, { type: 'IconButton' }).map((button) => button.key),
@@ -165,12 +211,20 @@ test('opens folders and selects files from their rows, and shows details, in the
   assert.notEqual(view.find({ testId: 'list-item-specs' })?.props.current, true, 'a folder is never selected')
   await view.press({ testId: 'list-item-changes' })
   await view.press({ testId: 'list-item-add-view-switcher' })
-  assert.equal(view.find({ testId: 'list-item-add-view-switcher' })?.props.current, true, 'selecting another file moves the fill')
+  assert.equal(
+    view.find({ testId: 'list-item-add-view-switcher' })?.props.current,
+    true,
+    'selecting another file moves the fill'
+  )
   assert.notEqual(view.find({ testId: 'list-item-sidebar-panel' })?.props.current, true)
 
   assert.equal(view.find({ testId: 'list-details-add-view-switcher' })?.props.icon, 'expand')
   await view.press({ testId: 'list-details-add-view-switcher' })
-  assert.match(tree(), /add-view-switcher 0\/8 Details will show up here\. ● add-openspec-panel/, 'details open under the file')
+  assert.match(
+    tree(),
+    /add-view-switcher 0\/8 Details will show up here\. ● add-openspec-panel/,
+    'details open under the file'
+  )
   assert.equal(view.find({ testId: 'list-details-add-view-switcher' })?.props.icon, 'collapse')
   await view.press({ testId: 'list-details-add-view-switcher' })
   assert.ok(!tree().includes('Details will show up here'), 'details close again')
@@ -184,8 +238,16 @@ test('shows every icon in an icon button, with its name', async () => {
   const title = 'Icons, each in an IconButton'
   const buttons = allIn(view, title, { type: 'IconButton' })
   assert.equal(iconNames.length, 55)
-  assert.deepEqual(buttons.map((button) => button.props.icon), [...iconNames], 'one button per icon, in order')
-  assert.deepEqual(buttons.map((button) => button.label), [...iconNames], 'each labelled with its name')
+  assert.deepEqual(
+    buttons.map((button) => button.props.icon),
+    [...iconNames],
+    'one button per icon, in order'
+  )
+  assert.deepEqual(
+    buttons.map((button) => button.label),
+    [...iconNames],
+    'each labelled with its name'
+  )
   assert.deepEqual(
     allIn(view, title, { type: 'Text' }).map((text) => text.text),
     [title, ...iconNames],
@@ -203,10 +265,16 @@ test('selects rows and opens their details in the list-row table', async () => {
   const selection = () => rows().map((row) => row.props.current === true)
   const icons = () => rows().map((row) => row.props.icon)
   const table = () => view.find({ testId: 'list-table-table' })?.text ?? ''
-  assert.ok(view.find({ testId: 'list-table-table' })?.path.includes('/gallery-Table, list rows at 12px/'), 'in its gallery sample')
+  assert.ok(
+    view.find({ testId: 'list-table-table' })?.path.includes('/gallery-Table, list rows at 12px/'),
+    'in its gallery sample'
+  )
   assert.equal(view.find({ testId: 'list-table-head' }), null, 'it has no header row')
   assert.ok(table().startsWith('add-view-switcher 0/0 ○'), 'so it starts with its first row')
-  assert.deepEqual(rows().map((row) => row.key), keys.map((key) => `list-table-${key}`))
+  assert.deepEqual(
+    rows().map((row) => row.key),
+    keys.map((key) => `list-table-${key}`)
+  )
   assert.deepEqual(
     rows().map((row) => row.text),
     ['add-view-switcher 0/0 ○', 'add-openspec-panel 16/16 ●', 'add-data-worker 2/11 ○', 'update-readme 0/2 ○'],
@@ -216,17 +284,28 @@ test('selects rows and opens their details in the list-row table', async () => {
   assert.deepEqual(
     view
       .findAll({ type: 'Text' })
-      .filter((text) => text.path.includes('list-table-add-openspec-panel') && ['add-openspec-panel', '16/16', '●'].includes(text.text))
+      .filter(
+        (text) =>
+          text.path.includes('list-table-add-openspec-panel')
+          && ['add-openspec-panel', '16/16', '●'].includes(text.text)
+      )
       .map((text) => [text.text, text.props.size]),
-    [['add-openspec-panel', 'xs'], ['16/16', 'xs'], ['●', 'xs']]
+    [
+      ['add-openspec-panel', 'xs'],
+      ['16/16', 'xs'],
+      ['●', 'xs'],
+    ]
   )
   // Each row starts with Orca's list-row icon: a chevron, pointing right while its details are
   // closed. The table has no buttons.
   assert.deepEqual(icons(), ['next', 'next', 'next', 'next'])
-  assert.deepEqual(view.findAll({ type: 'IconButton' }).filter((button) => button.path.includes('/list-table-table/')), [])
+  assert.deepEqual(
+    view.findAll({ type: 'IconButton' }).filter((button) => button.path.includes('/list-table-table/')),
+    []
+  )
   // Orca sets a row's icon 2px down, centred 10px down; 20px of content centres the text there too.
   assert.equal(
-    nodesUnder(view.tree(), 'list-table-table', (node) => node.props?.height === 20).length,
+    nodesUnder({ node: view.tree(), key: 'list-table-table', match: (node) => node.props?.height === 20 }).length,
     4,
     "each row's text is centred on its chevron"
   )
@@ -235,10 +314,18 @@ test('selects rows and opens their details in the list-row table', async () => {
   await view.press({ testId: 'list-table-add-openspec-panel' })
   assert.deepEqual(selection(), [false, true, false, false], 'a pressed row is selected')
   assert.deepEqual(icons(), ['next', 'expand', 'next', 'next'], 'its chevron points down')
-  assert.match(table(), /add-openspec-panel 16\/16 ● Details will show up here\. add-data-worker/, 'the details open under that row')
+  assert.match(
+    table(),
+    /add-openspec-panel 16\/16 ● Details will show up here\. add-data-worker/,
+    'the details open under that row'
+  )
   // An empty 32px spacer (the row's 8px padding, its 16px icon, an 8px gap) lines the details up
   // with the name.
-  const spacers = nodesUnder(view.tree(), 'list-table-table', (node) => node.props?.width === 32 && !node.children?.length)
+  const spacers = nodesUnder({
+    node: view.tree(),
+    key: 'list-table-table',
+    match: (node) => node.props?.width === 32 && !node.children?.length,
+  })
   assert.equal(spacers.length, 1, 'lined up with the name')
 
   // Each row's details open on their own; a press on an open row closes them and keeps it selected.
@@ -260,22 +347,28 @@ test('selects rows and opens their details in the list-row table', async () => {
 
 test("sorts the Changes view's rows in Orca's Table", async () => {
   const view = await mountGallery()
-  const table = () => oneIn(view, "Table, Orca's own", { type: 'Table' })
-  assert.ok(table(), "Orca's Table is shown")
+  const table = () => {
+    const found = oneIn(view, "Table, Orca's own", { type: 'Table' })
+    assert.ok(found, "Orca's Table is shown")
+    return found
+  }
   assert.deepEqual(
-    view.rowsOf(table()!),
+    view.rowsOf(table()),
     ['add-view-switcher', 'add-openspec-panel', 'add-data-worker', 'update-readme'],
     'newest first'
   )
-  await view.sort(table()!, 'name')
+  await view.sort(table(), 'name')
   assert.deepEqual(
-    view.rowsOf(table()!),
+    view.rowsOf(table()),
     ['add-data-worker', 'add-openspec-panel', 'add-view-switcher', 'update-readme'],
     'a header click sorts by name'
   )
-  assert.equal(view.find({ testId: 'gallery-Table, built from list rows' }), null, 'the list-row table is in the Changes view, not here')
+  assert.equal(
+    view.find({ testId: 'gallery-Table, built from list rows' }),
+    null,
+    'the list-row table is in the Changes view, not here'
+  )
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
 })
-

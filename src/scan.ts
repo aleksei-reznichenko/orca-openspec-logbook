@@ -1,8 +1,8 @@
 // Reads a worktree's OpenSpec changes as the `openspec` CLI would report them, without running it.
 // Only src/worker.ts imports this file: the panel can't read files.
-import { lstat, readFile, readdir, type Stats } from 'node:fs/promises'
-import { splitArchiveName } from './changes'
+import { lstat, readdir, readFile, type Stats } from 'node:fs/promises'
 import type { ArtifactStatus, Change, Task, TaskGroup } from './changes'
+import { splitArchiveName } from './changes'
 
 /**
  * A task line, copied from OpenSpec CLI 2.4.1 (`dist/utils/task-progress.js`, `TASK_LINE_PATTERN`):
@@ -26,7 +26,7 @@ const TASK_TEXT_BREAK_PATTERN = new RegExp(
     /^\s*<[!?]/,
     /^\s*(?:=+|-+)\s*$/,
     /^\s*([-*_])(?:\s*\1){2,}\s*$/,
-    /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)/
+    /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)/,
   ]
     .map((part) => part.source)
     .join('|')
@@ -78,7 +78,7 @@ export function parseTasks(text: string): TaskProgress {
       task = {
         id: number ? number[1] : String(count),
         text: number ? description.slice(number[0].length) : description,
-        done: (match[1] ?? '').toLowerCase() === 'x'
+        done: (match[1] ?? '').toLowerCase() === 'x',
       }
       if (!group) {
         group = { title: 'Tasks', tasks: [] }
@@ -98,7 +98,7 @@ export function parseTasks(text: string): TaskProgress {
     taskGroups: groups,
     completedTasks,
     totalTasks: tasks.length,
-    status: tasks.length === 0 ? 'no-tasks' : completedTasks === tasks.length ? 'complete' : 'in-progress'
+    status: tasks.length === 0 ? 'no-tasks' : completedTasks === tasks.length ? 'complete' : 'in-progress',
   }
 }
 
@@ -136,7 +136,7 @@ const SPEC_DRIVEN_ARTIFACTS: readonly { id: string; requires: readonly string[];
   { id: 'proposal', requires: [], done: (file) => file === 'proposal.md' },
   { id: 'specs', requires: ['proposal'], done: (file) => /^specs\/(?:[^/.][^/]*\/)*[^/.][^/]*\.md$/.test(file) },
   { id: 'design', requires: ['proposal'], done: (file) => file === 'design.md' },
-  { id: 'tasks', requires: ['specs', 'design'], done: (file) => file === 'tasks.md' }
+  { id: 'tasks', requires: ['specs', 'design'], done: (file) => file === 'tasks.md' },
 ]
 
 /**
@@ -146,9 +146,14 @@ const SPEC_DRIVEN_ARTIFACTS: readonly { id: string; requires: readonly string[];
  * counts as done for what requires it and shows as `skipped`, unless its files exist. A schema
  * other than spec-driven gives no artifacts: the panel doesn't know its artifacts.
  */
-export function artifactStates(files: readonly string[], metadata: ChangeMetadata): { id: string; status: ArtifactStatus }[] {
+export function artifactStates(
+  files: readonly string[],
+  metadata: ChangeMetadata
+): { id: string; status: ArtifactStatus }[] {
   if (metadata.schema !== 'spec-driven') return []
-  const done = new Set(SPEC_DRIVEN_ARTIFACTS.filter((artifact) => files.some(artifact.done)).map((artifact) => artifact.id))
+  const done = new Set(
+    SPEC_DRIVEN_ARTIFACTS.filter((artifact) => files.some(artifact.done)).map((artifact) => artifact.id)
+  )
   const skipped = metadata.skipSpecs && !done.has('specs')
   const complete = new Set(skipped ? [...done, 'specs'] : done)
   return SPEC_DRIVEN_ARTIFACTS.map((artifact) => ({
@@ -160,7 +165,7 @@ export function artifactStates(files: readonly string[], metadata: ChangeMetadat
           ? 'done'
           : artifact.requires.every((id) => complete.has(id))
             ? 'ready'
-            : 'blocked'
+            : 'blocked',
   }))
 }
 
@@ -234,7 +239,7 @@ async function readChange(changesDir: string, name: string): Promise<Change | un
       lastModified: new Date(lastModified).toISOString(),
       status: tasks.status,
       artifacts: artifactStates(files, metadata),
-      taskGroups: tasks.taskGroups
+      taskGroups: tasks.taskGroups,
     }
   } catch (error) {
     if (isGone(error)) return undefined
@@ -271,9 +276,7 @@ async function readFolders(dir: string, names: readonly string[]): Promise<Chang
 export async function readChanges(changesDir: string): Promise<Change[]> {
   const names = (await listFolders(changesDir)).filter((name) => name !== 'archive')
   const changes = await readFolders(changesDir, names)
-  return changes.sort(
-    (a, b) => Date.parse(b.lastModified) - Date.parse(a.lastModified) || a.name.localeCompare(b.name)
-  )
+  return changes.sort((a, b) => Date.parse(b.lastModified) - Date.parse(a.lastModified) || a.name.localeCompare(b.name))
 }
 
 /** The most archived changes one read gives: the list draws a row for each. */

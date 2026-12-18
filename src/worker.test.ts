@@ -18,7 +18,7 @@ function row(id: string, path: string, hostId: string | null = 'local') {
 /** The worker over a host focused on `context`, listing `rows`. */
 function mountOver(context: unknown, rows: unknown[] = [], truncated = false) {
   const host = mockHost({
-    results: { 'workspace.readContext': context, 'workspace.list': { workspaces: rows, truncated } }
+    results: { 'workspace.readContext': context, 'workspace.list': { workspaces: rows, truncated } },
   })
   return mountWorker(main, { host })
 }
@@ -56,7 +56,9 @@ test('answers no-worktree, and logs it, when the workspace list has no row for t
   for (const request of requests) assert.deepEqual(await worker.request(request), { kind: 'no-worktree' })
   assert.deepEqual(
     worker.logs,
-    requests.map((request) => `${request}: workspace.list has no workspace identity:app::/gone (the list was cut short)`)
+    requests.map(
+      (request) => `${request}: workspace.list has no workspace identity:app::/gone (the list was cut short)`
+    )
   )
   await worker.deactivate()
 })
@@ -83,19 +85,19 @@ test('answers no-openspec when the worktree has no `openspec` folder', async () 
   })
 })
 
-test("answers the changes of a worktree on this machine, and none while `openspec` has no `changes` folder", async () => {
+test('answers the changes of a worktree on this machine, and none while `openspec` has no `changes` folder', async () => {
   await withWorktree(
     {
       'openspec/changes/add-scan/proposal.md': '# Proposal',
       'openspec/changes/add-scan/tasks.md': '## 1. Scan\n- [x] 1.1 Read\n- [ ] 1.2 Parse\n',
-      'openspec/changes/archive/2026-01-01-old/tasks.md': '- [ ] 1.1 Archived\n'
+      'openspec/changes/archive/2026-01-01-old/tasks.md': '- [ ] 1.1 Archived\n',
     },
     async (path) => {
       // `local`, or no host at all, as for a folder of a project group on this machine.
       for (const hostId of ['local', null]) {
         const worker = await mountOver(focused('identity:app::wt'), [
           row('identity:app::other', '/elsewhere'),
-          row('identity:app::wt', path, hostId)
+          row('identity:app::wt', path, hostId),
         ])
         const answer = await worker.request('openspec.changes')
         assert.equal(answer.kind, 'changes')
@@ -123,7 +125,10 @@ test("rejects with the error's message when it can't read a folder", async () =>
     try {
       const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
       // Orca hands the panel this message as an `action_failed` error.
-      await assert.rejects(worker.request('openspec.changes'), /^Error: EACCES: permission denied, scandir '.*\/openspec\/changes'$/)
+      await assert.rejects(
+        worker.request('openspec.changes'),
+        /^Error: EACCES: permission denied, scandir '.*\/openspec\/changes'$/
+      )
       await worker.deactivate()
     } finally {
       await chmod(changes, 0o755)
@@ -136,22 +141,34 @@ test("answers a worktree's archived changes, with how many older ones are left o
     {
       'openspec/changes/add-scan/tasks.md': '- [ ] 1.1 Not archived\n',
       'openspec/changes/archive/2026-01-01-old/tasks.md': '- [x] 1.1 Done\n- [ ] 1.2 Left\n',
-      'openspec/changes/archive/2026-01-02-newer/proposal.md': '# Proposal'
+      'openspec/changes/archive/2026-01-02-newer/proposal.md': '# Proposal',
     },
     async (path) => {
       const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
       const answer = await worker.request('openspec.archive')
       assert.deepEqual(
         answer.kind === 'changes'
-          ? [answer.changes.map((change) => [change.name, change.archived, change.completedTasks, change.totalTasks]), answer.older]
+          ? [
+              answer.changes.map((change) => [change.name, change.archived, change.completedTasks, change.totalTasks]),
+              answer.older,
+            ]
           : answer,
-        [[['2026-01-02-newer', true, 0, 0], ['2026-01-01-old', true, 1, 2]], 0]
+        [
+          [
+            ['2026-01-02-newer', true, 0, 0],
+            ['2026-01-01-old', true, 1, 2],
+          ],
+          0,
+        ]
       )
       await worker.deactivate()
     }
   )
   // One more than an answer holds (see src/scan.test.ts).
-  const many = Array.from({ length: 101 }, (_, i) => [`openspec/changes/archive/change-${i}/tasks.md`, '- [x] 1.1 Done\n'])
+  const many = Array.from({ length: 101 }, (_, i) => [
+    `openspec/changes/archive/change-${i}/tasks.md`,
+    '- [x] 1.1 Done\n',
+  ])
   await withWorktree(Object.fromEntries(many), async (path) => {
     const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
     const answer = await worker.request('openspec.archive')
@@ -169,14 +186,17 @@ test("still answers the active changes when it can't read the archive", async ()
   await withWorktree(
     {
       'openspec/changes/add-scan/tasks.md': '- [ ] 1.1 Task\n',
-      'openspec/changes/archive/2026-01-01-old/tasks.md': '- [x] 1.1 Done\n'
+      'openspec/changes/archive/2026-01-01-old/tasks.md': '- [x] 1.1 Done\n',
     },
     async (path) => {
       const archive = `${path}/openspec/changes/archive`
       await chmod(archive, 0o000)
       try {
         const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
-        await assert.rejects(worker.request('openspec.archive'), /^Error: EACCES: permission denied, scandir '.*\/openspec\/changes\/archive'$/)
+        await assert.rejects(
+          worker.request('openspec.archive'),
+          /^Error: EACCES: permission denied, scandir '.*\/openspec\/changes\/archive'$/
+        )
         const answer = await worker.request('openspec.changes')
         assert.deepEqual(answer.kind === 'changes' ? answer.changes.map((change) => change.name) : answer, ['add-scan'])
         await worker.deactivate()

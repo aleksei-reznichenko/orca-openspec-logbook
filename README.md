@@ -6,10 +6,11 @@ The panel opens on sample changes. The database button in its header switches it
 
 ## Develop
 
-The panel is written in TSX and the worker in TypeScript. Orca transpiles `src/panel.tsx` and `src/worker.ts` when it loads them, so there is no build step and no build folder: edit, save, and the plugin reloads. `orca plugin types .` (also run by `orca plugin dev watch`) writes the editor typings to `.orca/types/`, which `tsconfig.json` extends; run `npx -p typescript tsc -p .` to type-check (a bare `npx tsc` fetches the outdated `tsc` package instead of TypeScript). `orca plugin test .` runs the `*.test.ts(x)` files in Node with `orca/testing`, and `orca plugin check .` renders the panel once and reports errors with file:line. Import only `orca` and relative files.
+The panel is written in TSX and the worker in TypeScript. Orca transpiles `src/panel.tsx` and `src/worker.ts` when it loads them, so there is no build step and no build folder: edit, save, and the plugin reloads. `npm install` installs the tools used while developing, which `package.json` pins: TypeScript and Biome. None of them reaches the plugin. `npm run types` (`orca plugin types .`, also run by `orca plugin dev watch`) writes the editor typings to `.orca/types/`, which `tsconfig.json` extends, and `npm run typecheck` type-checks with the pinned TypeScript. `npm run lint` checks formatting and lint rules with Biome, using the recommended preset of `@dvashim/biome-config`, and `npm run lint:fix` applies its fixes. `npm test` runs the `*.test.ts(x)` files in Node with `orca/testing`, and `npm run check` renders the panel once and reports errors with file:line. Import only `orca` and relative files.
 
 ```sh
-orca plugin validate .
+npm install
+npm run validate
 orca plugin dev watch .    # loads this folder into Orca and prints its logs and reloads; Ctrl-C unloads it
 ```
 

@@ -1,5 +1,5 @@
-import { Box, EmptyState, IconButton, List, ListItem, Text, atom, read, set } from 'orca'
 import type { Atom, OrcaNode } from 'orca'
+import { atom, Box, EmptyState, IconButton, List, ListItem, read, set, Text } from 'orca'
 
 /** One row of a list-row tree: a folder when it has children, otherwise a leaf. */
 export type ListRowTreeItem = {
@@ -32,7 +32,7 @@ function visibleItems(
 ): { item: ListRowTreeItem; level: number }[] {
   return items.flatMap((item) => [
     { item, level },
-    ...(item.children && open.includes(item.key) ? visibleItems(item.children, open, level + 1) : [])
+    ...(item.children && open.includes(item.key) ? visibleItems(item.children, open, level + 1) : []),
   ])
 }
 
@@ -56,7 +56,7 @@ export function listRowTree({
   id,
   items,
   state,
-  empty
+  empty,
 }: {
   id: string
   items: readonly ListRowTreeItem[]
@@ -155,9 +155,9 @@ export function listRowTree({
                   <Text size="xs" muted>
                     Details will show up here.
                   </Text>
-                </Box>
+                </Box>,
               ]
-            : [])
+            : []),
         ]
       })}
     </Box>

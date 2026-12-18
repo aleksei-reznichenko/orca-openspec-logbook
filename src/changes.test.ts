@@ -8,8 +8,15 @@ test("keys a change by its folder's path, so an active and an archived one of th
 })
 
 test("splits an archived change's folder name into its date and the rest", () => {
-  assert.deepEqual(splitArchiveName('2026-12-17-show-actual-changes'), { date: '2026-12-17', name: 'show-actual-changes' })
-  assert.deepEqual(splitArchiveName('2026-12-17-2026-01-07-report'), { date: '2026-12-17', name: '2026-01-07-report' }, 'the first date only')
+  assert.deepEqual(splitArchiveName('2026-12-17-show-actual-changes'), {
+    date: '2026-12-17',
+    name: 'show-actual-changes',
+  })
+  assert.deepEqual(
+    splitArchiveName('2026-12-17-2026-01-07-report'),
+    { date: '2026-12-17', name: '2026-01-07-report' },
+    'the first date only'
+  )
   assert.deepEqual(splitArchiveName('old-experiment'), { name: 'old-experiment' }, 'no date')
 })
 

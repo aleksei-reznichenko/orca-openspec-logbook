@@ -1,9 +1,9 @@
-import { Box, Callout, IconButton, Text, read } from 'orca'
 import type { OrcaNode } from 'orca'
-import { artifactStrip, changeDetails, groupsToggle } from './change-list'
+import { Box, Callout, IconButton, read, Text } from 'orca'
 import type { ChangeListState } from './change-list'
-import { readChangeKey } from './changes'
+import { artifactStrip, changeDetails, groupsToggle } from './change-list'
 import type { Change } from './changes'
+import { readChangeKey } from './changes'
 
 /**
  * The title row of the page of the change keyed `key` (see `changeKey`), which takes the main title's
@@ -32,7 +32,7 @@ export function changePageTitle({
   key,
   change,
   state,
-  onBack
+  onBack,
 }: {
   id: string
   key: string
@@ -72,7 +72,7 @@ export function changePageTitle({
 export function changePageArtifacts({
   id,
   change,
-  state
+  state,
 }: {
   id: string
   change: Change
@@ -102,7 +102,7 @@ export function changePageContent({
   id,
   key,
   change,
-  state
+  state,
 }: {
   id: string
   key: string

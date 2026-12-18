@@ -1,4 +1,6 @@
+import type { IconName, OrcaNode, TableSort, TreeItem } from 'orca'
 import {
+  atom,
   Badge,
   Box,
   Button,
@@ -24,6 +26,7 @@ import {
   RadioGroup,
   RelativeTime,
   Row,
+  read,
   Select,
   Separator,
   Skeleton,
@@ -31,6 +34,7 @@ import {
   Spinner,
   Stack,
   Switch,
+  set,
   Tab,
   Table,
   Tabs,
@@ -38,14 +42,10 @@ import {
   Textarea,
   Toolbar,
   Tree,
-  atom,
-  read,
-  set
 } from 'orca'
-import type { IconName, OrcaNode, TableSort, TreeItem } from 'orca'
 import { listRowTable, listRowTableState } from './list-row-table'
-import { listRowTree, listRowTreeState } from './list-row-tree'
 import type { ListRowTreeItem } from './list-row-tree'
+import { listRowTree, listRowTreeState } from './list-row-tree'
 import { sampleChanges } from './sample-changes'
 
 // The component gallery, which the header's gallery button shows in place of the list: one sample
@@ -72,17 +72,17 @@ const sampleTree: readonly TreeItem[] = [
         icon: 'folder',
         children: [
           { key: 'add-view-switcher', label: 'add-view-switcher', icon: 'file-text', description: '0/8' },
-          { key: 'add-openspec-panel', label: 'add-openspec-panel', icon: 'file-text', description: '16/16' }
-        ]
+          { key: 'add-openspec-panel', label: 'add-openspec-panel', icon: 'file-text', description: '16/16' },
+        ],
       },
       {
         key: 'specs',
         label: 'specs',
         icon: 'folder',
-        children: [{ key: 'sidebar-panel', label: 'sidebar-panel', icon: 'file-text' }]
-      }
-    ]
-  }
+        children: [{ key: 'sidebar-panel', label: 'sidebar-panel', icon: 'file-text' }],
+      },
+    ],
+  },
 ]
 
 // Hand-built tree: one small borderless button per visible item. An xs button is the only place
@@ -93,10 +93,14 @@ const handTreeOpen = atom<readonly string[]>(['openspec', 'changes'])
 const handTreeSelected = atom('')
 
 /** The items on screen, depth first, each with its level (1 at the top). */
-function visibleItems(items: readonly TreeItem[], open: readonly string[], level = 1): { item: TreeItem; level: number }[] {
+function visibleItems(
+  items: readonly TreeItem[],
+  open: readonly string[],
+  level = 1
+): { item: TreeItem; level: number }[] {
   return items.flatMap((item) => [
     { item, level },
-    ...(item.children && open.includes(item.key) ? visibleItems(item.children, open, level + 1) : [])
+    ...(item.children && open.includes(item.key) ? visibleItems(item.children, open, level + 1) : []),
   ])
 }
 
@@ -261,9 +265,9 @@ function chevronLinkTree(): OrcaNode {
                     <Text size="xs" muted>
                       Details will show up here.
                     </Text>
-                  </Box>
+                  </Box>,
                 ]
-              : [])
+              : []),
           ]
         })}
       </Box>
@@ -323,7 +327,7 @@ function changesTable(): OrcaNode {
         { key: 'done', label: 'Done', width: 'xs' },
         { key: 'name', label: 'Name', minWidth: 'sm', sortable: true },
         { key: 'tasks', label: 'Tasks', align: 'end', width: 'xs', sortable: true },
-        { key: 'updated', label: 'Updated', align: 'end', width: 'xs', sortable: true }
+        { key: 'updated', label: 'Updated', align: 'end', width: 'xs', sortable: true },
       ]}
       rows={sortedChanges(sort).map((change) => ({
         key: change.name,
@@ -331,8 +335,8 @@ function changesTable(): OrcaNode {
           done: change.totalTasks > 0 && change.completedTasks === change.totalTasks,
           name: change.name,
           tasks: `${change.completedTasks}/${change.totalTasks}`,
-          updated: { type: 'relative', at: Date.parse(change.lastModified), format: 'short' }
-        }
+          updated: { type: 'relative', at: Date.parse(change.lastModified), format: 'short' },
+        },
       }))}
       sort={sort}
       onSortChange={(next) => set(changesTableSort, next)}
@@ -340,58 +344,112 @@ function changesTable(): OrcaNode {
   )
 }
 
-
 // Every icon name Orca accepts, in the order of its IconName type: subjects first (activity to zap),
 // then actions and states (add to link).
 export const iconNames = [
-  'activity', 'bar-chart-3', 'bell', 'blocks', 'book', 'bot', 'bug', 'calendar', 'cloud', 'code',
-  'database', 'file-text', 'flag', 'folder', 'gauge', 'globe', 'hammer', 'layers', 'lightbulb',
-  'package', 'plug', 'puzzle', 'rocket', 'star', 'terminal', 'wrench', 'zap', 'add', 'remove',
-  'delete', 'edit', 'refresh', 'search', 'settings', 'check', 'close', 'info', 'warning', 'error',
-  'open-external', 'copy', 'download', 'upload', 'play', 'pause', 'stop', 'more', 'expand',
-  'collapse', 'next', 'filter', 'branch', 'file', 'agent', 'link'
-] as const
-// Compile-time checks: every name is an icon, and no icon is missing (when Orca's typings gain one,
-// the second line stops compiling).
-const iconNamesValid: readonly IconName[] = iconNames
+  'activity',
+  'bar-chart-3',
+  'bell',
+  'blocks',
+  'book',
+  'bot',
+  'bug',
+  'calendar',
+  'cloud',
+  'code',
+  'database',
+  'file-text',
+  'flag',
+  'folder',
+  'gauge',
+  'globe',
+  'hammer',
+  'layers',
+  'lightbulb',
+  'package',
+  'plug',
+  'puzzle',
+  'rocket',
+  'star',
+  'terminal',
+  'wrench',
+  'zap',
+  'add',
+  'remove',
+  'delete',
+  'edit',
+  'refresh',
+  'search',
+  'settings',
+  'check',
+  'close',
+  'info',
+  'warning',
+  'error',
+  'open-external',
+  'copy',
+  'download',
+  'upload',
+  'play',
+  'pause',
+  'stop',
+  'more',
+  'expand',
+  'collapse',
+  'next',
+  'filter',
+  'branch',
+  'file',
+  'agent',
+  'link',
+] as const satisfies readonly IconName[]
+// Compile-time checks: every name is an icon (the `satisfies` above), and no icon is missing (when
+// Orca's typings gain one, the line below stops compiling).
+// biome-ignore lint/correctness/noUnusedVariables: nothing reads it; it is there for the type check alone
 const iconNamesComplete: [Exclude<IconName, (typeof iconNames)[number]>] extends [never] ? true : false = true
 
 const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
   {
     name: 'Tree',
-    sample: () => <Tree label="Sample tree" defaultExpanded={['openspec', 'changes']} items={sampleTree} />
+    sample: () => <Tree label="Sample tree" defaultExpanded={['openspec', 'changes']} items={sampleTree} />,
   },
   {
     // Not part of Orca's catalog: list rows arranged as a tree, for comparison with the one above.
     name: 'Tree, hand-built at 12px',
     extra: true,
-    sample: handBuiltTree
+    sample: handBuiltTree,
   },
   {
     // Not part of Orca's catalog: chevron buttons and linked names.
     name: 'Tree, chevron and link at 12px',
     extra: true,
-    sample: chevronLinkTree
+    sample: chevronLinkTree,
   },
   {
     // Not part of Orca's catalog: the tree above with list rows in place of links.
     name: 'Tree, chevron and list row',
     extra: true,
-    sample: () => listRowTree({ id: 'list', items: listTreeItems, state: listTreeState, empty: 'No items.' })
+    sample: () => listRowTree({ id: 'list', items: listTreeItems, state: listTreeState, empty: 'No items.' }),
   },
   {
     // Not part of Orca's catalog: the sample changes as list rows, to compare with Orca's Table below.
     name: 'Table, list rows at 12px',
     extra: true,
     sample: () =>
-      listRowTable({ id: 'list-table', rows: sampleChanges, state: listTableState, empty: 'No changes.', textSize: 'xs' })
+      listRowTable({
+        id: 'list-table',
+        rows: sampleChanges,
+        state: listTableState,
+        empty: 'No changes.',
+        textSize: 'xs',
+      }),
   },
   {
     // Not part of Orca's catalog: Orca's Table with the same sample changes, to compare with the
     // list-row table above.
     name: "Table, Orca's own",
     extra: true,
-    sample: changesTable
+    sample: changesTable,
   },
   {
     name: 'Stack',
@@ -403,7 +461,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           Keeps its width
         </Button>
       </Stack>
-    )
+    ),
   },
   {
     name: 'Row',
@@ -415,7 +473,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           <Badge tone="accent">Two</Badge>
         </Row>
       </Row>
-    )
+    ),
   },
   {
     name: 'Text',
@@ -438,7 +496,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         </Row>
         <Text truncate>Truncated: a long line that runs past the edge of a narrow sidebar panel</Text>
       </Stack>
-    )
+    ),
   },
   {
     name: 'Heading',
@@ -448,7 +506,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <Heading level={2}>Heading 2</Heading>
         <Heading level={3}>Heading 3</Heading>
       </Stack>
-    )
+    ),
   },
   {
     name: 'Button',
@@ -474,7 +532,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           Size sm
         </Button>
       </Row>
-    )
+    ),
   },
   {
     name: 'IconButton',
@@ -487,7 +545,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <IconButton icon="more" label="Size sm" variant="ghost" size="sm" />
         <IconButton icon="close" label="Disabled" variant="ghost" size="xs" disabled />
       </Row>
-    )
+    ),
   },
   {
     // Not part of Orca's catalog: every icon, each in a 12px icon button with its name.
@@ -506,7 +564,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           </Box>
         ))}
       </Grid>
-    )
+    ),
   },
   {
     name: 'Badge',
@@ -518,7 +576,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <Badge tone="warning">warning</Badge>
         <Badge tone="danger">danger</Badge>
       </Row>
-    )
+    ),
   },
   {
     name: 'Card',
@@ -526,7 +584,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
       <Card title="Card title" description="A short description">
         <Text size="xs">Card content.</Text>
       </Card>
-    )
+    ),
   },
   {
     name: 'List',
@@ -535,7 +593,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <ListItem>Plain item</ListItem>
         <ListItem onPress={() => undefined}>Pressable item</ListItem>
       </List>
-    )
+    ),
   },
   {
     name: 'ListItem',
@@ -545,7 +603,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <ListItem title="Current" icon="folder" current onPress={() => undefined} />
         <ListItem title="Disabled" icon="book" disabled onPress={() => undefined} />
       </List>
-    )
+    ),
   },
   {
     name: 'Input',
@@ -555,7 +613,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <Input label="Search" labelHidden type="search" placeholder="Search" />
         <Input label="Invalid" defaultValue="Bad Name" invalid />
       </Stack>
-    )
+    ),
   },
   {
     name: 'Switch',
@@ -565,7 +623,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <Switch label="Off" />
         <Switch label="Disabled" disabled />
       </Stack>
-    )
+    ),
   },
   {
     name: 'Select',
@@ -576,10 +634,10 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         options={[
           { value: 'spec-driven', label: 'spec-driven' },
           { value: 'custom', label: 'custom' },
-          { value: 'legacy', label: 'legacy', disabled: true }
+          { value: 'legacy', label: 'legacy', disabled: true },
         ]}
       />
-    )
+    ),
   },
   {
     name: 'Separator',
@@ -592,7 +650,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           <Text size="xs">Right</Text>
         </Box>
       </Stack>
-    )
+    ),
   },
   {
     name: 'Progress',
@@ -601,7 +659,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <Progress label="Tasks done" value={60} />
         <Progress label="Hidden label" labelHidden value={25} />
       </Stack>
-    )
+    ),
   },
   {
     name: 'Spinner',
@@ -610,7 +668,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <Spinner label="Loading" />
         <Spinner label="Hidden label" labelHidden />
       </Row>
-    )
+    ),
   },
   {
     name: 'EmptyState',
@@ -620,7 +678,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           New change
         </Button>
       </EmptyState>
-    )
+    ),
   },
   {
     name: 'Link',
@@ -628,7 +686,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
       <Text size="xs">
         Read the <Link href="https://github.com/stablyai/orca">Orca repository</Link> on GitHub.
       </Text>
-    )
+    ),
   },
   {
     name: 'Code',
@@ -639,11 +697,11 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         </Text>
         <Code block>{'openspec status --change add-view-switcher'}</Code>
       </Stack>
-    )
+    ),
   },
   {
     name: 'Textarea',
-    sample: () => <Textarea label="Notes" rows={3} placeholder="Cmd+Enter submits" />
+    sample: () => <Textarea label="Notes" rows={3} placeholder="Cmd+Enter submits" />,
   },
   {
     name: 'Checkbox',
@@ -653,7 +711,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <Checkbox label="Unchecked" />
         <Checkbox label="Disabled" disabled />
       </Stack>
-    )
+    ),
   },
   {
     name: 'RadioGroup',
@@ -665,7 +723,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           options={[
             { value: 'changes', label: 'Changes', description: 'Active work' },
             { value: 'archive', label: 'Archive' },
-            { value: 'specs', label: 'Specs', disabled: true }
+            { value: 'specs', label: 'Specs', disabled: true },
           ]}
         />
         <RadioGroup
@@ -675,15 +733,15 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           options={[
             { value: 'a', label: 'A' },
             { value: 'b', label: 'B' },
-            { value: 'c', label: 'C' }
+            { value: 'c', label: 'C' },
           ]}
         />
       </Stack>
-    )
+    ),
   },
   {
     name: 'Slider',
-    sample: () => <Slider label="Width" defaultValue={40} showValue />
+    sample: () => <Slider label="Width" defaultValue={40} showValue />,
   },
   {
     name: 'Field',
@@ -696,7 +754,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           <Input label="With an error" labelHidden defaultValue="add-openspec-panel" invalid />
         </Field>
       </Stack>
-    )
+    ),
   },
   {
     name: 'Tabs',
@@ -709,7 +767,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           <Text size="xs">Second tab's content.</Text>
         </Tab>
       </Tabs>
-    )
+    ),
   },
   {
     name: 'Tab',
@@ -725,7 +783,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           <Text size="xs">Never shown.</Text>
         </Tab>
       </Tabs>
-    )
+    ),
   },
   {
     name: 'Collapsible',
@@ -738,7 +796,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           <Text size="xs">Content of a closed section.</Text>
         </Collapsible>
       </Stack>
-    )
+    ),
   },
   {
     name: 'Toolbar',
@@ -750,7 +808,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           View all
         </Button>
       </Toolbar>
-    )
+    ),
   },
   {
     name: 'Grid',
@@ -762,7 +820,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           </Box>
         ))}
       </Grid>
-    )
+    ),
   },
   {
     name: 'Table',
@@ -774,15 +832,36 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         columns={[
           { key: 'name', label: 'Change', minWidth: 'sm' },
           { key: 'tasks', label: 'Tasks', align: 'end', width: 'xs' },
-          { key: 'updated', label: 'Updated', hideBelow: 'sm' }
+          { key: 'updated', label: 'Updated', hideBelow: 'sm' },
         ]}
         rows={[
-          { key: 'a', cells: { name: 'add-view-switcher', tasks: '0/8', updated: { type: 'relative', at: loadedAt - 5 * minute } } },
-          { key: 'b', cells: { name: 'add-openspec-panel', tasks: '16/16', updated: { type: 'relative', at: loadedAt - 90 * minute } } },
-          { key: 'c', cells: { name: 'add-data-worker', tasks: '2/11', updated: { type: 'relative', at: loadedAt - 3 * 24 * 60 * minute } } }
+          {
+            key: 'a',
+            cells: {
+              name: 'add-view-switcher',
+              tasks: '0/8',
+              updated: { type: 'relative', at: loadedAt - 5 * minute },
+            },
+          },
+          {
+            key: 'b',
+            cells: {
+              name: 'add-openspec-panel',
+              tasks: '16/16',
+              updated: { type: 'relative', at: loadedAt - 90 * minute },
+            },
+          },
+          {
+            key: 'c',
+            cells: {
+              name: 'add-data-worker',
+              tasks: '2/11',
+              updated: { type: 'relative', at: loadedAt - 3 * 24 * 60 * minute },
+            },
+          },
         ]}
       />
-    )
+    ),
   },
   {
     name: 'Markdown',
@@ -792,7 +871,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           '**Bold**, _italic_ and `code`, plus a [link](https://github.com/stablyai/orca).\n\n- One\n- Two\n\n> A quote.'
         }
       />
-    )
+    ),
   },
   {
     name: 'CodeView',
@@ -802,13 +881,15 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         language="tsx"
         lineNumbers
         maxHeight="sm"
-        code={"const selectedView = atom<View>('changes')\n\nexport default function Panel() {\n  return <Text>OpenSpec</Text>\n}"}
+        code={
+          "const selectedView = atom<View>('changes')\n\nexport default function Panel() {\n  return <Text>OpenSpec</Text>\n}"
+        }
       />
-    )
+    ),
   },
   {
     name: 'Image',
-    sample: () => <Image src="assets/sample.png" alt="A sample gradient" size="sm" rounded />
+    sample: () => <Image src="assets/sample.png" alt="A sample gradient" size="sm" rounded />,
   },
   {
     name: 'KeyValue',
@@ -819,10 +900,10 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           { label: 'Schema', value: 'spec-driven' },
           { label: 'Status', value: 'Active', tone: 'success' },
           { label: 'Change', value: 'add-view-switcher', code: true },
-          { label: 'Tasks', value: 8 }
+          { label: 'Tasks', value: 8 },
         ]}
       />
-    )
+    ),
   },
   {
     name: 'Callout',
@@ -835,7 +916,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           <Text size="xs">Something to know.</Text>
         </Callout>
       </Stack>
-    )
+    ),
   },
   {
     name: 'Skeleton',
@@ -847,7 +928,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           <Skeleton shape="block" />
         </Row>
       </Stack>
-    )
+    ),
   },
   {
     name: 'RelativeTime',
@@ -863,7 +944,7 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           duration: <RelativeTime at={loadedAt - 5 * minute} format="duration" muted />
         </Text>
       </Stack>
-    )
+    ),
   },
   {
     name: 'Box',
@@ -872,8 +953,8 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <Text size="xs">Deploys</Text>
         <Badge tone="success">Healthy</Badge>
       </Box>
-    )
-  }
+    ),
+  },
 ]
 
 /** Every component under its name, with a divider between them. */
