@@ -2,8 +2,8 @@
 
 ## 1. Baseline
 
-- [ ] 1.1 Start once the `add-space` branch has landed: from `main`, on a branch of its own, with a clean `git status`. Run `npm run typecheck`, `npm run lint`, `npm test`, `npm run check` and `npm run validate`. Save the test names for task 7.2 with `grep -rhE "^test\(" src | sort > .orca/test-names-before.txt`. Verify that each command exits 0, and write the number of tests `npm test` reports at the end of this line, as the baseline count later tasks compare with.
-- [ ] 1.2 Take "before" shots of every view: Active, Archived, Specs, an active change's page, an archived change's page and the gallery. Use the sample changes, at `--width 280` and `--width 400`, with `orca plugin shot local.openspec-tracker --width <w> --out .orca/shots/before-<view>-<w>.png --json`.
+- [x] 1.1 Start once the `add-space` branch has landed: from `main`, on a branch of its own, with a clean `git status`. Run `npm run typecheck`, `npm run lint`, `npm test`, `npm run check` and `npm run validate`. Save the test names for task 7.2 with `grep -rhE "^test\(" src | sort > .orca/test-names-before.txt`. Verify that each command exits 0, and write the number of tests `npm test` reports at the end of this line, as the baseline count later tasks compare with. Baseline: 174 tests in 10 files. The branch is stacked on add-space's commit `e7a7126` rather than `main`, as the person chose, since add-space hadn't landed yet.
+- [x] 1.2 Take "before" shots of every view: Active, Archived, Specs, an active change's page, an archived change's page and the gallery. Use the sample changes, at `--width 280` and `--width 400`, with `orca plugin shot local.openspec-tracker --width <w> --out .orca/shots/before-<view>-<w>.png --json`.
 
   First load the plugin with `orca plugin dev watch . --check --shot .orca/shots`. If Orca asks for approval again, show the person what it grants, and approve only after they agree.
 
@@ -11,8 +11,8 @@
   - press with `--act` while Orca's window is hidden or minimized;
   - otherwise, swap the read of `shownTab`, `openChange` or `showGallery` in `Panel()` for that view's value, for example `archive/2026-12-09-try-html-panel` for an archived change's page, then take the shot and restore the file.
 
-  Leave the person's own choices as they were. Verify that the 12 images exist and each shows its view.
-- [ ] 1.3 Turn on `suspicious/noImportCycles` and `performance/noReExportAll` in `biome.json`, and name them in the Biome line of `CLAUDE.md`'s Conventions (design: "Lint checks the rules"). From here on, every task's check includes `npm run lint`. Verify:
+  Leave the person's own choices as they were. Verify that the 12 images exist and each shows its view. The open changes were `add-data-worker` and `archive/2026-12-09-try-html-panel`.
+- [x] 1.3 Turn on `suspicious/noImportCycles` and `performance/noReExportAll` in `biome.json`, and name them in the Biome line of `CLAUDE.md`'s Conventions (design: "Lint checks the rules"). From here on, every task's check includes `npm run lint`. Verify:
   - `npm run lint` passes on the code as it is;
   - two throwaway files that import each other fail it with `noImportCycles`;
   - a throwaway file holding `export * from './changes'` fails it with `noReExportAll`.

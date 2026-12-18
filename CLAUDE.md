@@ -51,7 +51,7 @@ Loading needs the person's approval. If `orca plugin list --json` doesn't show `
 ## Conventions
 
 - More than three arguments: take one object instead (test helpers too).
-- Biome: `@dvashim/biome-config` recommended preset, 120-character lines, `openspec/` skipped (the CLI writes it in its own style).
+- Biome: `@dvashim/biome-config` recommended preset, 120-character lines, `openspec/` skipped (the CLI writes it in its own style). Also on: `noImportCycles` (a cycle can leave a module's atom undefined when the panel loads) and `noReExportAll` (an `index.ts` names what it exports).
 - Don't install Vitest: with `node_modules/vitest` present, `orca plugin test` switches to it.
 - Tests mount the whole panel with `orca/testing`'s `mount`, setting `panelData` or answering requests with `mockHost({ requests })`; `persisted: { plugin: { dataSource: 'worktree' } }` starts on a saved choice. Heartbeat tests step `node:test` mock timers. Tests and `check` see props, not layout: check truncation and spacing in shots at a few widths.
 
