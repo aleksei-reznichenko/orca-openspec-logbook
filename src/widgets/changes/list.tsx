@@ -1,7 +1,15 @@
 import type { IconName, OrcaNode } from 'orca'
 import { Box, Button, Callout, EmptyState, IconButton, read, Separator, Spinner, Text } from 'orca'
 import type { ListState } from '../../entities/change'
-import { changeKey, currentChange, currentGroup, isUnread, readChangeKey, shownGroups } from '../../entities/change'
+import {
+  changeKey,
+  currentChange,
+  currentGroup,
+  isUnread,
+  progressStartText,
+  readChangeKey,
+  shownGroups,
+} from '../../entities/change'
 import type { Change, ChangesAnswer } from '../../shared/openspec'
 import { countBadge, mutedLine, openBranchNodes, slot, treeNode, wrappedLineNodes, wrappedLines } from '../../shared/ui'
 import { changeDetails, chooseGroups, isOpen, taskText } from './details'
@@ -52,6 +60,8 @@ function countThatFit(
     // the divider at the end with the space after it. Then the guides: the change's own, and each open
     // group's (see `openBranchNodes`).
     room -= 20 + 7 * change.artifacts.length + 15 * groups.length + 11 * openTasks.length
+    // And 2 for the info button after the time, with a time to show (see `progressRow`).
+    if (progressStartText(change) !== undefined) room -= 2
     room -= openBranchNodes * (1 + openGroups.length)
     // An open task's full text costs what its first line does, and `wrappedLineNodes` for each line
     // after it. Tasks are keyed by their group's place among the shown ones and their own (from 1).

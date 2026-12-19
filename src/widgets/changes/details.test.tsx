@@ -381,7 +381,7 @@ test('gives every chevron and expander the same tooltip, Expand or Collapse, and
   await done(view)
 })
 
-test('draws a full line as a full Progress with a green 100%, and an empty one as a plain muted pill with a muted 0%', async () => {
+test('draws a full line as a full Progress with a muted 100%, and an empty one as a plain muted pill with a muted 0%', async () => {
   const view = await mountWith([
     change('all-done', [group('1. Done', task('1.1', true), task('1.2', true))]),
     change('not-started', [group('1. To do', task('1.1', false), task('1.2', false))]),
@@ -398,8 +398,8 @@ test('draws a full line as a full Progress with a green 100%, and an empty one a
   assert.deepEqual(progress(view, 'all-done'), [['100%', bar(100, 2, 2)], '2 · 100%'], 'a full Progress')
   assert.deepEqual(
     texts('all-done'),
-    [['2 · 100%', 'xs', 'success']],
-    'the percentage alone, green once every task is checked, as a count is'
+    [['2 · 100%', 'xs', 'muted']],
+    'the percentage alone, muted even once every task is checked, unlike a count'
   )
   await goBack(view)
   await openPage(view, 'not-started')
@@ -427,7 +427,7 @@ function underLine(view: TestPanel, key: string): [string | undefined, string][]
     .map((item) => [item.text, String(item.props.tone ?? (item.props.muted ? 'muted' : 'full'))])
 }
 
-test("starts a change's progress row with its busy time, muted, and the count and percentage at the end", async () => {
+test("starts a change's progress row with its busy time after a label, all muted, and the count and percentage at the end", async () => {
   const minutes = (count: number) => count * 60_000
   const eleven = [group('1. Work', ...Array.from({ length: 11 }, (_, i) => task(`1.${i + 1}`, i < 2)))]
   const sixteen = [group('1. Work', ...Array.from({ length: 16 }, (_, i) => task(`1.${i + 1}`, true)))]
@@ -450,16 +450,16 @@ test("starts a change's progress row with its busy time, muted, and the count an
     await showDetails(view, key)
   }
   assert.deepEqual(underLine(view, 'logged'), [
-    ['1h 13m', 'muted'],
+    ['Spent 1h 13m', 'muted'],
     ['2/11 · 18%', 'muted'],
   ])
   assert.deepEqual(
     ['seconds', 'minutes-and-seconds', 'minutes', 'no-log'].map((key) => underLine(view, key)[0]?.[0]),
-    ['37s', '2m 05s', '13m', '~3d']
+    ['Spent 37s', 'Spent 2m 05s', 'Spent 13m', 'Spent ~3d']
   )
   assert.deepEqual(underLine(view, 'all-done'), [
-    ['2m 05s', 'muted'],
-    ['16 · 100%', 'success'],
+    ['Spent 2m 05s', 'muted'],
+    ['16 · 100%', 'muted'],
   ])
   assert.deepEqual(underLine(view, 'no-time'), [['2/11 · 18%', 'muted']], 'the count alone')
   // The time at the left end and the count at the right one, 8px apart at the least; the count alone
@@ -472,6 +472,38 @@ test("starts a change's progress row with its busy time, muted, and the count an
     [under('logged')?.justify, under('logged')?.gap, under('no-time')?.justify],
     ['between', 'sm', 'end']
   )
+  await done(view)
+})
+
+test("puts a placeholder info button after a change's time, in its details and on its page", async () => {
+  const eleven = [group('1. Work', ...Array.from({ length: 11 }, (_, i) => task(`1.${i + 1}`, i < 2)))]
+  const view = await mountWith([{ ...change('logged', eleven), busyMs: 125_000 }, change('no-time', eleven)])
+  await showAll(view)
+  await showDetails(view, 'logged')
+  await showDetails(view, 'no-time')
+  /** The info button keyed `key`, as [its icon, its name, its tooltip], or undefined without one. */
+  const info = (key: string) => {
+    const button = view.findAll({ type: 'IconButton' }).find((item) => item.key === key)
+    return button && [button.props.icon, button.label, button.props.tooltip]
+  }
+  assert.deepEqual(info('changes-time-info-logged'), ['info', 'Time details', undefined])
+  assert.equal(info('changes-time-info-no-time'), undefined, 'no button without a time')
+  // After the time, in the same row of the progress row's last box.
+  const row = nodes(view).find((node) => node.key === 'changes-progress-logged')
+  const start = boxes(boxes(boxes(row?.children).at(-1)?.children).at(-1)?.children)[0]
+  assert.deepEqual(
+    [
+      (start?.children ?? []).map((child) => (typeof child === 'string' ? child : child.type)),
+      (start?.children ?? []).map((child) => (typeof child === 'string' ? undefined : child.key))[1],
+      underLine(view, 'logged')[0],
+    ],
+    [['Text', 'IconButton'], 'changes-time-info-logged', ['Spent 2m 05s', 'muted']]
+  )
+  // A press does nothing yet.
+  await view.press({ testId: 'changes-time-info-logged' })
+  assert.deepEqual([info('changes-time-info-logged'), view.errors], [['info', 'Time details', undefined], []])
+  await openPage(view, 'logged')
+  assert.deepEqual(info('change-page-time-info-logged'), ['info', 'Time details', undefined])
   await done(view)
 })
 
@@ -492,7 +524,7 @@ test('rounds the percentage in the progress row to a whole number, but never to 
   }
 })
 
-test('starts an archived change\'s progress row with "<1d" when it was archived the day it was created', async () => {
+test('starts an archived change\'s progress row with "Spent <1d" when it was archived the day it was created', async () => {
   // "Less than a day".
   const view = await mountWith(
     [],
@@ -501,8 +533,8 @@ test('starts an archived change\'s progress row with "<1d" when it was archived 
   await showTab(view, 'archived')
   await showDetails(view, 'archive/2026-12-17-quick-fix')
   assert.deepEqual(underLine(view, 'archive/2026-12-17-quick-fix'), [
-    ['<1d', 'muted'],
-    ['1 · 100%', 'success'],
+    ['Spent <1d', 'muted'],
+    ['1 · 100%', 'muted'],
   ])
   await done(view)
 })

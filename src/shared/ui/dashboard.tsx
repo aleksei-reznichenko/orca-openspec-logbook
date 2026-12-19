@@ -1,6 +1,7 @@
 import type { OrcaNode } from 'orca'
 import { Box, Separator, Text } from 'orca'
 import { indent, slot } from './layout'
+import type { ProgressInfo } from './progress'
 import { progressRow } from './progress'
 
 /** The space between a cell's text and the line after it. */
@@ -57,7 +58,7 @@ export function dashboard({
 }: {
   id: string
   cells: readonly DashboardCell[]
-  progress: { key: string; checked: number; total: number; start?: string } | null
+  progress: { key: string; checked: number; total: number; start?: string; info?: ProgressInfo } | null
   tabs: 'above' | 'below'
   inset?: number
 }): OrcaNode {
