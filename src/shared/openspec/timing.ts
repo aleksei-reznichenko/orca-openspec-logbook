@@ -1,15 +1,38 @@
 /**
  * The agent's time on a change, from the `timing.jsonl` that the hook in `.claude/hooks/openspec-timing.mjs`
  * writes in the change's folder: one JSON event a line, each with its time `t`, its session `s` and its
- * kind `e`. The worker reads a change's busy time with it, and `scripts/openspec-timing.mjs` imports it
+ * kind `e`, and what its session spent since its previous line: its working time `ms` and its requests'
+ * tokens `use`. The worker reads a change's busy time and its tasks' with it, and `scripts/openspec-timing.mjs` imports it
  * from this file for `npm run timing`, so the two never disagree. Node runs the script by stripping this
  * file's types, so it keeps to erasable TypeScript and imports nothing.
  */
 
-/** One line of a timing log, with `at`, its time `t` in milliseconds. */
-export type TimingEvent = { t: string; s: string; e: string; at: number } & Record<string, unknown>
+/** The counts of a `TimingUse` row: requests, then tokens by kind. */
+const counts = ['req', 'in', 'out', 'think', 'read', 'w5m', 'w1h'] as const
 
-/** A log's timed events, oldest first: lines that aren't JSON events with a time, a session and a kind are passed over. */
+/**
+ * What a line's requests used on one model at one effort: `req` requests, their `in` input and `out` output
+ * tokens, `think` the thinking tokens among the output, `read` tokens read from the cache, and `w5m` and
+ * `w1h` tokens written to the 5-minute and the 1-hour cache. `fast` marks requests made in fast mode. A
+ * count of zero is left out.
+ */
+export type TimingUse = { model: string; effort?: string; fast?: true } & {
+  [count in (typeof counts)[number]]?: number
+}
+
+/**
+ * One line of a timing log, with `at`, its time `t` in milliseconds. `ms` and `use` are what its session
+ * spent since its previous line, on a line that records them.
+ */
+export type TimingEvent = { t: string; s: string; e: string; at: number; ms?: number; use?: TimingUse[] } & Record<
+  string,
+  unknown
+>
+
+/**
+ * A log's timed events, oldest first: lines that aren't JSON events with a time, a session and a kind are
+ * passed over. An `ms` or a `use` that isn't well formed reads as not recorded.
+ */
 export function readTimingLog(text: string): TimingEvent[] {
   return text
     .split('\n')
@@ -17,10 +40,11 @@ export function readTimingLog(text: string): TimingEvent[] {
       try {
         const event: unknown = line ? JSON.parse(line) : undefined
         if (typeof event !== 'object' || event === null) return []
-        const { t, s, e } = event as Record<string, unknown>
+        const { t, s, e, ms, use, ...rest } = event as Record<string, unknown>
         if (typeof t !== 'string' || typeof s !== 'string' || typeof e !== 'string') return []
         const at = Date.parse(t)
-        return Number.isFinite(at) ? [{ ...(event as Record<string, unknown>), t, s, e, at }] : []
+        if (!Number.isFinite(at)) return []
+        return [{ ...rest, t, s, e, at, ...(isCount(ms) ? { ms } : {}), ...(isUse(use) ? { use } : {}) }]
       } catch {
         return []
       }
@@ -28,69 +52,94 @@ export function readTimingLog(text: string): TimingEvent[] {
     .sort((a, b) => a.at - b.at)
 }
 
-/**
- * The agent's busy time as merged `[start, end]` ranges, oldest first: each turn runs from its prompt to
- * its session's last event before the session's next prompt, and turns that overlap, of two sessions,
- * merge into one range.
- */
-export function busyIntervals(events: readonly TimingEvent[]): [number, number][] {
-  const ranges: [number, number][] = []
-  const open = new Map<string, [number, number]>()
-  for (const event of events) {
-    const turn = open.get(event.s)
-    if (event.e === 'prompt') {
-      const range: [number, number] = [event.at, event.at]
-      open.set(event.s, range)
-      ranges.push(range)
-    } else if (turn) {
-      turn[1] = event.at
-    }
-  }
-  ranges.sort((a, b) => a[0] - b[0])
-  const merged: [number, number][] = []
-  for (const [start, end] of ranges) {
-    const previous = merged.at(-1)
-    if (previous && start <= previous[1]) previous[1] = Math.max(previous[1], end)
-    else merged.push([start, end])
-  }
-  return merged
+/** Whether `value` is a count: a number that isn't negative. */
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
 
-/** A log's busy time in milliseconds (see `busyIntervals`), or `undefined` when it holds no turn. */
+/** Whether `value` is a line's `use`: rows that each name a model and hold no count that isn't one. */
+function isUse(value: unknown): value is TimingUse[] {
+  return (
+    Array.isArray(value)
+    && value.every((row: unknown) => {
+      if (typeof row !== 'object' || row === null) return false
+      const fields = row as Record<string, unknown>
+      return typeof fields.model === 'string' && counts.every((count) => !(count in fields) || isCount(fields[count]))
+    })
+  )
+}
+
+/**
+ * Each event's working time in milliseconds, for `events` oldest first: the `ms` its line records, else
+ * the time since its session's previous line. Of the lines that record none, a prompt and a line before
+ * its session's first prompt count nothing.
+ */
+export function workingTimes(events: readonly TimingEvent[]): number[] {
+  const previous = new Map<string, number>()
+  const prompted = new Set<string>()
+  return events.map((event) => {
+    const before = previous.get(event.s)
+    const byClock = event.e === 'prompt' || !prompted.has(event.s) || before === undefined ? 0 : event.at - before
+    previous.set(event.s, event.at)
+    if (event.e === 'prompt') prompted.add(event.s)
+    return event.ms ?? byClock
+  })
+}
+
+/**
+ * A log's busy time in milliseconds: the sum of its lines' working time (see `workingTimes`), so sessions
+ * that work at the same time each count. `undefined` when the log holds no prompt, the line that starts a
+ * turn.
+ */
 export function busyTime(text: string): number | undefined {
-  const turns = busyIntervals(readTimingLog(text))
-  return turns.length === 0 ? undefined : turns.reduce((sum, [start, end]) => sum + end - start, 0)
+  const events = readTimingLog(text)
+  if (!events.some((event) => event.e === 'prompt')) return undefined
+  return workingTimes(events).reduce((sum, ms) => sum + ms, 0)
 }
 
 /**
- * Each task's busy time in milliseconds by its id, as `npm run timing` splits a change's busy time
- * between items: a task ticked done gets the busy time (see `busyIntervals`) since the item before it,
- * a task ticked or, outside apply and verify, an artifact written, or since its phase began. A task
- * ticked in the same edit as the one before it gets nothing, and one ticked more than once adds its
- * times up. Tasks never ticked have no entry.
+ * A log's split into items, as `npm run timing` shows it: for each of `events`, oldest first, the line that
+ * ends its item, or `undefined` for a line in none. An item ends with a task ticked done or, outside apply
+ * and verify, an artifact written, and holds that line and the lines since the item before it, or since
+ * its phase began. A phase's own line is in none, as it counts what came before the phase, and neither
+ * are the lines after a phase's last item.
  */
-export function taskTimes(text: string): Record<string, number> {
-  const events = readTimingLog(text)
-  const turns = busyIntervals(events)
-  const busy = (from: number, to: number): number =>
-    turns.reduce((sum, [start, end]) => sum + Math.max(0, Math.min(to, end) - Math.max(from, start)), 0)
-  const times: Record<string, number> = {}
+export function itemEnds(events: readonly TimingEvent[]): (TimingEvent | undefined)[] {
+  const ends: (TimingEvent | undefined)[] = []
   let phase: unknown
-  let segment = events[0]?.at ?? 0
+  // Where the lines since the last item, or since the phase began, start.
+  let open = 0
   for (const event of events) {
+    ends.push(undefined)
     if (event.e === 'phase') {
       phase = event.phase
-      segment = event.at
+      open = ends.length
       continue
     }
     const isTask = event.e === 'task' && Boolean(event.done) && typeof event.id === 'string'
     const isArtifact = event.e === 'artifact' && phase !== 'apply' && phase !== 'verify'
     if (!isTask && !isArtifact) continue
-    if (isTask) {
-      const id = event.id as string
-      times[id] = (times[id] ?? 0) + busy(segment, event.at)
-    }
-    segment = event.at
+    ends.fill(event, open)
+    open = ends.length
+  }
+  return ends
+}
+
+/**
+ * Each task's busy time in milliseconds by its id, as `npm run timing` splits a change's busy time
+ * between items (see `itemEnds`): a task ticked done gets the working time of its item's lines (see
+ * `workingTimes`). A task ticked in the same edit as the one before it gets its own line's, which is
+ * nothing, and one ticked more than once adds its times up. Tasks never ticked have no entry.
+ */
+export function taskTimes(text: string): Record<string, number> {
+  const events = readTimingLog(text)
+  const ends = itemEnds(events)
+  const times: Record<string, number> = {}
+  for (const [index, ms] of workingTimes(events).entries()) {
+    const end = ends[index]
+    if (end?.e !== 'task') continue
+    const id = end.id as string
+    times[id] = (times[id] ?? 0) + ms
   }
   return times
 }

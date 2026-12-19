@@ -18,29 +18,41 @@
 // transcript's format is Claude Code's own, not a published one: when it marks no input as typed by the
 // person, the script stops rather than guess.
 //
+// With --amounts it fills in, instead, the lines that record no amounts in every change's log: the working
+// time `ms` and the tokens `use` that the hook writes on each line (see its header). For each session it
+// takes the transcript, from any folder of Claude Code's sessions, and reads what each of the session's
+// lines spent since the line before it, cutting the transcript at the line's time. A session's first line
+// counts nothing, and a line that follows one in another change's log counts from its own turn's start at
+// the earliest, so the turns no log kept in between aren't counted on it. A line stays as it is when its
+// session has no transcript, or the transcript can't tell (see .claude/hooks/openspec-transcript.mjs). It
+// prints each log's busy time as it is and with the amounts; --write rewrites the lines, adding the two
+// fields and changing nothing else. The turns it rebuilds carry their amounts, read the same way.
+//
 // Usage: npm run timing:rebuild -- [<change> <session>] [--tick <task>=<turn>]... [--phase <phase>]
 //          [--transcript <file>] [--write]
+//        npm run timing:rebuild -- --amounts [--write]
 // <change> is a part of a change's name, as for `npm run timing`, and <session> the session's id, or its
 // first 8 characters as the logs give them. Without a session, it lists this folder's sessions, newest
 // first. --transcript gives the session's transcript when it isn't among this folder's, as for a session
 // run in another worktree.
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
+import { spentIn } from '../.claude/hooks/openspec-transcript.mjs'
+import { formatDuration as duration, readTimingLog, workingTimes } from '../src/shared/openspec/timing.ts'
 
-const usage =
-  'Usage: npm run timing:rebuild -- [<change> <session>] [--tick <task>=<turn>]... [--phase <phase>] [--transcript <file>] [--write]'
+const usage = [
+  'Usage: npm run timing:rebuild -- [<change> <session>] [--tick <task>=<turn>]... [--phase <phase>] [--transcript <file>] [--write]',
+  '       npm run timing:rebuild -- --amounts [--write]',
+].join('\n')
 const phases = ['explore', 'propose', 'apply', 'verify', 'archive']
 const root = process.cwd()
 const changesDir = join(root, 'openspec', 'changes')
 const pending = join(root, '.orca', 'openspec-timing', 'pending.jsonl')
+const projectsDir = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects')
 // Claude Code keeps a folder's sessions in a folder named after its path, every other character a dash.
-const sessionsDir = join(
-  process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'),
-  'projects',
-  root.replace(/[^a-zA-Z0-9]/g, '-')
-)
+const sessionsDir = join(projectsDir, root.replace(/[^a-zA-Z0-9]/g, '-'))
 const taskLine = /^\s*- \[[ xX]\] (\d+(?:\.\d+)*)\s/gm
 const tickOption = /^(\d+(?:\.\d+)*)=(\d+)$/
 const commandName = /<command-name>([^<]*)<\/command-name>/
@@ -60,6 +72,12 @@ try {
 function main() {
   const { values, positionals } = options()
   const [query, id] = positionals
+  if (values.amounts) {
+    if (positionals.length > 0 || values.tick.length > 0 || values.transcript)
+      fail(`--amounts fills in every log's lines: it takes --write and nothing else.\n${usage}`)
+    process.stdout.write(fillAmounts(values.write))
+    return
+  }
   if (positionals.length > 2) fail(usage)
   if (id === undefined) {
     process.stdout.write(`${usage}\n\n${sessionList()}`)
@@ -94,7 +112,8 @@ function main() {
     return
   }
   const tickedAt = (n) => ticks.filter((tick) => tick.turn === n)
-  const events = turns.flatMap((turn, n) => [
+  // Each turn's events. They carry what the session spent, as the hook's lines do, when the transcript can tell.
+  const turnEvents = turns.map((turn, n) => [
     { t: iso(turn.start), s: session, e: 'prompt', src: 'transcript' },
     ...(n === 0 ? [{ t: iso(turn.start), s: session, e: 'phase', phase: values.phase, src: 'transcript' }] : []),
     ...tickedAt(n + 1).map(({ task }) => ({
@@ -107,18 +126,33 @@ function main() {
     })),
     { t: iso(turn.end), s: session, e: 'stop', src: 'transcript' },
   ])
+  const spent = stretches(
+    path,
+    turnEvents.flat().map((event) => ({ at: Date.parse(event.t), log }))
+  )
+  const events = turnEvents.flat().map((event, n) => withAmounts(event, spent[n]))
   if (values.write) appendFileSync(log, events.map((event) => `${JSON.stringify(event)}\n`).join(''))
 
-  const busy = turns.reduce((sum, turn) => sum + turn.end - turn.start, 0)
+  // A turn's busy time is its events' working time, or its length by the clock when they record none.
+  const turnOf = turnEvents.flatMap((group, n) => group.map(() => n))
+  const busyOf = (n) => {
+    const own = events.filter((_, at) => turnOf[at] === n)
+    return own.every((event) => 'ms' in event)
+      ? own.reduce((sum, event) => sum + event.ms, 0)
+      : turns[n].end - turns[n].start
+  }
+  const busy = turns.reduce((sum, _, n) => sum + busyOf(n), 0)
+  const unsure = [...new Set(spent.flatMap(({ reason }) => (reason ? [reason] : [])))]
   const lines = [
     `  turn  started           ${'busy'.padStart(7)}  ${'ticks'.padEnd(7)}  prompt`,
     ...turns.map((turn, n) => {
       const ticked = tickedAt(n + 1)
         .map(({ task }) => task)
         .join(',')
-      return `  ${String(n + 1).padStart(4)}  ${time(turn.start)}  ${duration(turn.end - turn.start).padStart(7)}  ${ticked.padEnd(7)}  ${clip(turn.text, 56)}`
+      return `  ${String(n + 1).padStart(4)}  ${time(turn.start)}  ${duration(busyOf(n)).padStart(7)}  ${ticked.padEnd(7)}  ${clip(turn.text, 56)}`
     }),
     `  ${turns.length} turn${turns.length === 1 ? '' : 's'}, ${duration(busy)} busy: ${events.length} events, in the phase "${values.phase}".`,
+    ...unsure.map((reason) => `  Some of them carry no amounts, and count by the clock: ${reason}.`),
     values.write
       ? `Appended them to ${relative(root, log)}: \`npm run timing -- ${change}\` reports them.`
       : `Dry run: --write appends them to ${relative(root, log)}.`,
@@ -134,12 +168,163 @@ function options() {
         tick: { type: 'string', multiple: true, default: [] },
         phase: { type: 'string', default: 'apply' },
         transcript: { type: 'string' },
+        amounts: { type: 'boolean', default: false },
         write: { type: 'boolean', default: false },
       },
     })
   } catch (error) {
     fail(`${error.message}\n${usage}`)
   }
+}
+
+/**
+ * Gives the lines that record no amounts, in every change's log, their `ms` and `use` (see the header), and
+ * returns what to print: each log's busy time as it is and with the amounts. Only `write` rewrites the logs.
+ */
+function fillAmounts(write) {
+  const logs = changeNames()
+    .map((name) => ({ name, path: join(changesDir, name, 'timing.jsonl') }))
+    .filter((log) => existsSync(log.path))
+    .map((log) => ({ ...log, text: readFileSync(log.path, 'utf8') }))
+  // Each session's lines, over all the logs.
+  const sessions = new Map()
+  for (const log of logs) {
+    log.lines = log.text.split('\n').map((text) => ({ text, event: eventOf(text), log }))
+    for (const line of log.lines.filter((item) => item.event)) {
+      line.at = Date.parse(line.event.t)
+      sessions.set(line.event.s, [...(sessions.get(line.event.s) ?? []), line])
+    }
+  }
+  const transcripts = transcriptsBySession()
+  const left = new Map()
+  for (const [session, lines] of sessions) {
+    lines.sort((a, b) => a.at - b.at)
+    const found = transcripts.get(session) ?? []
+    const spent = found.length === 1 ? stretches(found[0], lines) : undefined
+    const without =
+      found.length === 0 ? 'it has no transcript' : `the names of ${found.length} transcripts start with its id`
+    for (const [n, line] of lines.entries()) {
+      if ('ms' in line.event) continue
+      const reason = spent ? spent[n].reason : without
+      if (!reason) line.filled = JSON.stringify(withAmounts(line.event, spent[n]))
+      const told = `session ${session} in ${line.log.name}: ${reason}`
+      if (reason) left.set(told, (left.get(told) ?? 0) + 1)
+    }
+  }
+
+  const rows = logs.map((log) => {
+    const missing = log.lines.filter((line) => line.event && !('ms' in line.event))
+    const text = log.lines.map((line) => line.filled ?? line.text).join('\n')
+    return { log, text, missing: missing.length, filled: missing.filter((line) => line.filled).length }
+  })
+  const changed = rows.filter((row) => row.filled > 0)
+  if (write)
+    for (const { log, text } of changed) {
+      if (readFileSync(log.path, 'utf8') !== log.text)
+        fail(`${relative(root, log.path)} changed while this ran: run it again.`)
+      writeFileSync(`${log.path}.tmp`, text)
+      renameSync(`${log.path}.tmp`, log.path)
+    }
+
+  const width = Math.max(6, ...rows.map((row) => row.log.name.length))
+  const total = changed.reduce((sum, row) => sum + row.filled, 0)
+  const of = `${total} line${total === 1 ? '' : 's'} of ${changed.length} log${changed.length === 1 ? '' : 's'}`
+  const printed = [
+    `Amounts for the lines that record none, from their sessions' transcripts in ${projectsDir}:`,
+    `  ${'change'.padEnd(width)}  lines  ${'filled'.padStart(10)}  ${'busy'.padStart(7)}  with them  requests`,
+    ...rows.map(({ log, text, missing, filled }) => {
+      const events = readTimingLog(text)
+      const requests = events.flatMap((event) => event.use ?? []).reduce((sum, row) => sum + (row.req ?? 0), 0)
+      const cells = [
+        String(events.length).padStart(5),
+        `${filled} of ${missing}`.padStart(10),
+        duration(busyIn(log.text)).padStart(7),
+        duration(busyIn(text)).padStart(9),
+        String(requests).padStart(8),
+      ]
+      return `  ${log.name.padEnd(width)}  ${cells.join('  ')}`
+    }),
+    ...[...left].map(([told, count]) => `  ${count} line${count === 1 ? '' : 's'} of ${told}.`),
+    total === 0
+      ? 'No line to fill in.'
+      : write
+        ? `Added \`ms\` and \`use\` to ${of}.`
+        : `Dry run: --write adds \`ms\` and \`use\` to ${of}.`,
+  ]
+  return `${printed.join('\n')}\n`
+}
+
+/**
+ * What each of a session's `lines`, oldest first, spent since the line before it, read from the session's
+ * transcript at `path` and cut at the line's time: `{ ms, use }`, or `{ reason }` when the transcript
+ * can't tell. The first line counts nothing. A line that follows one in another log counts from its own
+ * turn's start at the earliest, so the turns that no log kept in between aren't counted on it.
+ */
+function stretches(path, lines) {
+  let bytes
+  try {
+    bytes = readFileSync(path)
+  } catch (error) {
+    return lines.map(() => ({ reason: `its transcript can't be read (${error?.code ?? error})` }))
+  }
+  let starts
+  let cursor
+  return lines.map((line, n) => {
+    const before = lines[n - 1]
+    if (!before) {
+      cursor = { offset: 0, at: line.at }
+      return { ms: 0, use: [] }
+    }
+    if (line.log !== before.log) {
+      starts ??= turnStarts(path)
+      cursor = { ...cursor, at: Math.max(cursor.at, starts.findLast((start) => start <= line.at) ?? 0) }
+    }
+    const spent = spentIn(bytes, cursor, { until: line.at })
+    // A read that can't tell leaves its stretch out: the next line counts from this one's time.
+    cursor = spent.reason ? { offset: cursor.offset, at: line.at } : spent.cursor
+    return spent
+  })
+}
+
+/** When the turns in the transcript at `path` started, oldest first: the times of its inputs with an origin. */
+function turnStarts(path) {
+  return jsonLines(path)
+    .filter((entry) => entry.type === 'user' && entry.origin && !entry.isMeta && !entry.isSidechain)
+    .map((entry) => Date.parse(entry.timestamp))
+    .sort((a, b) => a - b)
+}
+
+/** `event` with the `ms` and `use` of `spent`, or as it is when the transcript couldn't tell. */
+function withAmounts(event, spent) {
+  return spent.reason ? event : { ...event, ms: spent.ms, ...(spent.use.length > 0 ? { use: spent.use } : {}) }
+}
+
+/** The event of a log's line, or nothing for a line that isn't one: JSON with a time, a session and a kind. */
+function eventOf(text) {
+  try {
+    const event = text ? JSON.parse(text) : undefined
+    const timed = typeof event?.t === 'string' && Number.isFinite(Date.parse(event.t))
+    return timed && typeof event.s === 'string' && typeof event.e === 'string' ? event : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A log's busy time, in ms: the sum of its lines' working time. */
+function busyIn(text) {
+  return workingTimes(readTimingLog(text)).reduce((sum, ms) => sum + ms, 0)
+}
+
+/** Claude Code's transcripts, of every folder's sessions, by the first 8 characters of their session's id. */
+function transcriptsBySession() {
+  const found = new Map()
+  for (const folder of folders(projectsDir)) {
+    for (const name of readdirSync(join(projectsDir, folder)).filter((file) => file.endsWith('.jsonl'))) {
+      const session = name.slice(0, 8)
+      found.set(session, [...(found.get(session) ?? []), join(projectsDir, folder, name)])
+    }
+  }
+  return found
 }
 
 /** The turns of `session` in the transcript at `path` that started before `until` (see the header). */
@@ -305,14 +490,6 @@ function clip(text, length) {
 
 function iso(ms) {
   return new Date(ms).toISOString()
-}
-
-function duration(ms) {
-  const seconds = Math.round(ms / 1000)
-  if (seconds < 60) return `${seconds}s`
-  if (seconds < 600) return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m`
-  return `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}m`
 }
 
 function time(ms) {
