@@ -87,6 +87,59 @@ export function childInset(labelStart: number, lead: 'chevron' | 'mark'): number
 }
 
 /**
+ * One line of 12px text: `line`, after `prefix`, muted, and a space, when there is one. Orca draws a
+ * Text inside a Text inline, so the prefix flows with the line: what wraps starts under it, and with
+ * `truncate` the line is shortened at its end. The space, 3.12px in Geist at 12px, is the same
+ * whether the line is shortened or wraps.
+ */
+function inlineLine(prefix: string | undefined, line: string, truncate = false): OrcaNode {
+  const shortened = truncate ? ({ truncate: true } as const) : {}
+  if (prefix === undefined) {
+    return (
+      <Text size="xs" {...shortened}>
+        {line}
+      </Text>
+    )
+  }
+  return (
+    <Text size="xs" {...shortened}>
+      <Text size="xs" muted>
+        {prefix}
+      </Text>
+      {` ${line}`}
+    </Text>
+  )
+}
+
+/**
+ * The lines a wrapped label draws for `text` (see `treeNode`'s `wrap`): its lines, blank ones left
+ * out, and at least one, empty for a text with none, so a prefix still has a line to start.
+ */
+export function wrappedLines(text: string): string[] {
+  const lines = text.split('\n').filter((line) => line.trim() !== '')
+  return lines.length > 0 ? lines : ['']
+}
+
+/**
+ * The layout nodes each line of a wrapped label adds after its first, as Orca counts them against the
+ * 5,000 it accepts: the line's Text and its text. Its first line costs what a one-line label does.
+ */
+export const wrappedLineNodes = 2
+
+/**
+ * `text` whole, in a column keyed `key` that takes the room its row has left: each of its lines in an
+ * untruncated 12px Text (see `wrappedLines`), the first starting with `prefix` (see `inlineLine`), so
+ * what wraps starts under it. 4px above and below make one line as tall as a row (see `slot`).
+ */
+function wrappedText({ key, prefix, text }: { key: string; prefix?: string; text: string }): OrcaNode {
+  return (
+    <Box key={key} grow width={0} gap="none" paddingY="xs">
+      {wrappedLines(text).map((line, index) => inlineLine(index === 0 ? prefix : undefined, line))}
+    </Box>
+  )
+}
+
+/**
  * One row of a tree and, while it is open, what shows under it. A node is a branch, which starts
  * with a chevron and shows its `children` while it is open, or a leaf, which starts with a mark (see
  * `TreeLead`).
@@ -95,7 +148,15 @@ export function childInset(labelStart: number, lead: 'chevron' | 'mark'): number
  * - `inset` px of indent. Left out, the row has no indent box at all; at 0 it has an empty one;
  * - the lead;
  * - the label: `text` in 12px, shortened with an ellipsis when it is too long, after `prefix`, which
- *   is muted and keeps its width (see `prefixedText`);
+ *   is muted and keeps its width (see `prefixedText`). With `inlinePrefix`, `prefix` and `text` are
+ *   one line of text instead, the prefix muted and a space after it (see `inlineLine`), so the space
+ *   between them is the same as in a wrapped label. With `wrap`, the label shows `text` whole
+ *   instead, in one block with `prefix`: each of its lines in a Text of its own, as Orca's Text draws
+ *   a line break as a space, wrapping onto the next line where it doesn't fit, the first starting
+ *   with `prefix`, muted, and a space, so the lines after it start under `prefix`. They sit in a column
+ *   keyed `wrap.key`, padded 4px above and below, so one line is as tall as a row. A blank line is
+ *   left out, but a text with none still gets one line, so `prefix` shows (see `wrappedLines`). The row then aligns its parts to the top, so the lead and `end` stay level with the
+ *   first line while the text grows down;
  * - `trailing`, such as a count, at the right end of the room the label leaves. Left out, the label
  *   takes all that room; `null` keeps the room's layout with nothing at its end;
  * - `end`, such as a button or empty room, so the rows of a tree keep their right-hand columns in line.
@@ -111,8 +172,9 @@ export function childInset(labelStart: number, lead: 'chevron' | 'mark'): number
  *
  * Returns the row, and while a branch is open the box under it, for the caller to put in its box.
  *
- * Keys: `key` for the row, `children.key` and `children.guideKey` for the boxes under an open branch,
- * and those of the lead, `trailing`, `end` and the rows.
+ * Keys: `key` for the row, `wrap.key` for the column of a wrapped label, `children.key` and
+ * `children.guideKey` for the boxes under an open branch, and those of the lead, `trailing`, `end`
+ * and the rows.
  */
 export function treeNode({
   key,
@@ -120,6 +182,8 @@ export function treeNode({
   lead,
   prefix,
   text,
+  inlinePrefix = false,
+  wrap,
   trailing,
   end = [],
   children,
@@ -129,22 +193,30 @@ export function treeNode({
   lead: TreeLead
   prefix?: string
   text: string
+  inlinePrefix?: boolean
+  wrap?: { key: string }
   trailing?: OrcaNode
   end?: readonly OrcaNode[]
   children?: { key: string; guideKey: string; rows: (at: { labelStart: number }) => OrcaNode[] }
 }): OrcaNode[] {
-  const label = prefixedText(
-    prefix,
-    <Text size="xs" truncate>
-      {text}
-    </Text>
-  )
+  const label = wrap
+    ? wrappedText({ key: wrap.key, prefix, text })
+    : inlinePrefix
+      ? prefixedText(undefined, inlineLine(prefix, text, true))
+      : prefixedText(
+          prefix,
+          <Text size="xs" truncate>
+            {text}
+          </Text>
+        )
+  // Left out unless `wrap`, so a one-line row's boxes keep their props.
+  const top = wrap ? ({ align: 'start' } as const) : {}
   const body =
     trailing === undefined ? (
       label
     ) : (
       <Box grow width={0}>
-        <Row justify="between" gap="sm">
+        <Row justify="between" gap="sm" {...top}>
           {label}
           {trailing}
         </Row>
@@ -153,7 +225,7 @@ export function treeNode({
   // One array, the row's only child: Orca keeps its elements' keys only then, and numbers the
   // unkeyed ones by their place in it.
   const row = (
-    <Box key={key} direction="row" align="center" gap="none">
+    <Box key={key} direction="row" align={wrap ? 'start' : 'center'} gap="none">
       {[...(inset === undefined ? [] : [indent(inset)]), leadNode(lead), body, ...end]}
     </Box>
   )

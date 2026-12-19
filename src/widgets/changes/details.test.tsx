@@ -33,7 +33,7 @@ import {
   treeRows,
   worker,
 } from '../../testing'
-import { artifactName, splitGroupTitle } from './details'
+import { artifactName, splitGroupTitle, taskLine, taskText } from './details'
 
 /** Each artifact of a change's strip, as its list row: [name, current, disabled]. */
 function strip(view: TestPanel, name: string) {
@@ -41,6 +41,29 @@ function strip(view: TestPanel, name: string) {
     .findAll({ type: 'ListItem' })
     .filter((item) => item.path.includes(`/changes-artifacts-${name}/`))
     .map((item) => [item.text, item.props.current, item.props.disabled ?? false])
+}
+
+/**
+ * The one line of text in the row keyed `key`, its prefix drawn inside it (see `inlineLine` in
+ * src/shared/ui/tree.tsx), as [prefix, prefix muted, the rest, size, shortened, the rest muted]. The
+ * harness's `findAll` leaves out a Text that holds another, so this reads the row's snapshot.
+ */
+function line(view: TestPanel, key: string) {
+  const inside = (node: TreeSnapshot): TreeSnapshot[] =>
+    (node.children ?? []).flatMap((child) => (typeof child === 'object' && child ? [child, ...inside(child)] : []))
+  const row = nodes(view).find((node) => node.key === key)
+  const isText = (child: unknown): child is TreeSnapshot =>
+    typeof child === 'object' && child !== null && (child as TreeSnapshot).type === 'Text'
+  const outer = (row ? inside(row) : []).find((node) => node.type === 'Text' && (node.children ?? []).some(isText))
+  const [prefix, rest] = (outer?.children ?? []) as [TreeSnapshot | undefined, string | undefined]
+  return [
+    prefix?.children?.join(''),
+    prefix?.props?.muted ?? false,
+    rest,
+    outer?.props?.size,
+    outer?.props?.truncate ?? false,
+    outer?.props?.muted ?? false,
+  ]
 }
 
 // The artifact strip.
@@ -402,18 +425,13 @@ test('lists the task groups with their counts, leaving out groups without tasks'
   await showDetails(view, 'add-data-worker')
   assert.equal(text(view, 'changes-group-add-data-worker:1'), '1. Worker entry 2')
   assert.equal(text(view, 'changes-group-add-data-worker:2'), '2. Load changes 0/4')
-  // Each title's number is muted, as a task's is; the rest is 12px, shortened to fit, and not muted:
-  // the same colour as a change's name.
-  const titles = view
-    .findAll({ type: 'Text' })
-    .filter((item) => item.path.includes('/changes-group-') && !item.path.includes('/changes-count-'))
+  // Each title is one line of 12px text, shortened to fit: its number, muted, as a task's is, a
+  // space, then the rest, not muted: the same colour as a change's name.
   assert.deepEqual(
-    titles.map((item) => [item.text, item.props.size, item.props.truncate ?? false, item.props.muted ?? false]),
+    [1, 2].map((n) => line(view, `changes-group-add-data-worker:${n}`)),
     [
-      ['1.', 'xs', false, true],
-      ['Worker entry', 'xs', true, false],
-      ['2.', 'xs', false, true],
-      ['Load changes', 'xs', true, false],
+      ['1.', true, ' Worker entry', 'xs', true, false],
+      ['2.', true, ' Load changes', 'xs', true, false],
     ]
   )
   const plain = ['Box', undefined, undefined, false]
@@ -493,23 +511,28 @@ test('shows each task with its mark, its number and the first line of its text',
     "○ 2.2 Parse each change's tasks.md into task groups, keeping ## headings as titles and every - [ ] X.Y line as a task.",
     'the first line only, without backticks'
   )
-  const texts = view.findAll({ type: 'Text' }).filter((item) => item.path.includes('/changes-task-add-data-worker:'))
+  const marks = view
+    .findAll({ type: 'Text' })
+    .filter((item) => item.path.includes('/changes-task-add-data-worker:') && ['●', '○'].includes(item.text))
+    .map((item) => [item.text, item.props.size, item.props.tone ?? (item.props.muted ? 'muted' : '')])
+  assert.deepEqual(marks, [
+    ['●', 'xs', 'success'],
+    ['○', 'xs', 'muted'],
+  ])
   assert.deepEqual(
-    texts.map((item) => [
-      item.text.slice(0, 5),
-      item.props.size,
-      item.props.tone ?? (item.props.muted ? 'muted' : ''),
-      item.props.truncate ?? false,
-    ]),
+    [1, 2].map((i) => line(view, `changes-task-add-data-worker:1:${i}`)),
     [
-      ['●', 'xs', 'success', false],
-      ['2.1', 'xs', 'muted', false],
-      ['Task ', 'xs', '', true],
-      ['○', 'xs', 'muted', false],
-      ['2.2', 'xs', 'muted', false],
-      ['Parse', 'xs', '', true],
+      ['2.1', true, ' Task 2.1', 'xs', true, false],
+      [
+        '2.2',
+        true,
+        " Parse each change's tasks.md into task groups, keeping ##  headings as titles and every - [ ] X.Y line as a task.",
+        'xs',
+        true,
+        false,
+      ],
     ],
-    'the mark, the number, then the text on one line, shortened to fit'
+    'after the mark, one line: the number, muted, a space, then the text, shortened to fit'
   )
   // The mark's left edge sits 1px before where the group's title starts, 37px in: it is drawn from
   // the left of a 16px box, so the number starts 4px after the 12px mark.
@@ -521,6 +544,58 @@ test('shows each task with its mark, its number and the first line of its text',
     return [props?.width, props?.align, props?.shrink]
   })
   assert.deepEqual(markBoxes, Array(2).fill([16, 'start', false]))
+  await done(view)
+})
+
+test("shows a task's full text in its row while its details show, each line on its own", async () => {
+  const long =
+    "Parse each change's `tasks.md` into task groups, keeping every `- [ ] X.Y` line as a task.\nVerify with `fixtures`.\n\nThen a last line."
+  const view = await mountWith([change('add-data-worker', [group('2. Load changes', task('2.1', false, long))])])
+  await showDetails(view, 'add-data-worker')
+  const row = () => nodes(view).find((node) => node.key === 'changes-task-add-data-worker:1:1')
+  const label = () => row()?.children?.[2] as TreeSnapshot | undefined
+  const first = "Parse each change's tasks.md into task groups, keeping every - [ ] X.Y line as a task."
+  const shortened = ['2.1', true, ` ${first}`, 'xs', true, false]
+  assert.deepEqual(line(view, 'changes-task-add-data-worker:1:1'), shortened, 'the first line alone, shortened')
+
+  await view.press({ testId: 'changes-expander-add-data-worker:1:1' })
+  // The label is now one block, the column of lines itself, in place of the number's cell and the
+  // text's: the row holds the indent, the mark, the column and the expander.
+  assert.deepEqual(
+    (row()?.children ?? []).map((child) => (child as TreeSnapshot).key ?? (child as TreeSnapshot).type),
+    ['Box', 'Box', 'changes-task-details-add-data-worker:1:1', 'changes-expander-add-data-worker:1:1'],
+    'the indent, the mark, the full text and the expander'
+  )
+  // Each line is an untruncated Text of its own, whole and without backticks, the blank line left
+  // out. The first starts with the number, a muted Text inside it, which Orca draws inline, so what
+  // wraps starts under the number.
+  const lines = (label()?.children ?? []) as TreeSnapshot[]
+  assert.deepEqual(
+    lines.map((line) => [line.type, line.props?.size, line.props?.truncate ?? false]),
+    Array(3).fill(['Text', 'xs', false])
+  )
+  const number = lines[0]?.children?.[0] as TreeSnapshot | undefined
+  assert.deepEqual([number?.type, number?.props?.muted, number?.children], ['Text', true, ['2.1']], 'the number, muted')
+  assert.equal(
+    text(view, 'changes-task-details-add-data-worker:1:1'),
+    `2.1 ${first} Verify with fixtures. Then a last line.`,
+    'the number, a space, then the lines'
+  )
+  // The row aligns its parts to the top, and the column pads 4px above and below, so the mark,
+  // centered in its 24px box, and the 24px expander sit level with the first line.
+  assert.deepEqual([row()?.props?.align, label()?.props?.paddingY], ['start', 'xs'], 'level with the first line')
+
+  await view.press({ testId: 'changes-expander-add-data-worker:1:1' })
+  assert.deepEqual(line(view, 'changes-task-add-data-worker:1:1'), shortened, 'the first line alone again')
+  assert.deepEqual([row()?.props?.align, label()?.props?.paddingY], ['center', undefined])
+  await done(view)
+})
+
+test("keeps a task's number when its details show and it has no text", async () => {
+  const view = await mountWith([change('add-data-worker', [group('2. Load changes', task('2.1', false, '``'))])])
+  await showDetails(view, 'add-data-worker')
+  await view.press({ testId: 'changes-expander-add-data-worker:1:1' })
+  assert.equal(text(view, 'changes-task-details-add-data-worker:1:1'), '2.1')
   await done(view)
 })
 
@@ -563,19 +638,29 @@ test("shows and hides a task's details from the expander at the end of its row",
   )
   assert.deepEqual(
     [expander()?.label, expander()?.props.icon, expander()?.props.size],
-    ['Show details for task 2.1', 'expand', 'xs']
+    ['Show details for task 2.1', 'add', 'xs']
   )
   assert.equal(view.find({ testId: 'changes-task-details-add-data-worker:2:1' }), null)
   const before = text(view, 'changes-task-add-data-worker:2:1')
 
   await view.press({ testId: 'changes-expander-add-data-worker:2:1' })
-  assert.deepEqual([expander()?.label, expander()?.props.icon], ['Hide details for task 2.1', 'collapse'])
+  assert.deepEqual([expander()?.label, expander()?.props.icon], ['Hide details for task 2.1', 'remove'])
+  // The task's own row shows its full text, in place of its first line: nothing comes under it.
   const keys = rowKeys(view)
   const at = keys.indexOf('changes-task-add-data-worker:2:1')
-  assert.equal(keys[at + 1], 'changes-task-details-add-data-worker:2:1', 'right under the task')
-  assert.equal(text(view, 'changes-task-details-add-data-worker:2:1'), 'Details will show up here.')
-  // Lined up with the task's number: after the task's 37px indent and its 16px mark box.
-  assert.equal(startOf(view, 'changes-task-details-add-data-worker:2:1'), 53)
+  assert.deepEqual(
+    keys.slice(at + 1, at + 3),
+    ['changes-task-details-add-data-worker:2:1', 'changes-task-add-data-worker:2:2'],
+    'its full text, then the next task: no line under it'
+  )
+  assert.ok(
+    view
+      .find({ testId: 'changes-task-details-add-data-worker:2:1' })
+      ?.path.includes('/changes-task-add-data-worker:2:1/'),
+    'in its row'
+  )
+  assert.equal(text(view, 'changes-task-details-add-data-worker:2:1'), '2.1 Task 2.1')
+  assert.ok(!view.findAll({ type: 'Text' }).some((item) => item.text.includes('Details will show up here')))
 
   // A second task's details show too, without hiding the first's.
   await view.press({ testId: 'changes-expander-add-data-worker:2:2' })
@@ -665,6 +750,13 @@ test('starts the details of a change without artifacts with a strip of its butto
   assert.deepEqual(progress(view, 'try-research', 'changes'), [[0, bar(33, 1, 3)], '33%'])
   assert.equal(text(view, 'changes-no-tasks-try-notes'), 'No tasks yet.')
   await done(view)
+})
+
+test("gives a task's full text and its first line, without code marks", () => {
+  const three = { id: '2.1', done: false, text: 'Read `tasks.md`\nkeep `## ` headings\nand the `last` line' }
+  assert.equal(taskText(three), 'Read tasks.md\nkeep ##  headings\nand the last line', 'every line kept, no backticks')
+  assert.equal(taskLine(three), 'Read tasks.md', 'the first line alone')
+  assert.equal(taskLine({ id: '1', done: false, text: '' }), '', 'an empty text')
 })
 
 test('splits a group title into its number and the rest', () => {

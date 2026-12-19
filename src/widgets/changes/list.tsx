@@ -3,8 +3,8 @@ import { Box, Button, Callout, EmptyState, IconButton, read, Separator, Spinner,
 import type { ListState } from '../../entities/change'
 import { changeKey, currentChange, currentGroup, isUnread, readChangeKey, shownGroups } from '../../entities/change'
 import type { Change, ChangesAnswer } from '../../shared/openspec'
-import { countBadge, mutedLine, openBranchNodes, slot, treeNode } from '../../shared/ui'
-import { changeDetails, chooseGroups, isOpen } from './details'
+import { countBadge, mutedLine, openBranchNodes, slot, treeNode, wrappedLineNodes, wrappedLines } from '../../shared/ui'
+import { changeDetails, chooseGroups, isOpen, taskText } from './details'
 import type { ChangeListState } from './state'
 import { chooseDetails } from './state'
 
@@ -32,22 +32,36 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
  * drawn here (see `changeList`), and the details, drawn in details.tsx (see `changeDetails`): the
  * artifacts' strip with its groups button (`artifactStrip`, `groupsToggle`), the progress line, each
  * group's row and each open group's tasks; and the boxes and the line of the guide beside the details
- * and beside each open group's tasks, drawn in tree.tsx (see `treeNode`). Keep the counts in step
- * with how those draw.
+ * and beside each open group's tasks, drawn in tree.tsx (see `treeNode`); and the lines after the
+ * first of each open task whose details show, as `taskDetails` has them, whose full text can run to
+ * any number of lines (see `wrappedLines`). Keep the counts in step with how those draw.
  */
-function countThatFit(changes: readonly Change[], groupChoices: Readonly<Record<string, boolean>>): number {
+function countThatFit(
+  changes: readonly Change[],
+  groupChoices: Readonly<Record<string, boolean>>,
+  taskDetails: readonly string[]
+): number {
   // The panel around the rows takes less than 100, and a change's own row 16.
   let room = 5000 - 500 - 100 - 16 * changes.length
   for (const [index, change] of changes.entries()) {
     const groups = shownGroups(change)
     const openGroups = groups.filter((group) => isOpen(groupChoices, change, group))
     const openTasks = openGroups.flatMap(({ tasks }) => tasks)
-    // 7 for each artifact's tab, 17 for each group and 13 for each task, and 18 for the rest: the
+    // 7 for each artifact's tab, 15 for each group and 11 for each task, and 18 for the rest: the
     // boxes around the tabs, the open and groups buttons, the progress line, and the divider at the end
     // with the space after it. Then the guides: the change's own, and each open group's (see
     // `openBranchNodes`).
-    room -= 18 + 7 * change.artifacts.length + 17 * groups.length + 13 * openTasks.length
+    room -= 18 + 7 * change.artifacts.length + 15 * groups.length + 11 * openTasks.length
     room -= openBranchNodes * (1 + openGroups.length)
+    // An open task's full text costs what its first line does, and `wrappedLineNodes` for each line
+    // after it. Tasks are keyed by their group's place among the shown ones and their own (from 1).
+    for (const [n, group] of groups.entries()) {
+      if (!openGroups.includes(group)) continue
+      for (const [i, task] of group.tasks.entries()) {
+        if (!taskDetails.includes(`${changeKey(change)}:${n + 1}:${i + 1}`)) continue
+        room -= wrappedLineNodes * (wrappedLines(taskText(task)).length - 1)
+      }
+    }
     if (room < 0) return Math.max(index, 1)
   }
   return changes.length
@@ -92,7 +106,7 @@ export function changesToggle({
   const choices = read(state.detailChoices)
   const shows = (change: Change) => showsDetails(choices, changes, change)
   const current = currentChange(changes)
-  const fitting = changes.slice(0, countThatFit(changes, read(state.groupChoices)))
+  const fitting = changes.slice(0, countThatFit(changes, read(state.groupChoices), read(state.taskDetails)))
   const next = fitting.every(shows) ? 'collapse' : !current || shows(current) ? 'all' : 'current'
   const opens = (change: Change) =>
     next === 'all' ? fitting.includes(change) : next === 'current' && change === current

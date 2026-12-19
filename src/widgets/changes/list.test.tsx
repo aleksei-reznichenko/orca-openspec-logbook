@@ -842,6 +842,27 @@ test('expands only the first changes that fit in what Orca accepts, and says how
   await done(giant)
 })
 
+test("counts the lines of open tasks' full text, so expanding the first changes still fits", async () => {
+  const long = Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join('\n')
+  // 100 active changes, each with one open group of 12 unchecked tasks 40 lines long.
+  const hundred = Array.from({ length: 100 }, (_, i) =>
+    change(`change-${String(i).padStart(3, '0')}`, [
+      group('1. Work', ...Array.from({ length: 12 }, (_, t) => task(`1.${t + 1}`, false, long))),
+    ])
+  )
+  const view = await mountWith(hundred)
+  const fitting = () =>
+    Number(/^Expand first (\d+)$/.exec(String(view.find({ testId: 'changes-toggle' })?.props.tooltip))?.[1])
+  const before = fitting()
+  // The first change shows its details already: open its tasks' full text, 39 lines more each.
+  for (let t = 1; t <= 12; t++) await view.press({ testId: `changes-expander-change-000:1:${t}` })
+  assert.ok(fitting() < before, `${fitting()} changes fit with the tasks open, ${before} without`)
+  await view.press({ testId: 'changes-toggle' })
+  assert.deepEqual(view.errors, [])
+  assert.ok(layoutSize(view) <= 4500, `${layoutSize(view)} for ${fitting()} changes`)
+  await done(view)
+})
+
 test('draws `openBranchNodes` layout nodes for each open change or group beyond its rows, as the changes button counts them', async () => {
   // The current change shows its details, and in them its current group, the second, its tasks.
   const view = await mountWith([worker()])
@@ -953,9 +974,14 @@ test("guides, a task's details: the group's line runs past them, and none runs u
   await view.press({ testId: 'changes-expander-add-data-worker:2:1' })
   assert.deepEqual(guide(view, 'changes', 'add-data-worker:2')?.[1], [
     'changes-task-add-data-worker:2:1',
-    'changes-task-details-add-data-worker:2:1',
     'changes-task-add-data-worker:2:2',
   ])
+  assert.ok(
+    view
+      .find({ testId: 'changes-task-details-add-data-worker:2:1' })
+      ?.path.includes('/changes-children-add-data-worker:2/'),
+    "the first task's full text is in its row, beside the group's line"
+  )
   assert.deepEqual(
     guideKeys(view),
     ['changes-guide-add-data-worker', 'changes-guide-add-data-worker:2'],
@@ -1052,10 +1078,16 @@ test('guides, beside the rows: every row keeps its place, right of the lines, ea
   ]
   assert.deepEqual(starts(besideChange), [24, 24, 14, 14, 14, 37, 37])
   assert.ok(Math.min(...starts(besideChange)) >= changeLine + 1, "right of the change's line")
-  // Past the group's line: its tasks' marks and the task's details line, lined up with the number.
-  const besideGroup = ['task-add-data-worker:2:1', 'task-details-add-data-worker:2:1', 'task-add-data-worker:2:2']
-  assert.deepEqual(starts(besideGroup), [37, 53, 37])
+  // Past the group's line: its tasks' marks, and the first task's full text, which sits in its row,
+  // after its mark.
+  const besideGroup = ['task-add-data-worker:2:1', 'task-add-data-worker:2:2']
+  assert.deepEqual(starts(besideGroup), [37, 37])
   assert.ok(Math.min(...starts(besideGroup)) >= groupLine + 1, "right of the group's line")
+  assert.ok(
+    view
+      .find({ testId: 'changes-task-details-add-data-worker:2:1' })
+      ?.path.includes('/changes-task-add-data-worker:2:1/')
+  )
   // Each mark's box starts 1px before the group's title, after the 24px chevron, so the circle's
   // left edge lines up with the title's first letter.
   const title = startOf(view, 'changes-chevron-add-data-worker:2') + 24
@@ -1112,7 +1144,7 @@ test("keeps a task's details shown when the panel shows again", async () => {
   let view = await mountWith([worker()])
   await view.press({ testId: 'changes-expander-add-data-worker:2:1' })
   view = await remount(view)
-  assert.equal(text(view, 'changes-task-details-add-data-worker:2:1'), 'Details will show up here.')
+  assert.equal(text(view, 'changes-task-details-add-data-worker:2:1'), '2.1 Task 2.1', 'its full text')
   assert.equal(view.find({ testId: 'changes-task-details-add-data-worker:2:2' }), null, 'that task alone')
   await done(view)
 })

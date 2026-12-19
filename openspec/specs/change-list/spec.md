@@ -160,7 +160,7 @@ Below the artifact strip and the change's progress row, a change's details SHALL
 - **THEN** that group is not shown
 
 ### Requirement: Task rows
-An open group SHALL list its tasks under its row, each with a mark, its number, muted, its text and, at the row's end, a details expander. A checked task's mark is a filled dot in the success color and an unchecked task's mark is a muted hollow circle. Each task's mark SHALL start where its group's title starts. The text SHALL be the first line of the task, without Markdown code marks, on one line shortened with an ellipsis when it does not fit.
+An open group SHALL list its tasks under its row, each with a mark, its number, muted, its text and, at the row's end, a details expander. A checked task's mark is a filled dot in the success color and an unchecked task's mark is a muted hollow circle. Each task's mark SHALL start where its group's title starts. While the task's details are hidden, the text SHALL be the first line of the task, without Markdown code marks, on one line shortened with an ellipsis when it does not fit.
 
 #### Scenario: Checked and unchecked tasks
 - **GIVEN** an open group whose task 2.1 is checked and whose task 2.2 is not
@@ -174,31 +174,48 @@ An open group SHALL list its tasks under its row, each with a mark, its number, 
 - **THEN** each task's mark starts where the group title's "2." starts
 
 #### Scenario: Long task text
-- **GIVEN** a task whose text runs over several lines and contains `` `inline code` ``
+- **GIVEN** a task whose details are hidden, and whose text runs over several lines and contains `` `inline code` ``
 - **WHEN** its row is shown
 - **THEN** the row shows only the task's first line, on one line, ending in an ellipsis where it is cut
 - **AND** the text shows no backticks
 - **AND** the details expander stays at the row's end
 
 ### Requirement: Task details
-Pressing a task's details expander SHALL show a line of details under the task, and pressing it again SHALL hide it. The expander's accessible name SHALL read "Show details for task <number>" while the details are hidden and "Hide details for task <number>" while they show. Until tasks have details to show, the line SHALL read "Details will show up here." Several tasks can show their details at once.
+Pressing a task's details expander SHALL show the task's full text in its row, in place of its shortened first line (see "Full task text"), and pressing it again SHALL show the first line alone again. The expander's accessible name SHALL read "Show details for task <number>" while the details are hidden and "Hide details for task <number>" while they show. Several tasks can show their details at once.
 
 #### Scenario: Showing a task's details
-- **GIVEN** task 2.1, whose details are hidden
+- **GIVEN** task 2.1, whose details are hidden and whose first line is too long for its row
 - **WHEN** the person presses the button labeled "Show details for task 2.1"
-- **THEN** the line "Details will show up here." appears directly under task 2.1
+- **THEN** task 2.1's row shows its number and its full text as one block, with no ellipsis
+- **AND** no line reading "Details will show up here." appears
 - **AND** the button's accessible name reads "Hide details for task 2.1"
 
 #### Scenario: Hiding a task's details
 - **GIVEN** task 2.1, whose details show
 - **WHEN** the person presses its details expander
-- **THEN** the details line disappears
+- **THEN** the row shows only the task's first line again, on one line, ending in an ellipsis where it is cut
 - **AND** the task stays checked or unchecked as it was
 
 #### Scenario: Several tasks' details
 - **GIVEN** task 2.1's details show
 - **WHEN** the person shows task 2.2's details
 - **THEN** both tasks' details show
+
+### Requirement: Full task text
+A task's full text, as its row shows it while its details show, SHALL form one block with the task's number: the number, muted, SHALL start the first line, and every line after it SHALL start under the number. Each of the task's lines SHALL start on a line of its own, a line that does not fit SHALL wrap onto the next, and the text SHALL show no Markdown code marks. The task's mark and its details expander SHALL stay level with the first line.
+
+#### Scenario: A long line
+- **GIVEN** task 2.1, whose details show and whose first line is too long for its row
+- **WHEN** its row is shown
+- **THEN** the row shows "2.1", muted, then the line, wrapped over as many lines as it needs, with no ellipsis
+- **AND** the wrapped lines start under "2.1"
+- **AND** the task's mark and its expander stay level with the first line
+
+#### Scenario: A task of several lines
+- **GIVEN** task 2.1, whose details show and whose text has a second line that contains `` `inline code` ``
+- **WHEN** its row is shown
+- **THEN** the second line starts on a line of its own, under "2.1"
+- **AND** the text shows no backticks
 
 ### Requirement: Read-only checklist
 The task checklist SHALL show tasks without letting the person check or uncheck them.
@@ -661,7 +678,7 @@ While a change's details show, in the Active or the Archived list, a guide SHALL
 #### Scenario: A task's details
 - **GIVEN** an open group whose first task shows its details
 - **WHEN** the group's tasks are shown
-- **THEN** the group's line runs past the task's details line to the end of the group's last task
+- **THEN** the group's line runs past the first task's full text to the end of the group's last task
 - **AND** no line runs under the task's details expander
 
 #### Scenario: Nothing open
@@ -697,7 +714,7 @@ A guide SHALL take no room of its own: every row it runs beside SHALL keep its p
 - **GIVEN** a change whose details show, with an open group whose first task shows its details
 - **WHEN** the list is shown
 - **THEN** the artifact strip, the progress row, the groups' chevrons and the tasks' marks start to the right of the change's line
-- **AND** the tasks' marks and the task's details line start to the right of the group's line
+- **AND** the tasks' marks and the first task's full text start to the right of the group's line
 - **AND** each task's mark starts where its group's title starts
 
 ### Requirement: Remembered details
