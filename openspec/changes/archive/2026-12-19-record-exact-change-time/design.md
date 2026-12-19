@@ -110,7 +110,9 @@ That request may not be written yet either, as when its answer goes on to make a
 - A line counts entries up to its own `t`. So a prompt written late, with its turn's first kept event, counts what came before the turn, and the event counts the rest.
 - The cursor outlives its turn. The end of an interrupted turn that got no stop, as where no `Interrupt` hook ran, lands on the session's next line: the next turn's prompt.
 - A turn of the session that ends, or is replaced by the next one, with no line written drops the cursor. That is what happens after an archive, so the next change doesn't inherit the work in between.
+- A turn the hook didn't see start gets no `stop`. At its `Stop` or `Interrupt` the cursor moves to the transcript's end, so what the turn did after its last line is counted on no line: the session's next line is a later turn's prompt, maybe in another change's log. The lines the turn wrote keep their amounts.
 - A cursor older than 30 days is dropped: its transcript is gone.
+- The hook saves its state, the cursors with it, before it appends a run's lines. A run that fails before that writes none of them, so the next run counts their time once. One that fails after it loses lines, which beats lines that count twice.
 
 ### When the hook can't tell, the line carries no amounts
 
@@ -119,7 +121,8 @@ The hook writes a line as it does today, without `ms` or `use`, when:
 - the transcript is missing, can't be read, or is shorter than the cursor says;
 - an input in it has none of the marks the walk knows (a turn's start, a tool result, a meta entry, a compact summary, an interrupt, a local command), which means the format has changed. Before 2.1.352, Claude Code gave most typed prompts no origin, so its transcripts read this way;
 - at a `Stop`, the transcript's newest entry is more than 5 s older than the hook's clock (at 57 logged stops it was 0.09 to 0.2 s older). An interrupt isn't checked this way: a turn is often interrupted long after its last entry;
-- the session has no cursor and its turn is already logged, as on the first line this hook writes in a turn the old one began.
+- the session has no cursor and its turn is already logged, as on the first line this hook writes in a turn the old one began;
+- the run didn't get the hook's lock within 2 s, after which it runs without it: another run may be reading the same cursor, and the two would count the same stretch.
 
 It logs the reason to `errors.log` once per turn and counts on from the transcript's end. The other lines the hook writes in that run carry no amounts either, as what they would count was passed by. Readers count such a line by the clock, so the worst case is today's number.
 
@@ -196,19 +199,22 @@ Task 5.2 saw it run in Claude Code 2.1.353, for a turn interrupted while its ans
 - Claude Code writes the answer it cut short and the interrupt's mark as its Interrupt hooks start: the file changed 16 ms after the hook's clock. A hook that reads at once finds neither and writes a `stop` that counts nothing, so it waits for the mark (see "When the hook can't tell").
 - A request that is interrupted records its input and cache tokens, but of its output only the count its stream began with: 1 to 6 tokens here, where one answer had written over 200 lines. So an interrupted request's cost is a little low.
 
+A turn that the person cancels while it waits for the model is different. It gets no mark, and the transcript nothing of the answer that was being made: it still ends in the input that answer was for, the turn's prompt or a call's result. That is how the hook knows such a turn, once it has waited for the mark in vain. Its `stop` then counts on to the hook's own clock, as a line does whose call's request isn't written, and records no tokens, as the transcript has none for a request that was cancelled. An interrupt whose transcript ends in anything else counts only what is written, and the rest goes on the session's next line, which reads the mark. The review of this change found the case: two `stop` lines of this change's own log, written before the hook counted on, record 0 for turns of 21 s and 58 s.
+
 ## Risks / Trade-offs
 
 - [The transcript's format changes] → the checks in "When the hook can't tell" turn a line back into today's, `errors.log` says why, and the report counts the lines it read by the clock.
 - [`call-started` isn't written] → the wait before a call the person approved counts as work, as it does today. Questions are still left out.
 - [A wait and a running call overlap] → the whole wait is left out, though another call of the same request ran meanwhile.
 - [A line's edge] → the call that writes a line lands on the next line. That is tens of milliseconds, unless the person approved the call. The tokens of a request that isn't written when its call's hook runs land on the next line too.
-- [The person is asked while an answer is still being made] → a line written meanwhile counts that time as work, which it is. The entries alone would leave the whole wait out.
+- [The person is asked while an answer is still being made] → a line written meanwhile counts that time as work, which it is. The entries alone would leave the whole wait out. A line that a subagent's call writes while the person is asked counts their wait up to it in the same way: that call's request is in the subagent's own transcript and never in the session's, and the subagent was working then. Claude Code marks such a hook run with an `agent_id`, which the hook doesn't read.
 - [An interrupted request's output isn't recorded] → its line has the request and its input, and a cost low by the output made before the interrupt.
 - [The cost is an estimate] → it prints with "~". It leaves out fees that aren't tokens, such as web searches, and the higher rate some models charge for long prompts, and a request in fast mode has no price until a session's total confirms one.
 - [Sessions at the same time add up] → deliberate, and stated in the spec.
 - [A task's time is counted where its lines are written] → with sessions that work at the same time, a line can carry time from before the tick it follows, and that time goes to the next task. No archived log has such sessions. This change's own log has three beside the one that applied it, as a session's turns go to the change worked on last in its worktree: the two that task 5.2 ran for its check, whose 28 s are in that task's time, and one the person ran here while the branch was rebased, whose 66 s fell in the verify phase and on the first artifact of the propose phase after it. No task got another's time.
 - [Archived logs are rewritten] → the dry run comes first, `--write` only adds fields to lines, and the diff is reviewed before it is committed.
 - [The hook's time] → it reads only what the transcript gained since the cursor, or since the turn's prompt was sent. At a `Stop` it may wait for the last answer, 1 s at most.
+- [A run without the lock] → it still saves its state, as it always did, so it can undo what a run that holds the lock saved meanwhile, and a later line then counts a stretch again. Not seen: a run takes about 0.1 s, and `errors.log` now says when one got no lock.
 - [A call the person turns down] → its result names no decision, so its wait counts as work, as it does today: 5 s and 10 s for the two such calls in this project's transcripts, and 98 s for one of the two in the other transcripts on this machine. The walk has no rule for such a call, as every decision of the person's that a result names is `accept`: 262 of 262.
 
 ## Migration Plan

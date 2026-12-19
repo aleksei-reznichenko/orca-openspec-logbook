@@ -11,6 +11,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -205,6 +206,40 @@ test("logs no stop for a turn it didn't see start, which would stretch the turn 
   assert.equal(worktree.events(), 'prompt phase:apply stop')
 })
 
+test("counts what a turn it didn't see start did after its last line on no later line", () => {
+  const worktree = scratchWorktree('unseen-work')
+  worktree.file('tasks.md', '- [ ] 1.1 One\n')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.wait(5000)
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  // A turn whose prompt the hook wasn't told of ticks the task 10 s in, and works for 20 s more.
+  worktree.wait(60_000)
+  worktree.typed('go on')
+  worktree.wait(10_000)
+  worktree.answer({ id: 'r2', calls: { a: 'Edit' } })
+  worktree.file('tasks.md', '- [x] 1.1 One\n')
+  worktree.hook('PostToolUse', { tool_name: 'Edit', tool_use_id: 'a' })
+  worktree.result('a')
+  worktree.wait(20_000)
+  worktree.answer({ id: 'r3' })
+  worktree.hook('Stop')
+  worktree.wait(60_000)
+  worktree.typed('and now this')
+  worktree.hook('UserPromptSubmit', { prompt: 'and now this' })
+  worktree.wait(5000)
+  worktree.answer({ id: 'r4' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(), 'prompt phase:apply stop task prompt stop')
+  const [, , , task, prompt, stop] = worktree.log()
+  near(task.ms, 10_000)
+  assert.deepEqual(task.use, [request])
+  assert.deepEqual([prompt.ms, prompt.use], [0, undefined])
+  near(stop.ms, 5000)
+  assert.deepEqual(stop.use, [request])
+})
+
 test("logs a prompt queued behind a running turn where its own turn starts, after that turn's stop", () => {
   const worktree = scratchWorktree('waits')
   worktree.typed(applyEntry)
@@ -334,6 +369,53 @@ test("waits at an interrupt for the interrupt's mark, and not for an answer", ()
   const stop = worktree.log().at(-1)
   near(stop.ms, 15_000)
   assert.deepEqual(stop.use, [request])
+})
+
+test('counts a turn cancelled while it waited for the model up to the interrupt, and on no later line', () => {
+  const worktree = scratchWorktree('unanswered')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  // Such a cancel leaves no mark and nothing of the answer: the transcript still ends in the prompt.
+  worktree.wait(20_000)
+  worktree.hook('Interrupt')
+  worktree.wait(60_000)
+  worktree.typed('try again')
+  worktree.hook('UserPromptSubmit', { prompt: 'try again' })
+  worktree.wait(5000)
+  worktree.answer({ id: 'r1', calls: { a: 'Bash' } })
+  worktree.hook('PostToolUse', { tool_name: 'Bash', tool_use_id: 'a' })
+  worktree.result('a')
+  // Cancelled again 15 s on, while the model had the call's result.
+  worktree.wait(15_000)
+  worktree.hook('Interrupt')
+  assert.equal(worktree.events(), 'prompt phase:apply stop prompt stop')
+  const [, , first, prompt, second] = worktree.log()
+  near(first.ms, 20_000)
+  assert.equal(first.use, undefined)
+  assert.equal(prompt.ms, 0)
+  near(second.ms, 20_000)
+  assert.deepEqual(second.use, [request])
+})
+
+test('counts nothing on at an interrupt whose transcript ends in an answer and has no mark', () => {
+  const worktree = scratchWorktree('unmarked')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.wait(10_000)
+  worktree.answer({ id: 'r1', calls: { a: 'Bash' } })
+  worktree.started('a')
+  // The person interrupts the call 30 s on, and the mark isn't written by when the hook stops waiting for it.
+  worktree.wait(30_000)
+  const interrupted = worktree.now()
+  worktree.hook('Interrupt')
+  near(worktree.log().at(-1).ms, 10_000)
+  // The call's 30 s go on the session's next line, which reads the mark, as where no Interrupt ran.
+  worktree.add({ ...interrupt, timestamp: interrupted })
+  worktree.wait(60_000)
+  worktree.typed('try again')
+  worktree.hook('UserPromptSubmit', { prompt: 'try again' })
+  assert.equal(worktree.events(), 'prompt phase:apply stop prompt')
+  near(worktree.log().at(-1).ms, 30_000)
 })
 
 test("records 0 at a new session's first prompt, before Claude Code has written its transcript", () => {
@@ -468,6 +550,59 @@ test('writes the first line of a turn that already has lines without amounts, wh
   assert.deepEqual(second.use, [request])
   assert.equal(worktree.errors().length, 1)
   assert.match(worktree.errors()[0], /it has no cursor yet in a turn that was already under way$/)
+})
+
+test("writes none of a run's lines when the run fails, so the next run counts their time once", () => {
+  const worktree = scratchWorktree('failed', { errors: true })
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.wait(10_000)
+  worktree.answer({ id: 'r1', calls: { a: 'Bash' } })
+  // The run fails after its first line: the proposal is edited, and design.md, read after it, can't be read.
+  worktree.file('proposal.md', '# Proposal\n\nMore.\n')
+  worktree.folder('design.md')
+  worktree.hook('PostToolUse', { tool_name: 'Bash', tool_use_id: 'a' })
+  assert.equal(worktree.events(), 'prompt phase:apply')
+  assert.match(worktree.errors()[0], /EISDIR/)
+  worktree.remove('design.md')
+  worktree.result('a')
+  worktree.wait(5000)
+  worktree.answer({ id: 'r2' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(), 'prompt phase:apply artifact stop')
+  const [, , artifact, stop] = worktree.log()
+  near(artifact.ms + stop.ms, 15_000)
+  assert.deepEqual(artifact.use, [{ ...request, req: 2, in: 20, out: 200, think: 80, read: 2000, w1h: 100 }])
+  assert.equal(stop.use, undefined)
+})
+
+test("writes a run's lines without amounts when it got no lock, and counts their time on no later line", () => {
+  const worktree = scratchWorktree('unlocked', { errors: true })
+  worktree.file('tasks.md', '- [ ] 1.1 One\n')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.wait(10_000)
+  worktree.answer({ id: 'r1', calls: { a: 'Edit' } })
+  worktree.file('tasks.md', '- [x] 1.1 One\n')
+  // Another run holds the lock for longer than this one waits for it, 2 s.
+  worktree.lock()
+  worktree.hook('PostToolUse', { tool_name: 'Edit', tool_use_id: 'a' })
+  worktree.unlock()
+  worktree.result('a')
+  worktree.wait(5000)
+  worktree.answer({ id: 'r2' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(), 'prompt phase:apply task stop')
+  const [, , task, stop] = worktree.log()
+  assert.deepEqual([task.ms, task.use], [undefined, undefined])
+  // The stop counts from the tick's hook on: the 2 s it waited before the call's result was written, and 5 s.
+  near(stop.ms, 7000)
+  assert.deepEqual(stop.use, [request])
+  assert.equal(worktree.errors().length, 1)
+  assert.match(
+    worktree.errors()[0],
+    / no amounts on a line of session aaaabbbb: the hook didn't get its lock within 2 s$/
+  )
 })
 
 test("keeps a session's events pending while it explores, then moves them into the first change worked on", () => {
@@ -665,6 +800,18 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
     newChange,
     /** Writes a file of the worktree's change. */
     file: (file, text) => writeFileSync(join(changesDir, change, file), text),
+    /** Puts a folder where a file of the worktree's change goes, which the hook can't read as that file. */
+    folder: (file) => mkdirSync(join(changesDir, change, file)),
+    /** Removes a file or a folder of the worktree's change. */
+    remove: (file) => rmSync(join(changesDir, change, file), { recursive: true }),
+    /** Holds the hook's lock from now on, as a run that hasn't finished does, until `unlock()`. */
+    lock() {
+      const at = new Date(Date.now() + ahead)
+      mkdirSync(join(stateDir, 'lock'))
+      utimesSync(join(stateDir, 'lock'), at, at)
+    },
+    /** Lets the hook's lock go. */
+    unlock: () => rmSync(join(stateDir, 'lock'), { recursive: true }),
     /** Moves the worktree's change to the archive, and returns its folder there. */
     archive() {
       const folder = `archive/2026-12-19-${change}`

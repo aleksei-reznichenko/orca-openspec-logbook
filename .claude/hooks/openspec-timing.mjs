@@ -15,11 +15,16 @@
 // transcript's size as noted when the prompt was sent; the lines at that instant, the turn's prompt and the
 // phase it starts, count nothing and read nothing. The cursor outlives its turn, so the end of an
 // interrupted turn lands on the session's next line. It goes when a turn leaves no line, so work that no
-// change logged isn't counted on a later one, and after 30 days.
-// When the transcript can't be trusted, a line carries no `ms` and no `use`, and readers count it by the
-// clock: the reading gave a reason (see openspec-transcript.mjs), or the session has no cursor in a turn
-// that already has lines. errors.log gets the reason once per turn, the run's other lines carry no amounts
-// either, and the cursor goes on from the transcript's end.
+// change logged isn't counted on a later one, and after 30 days. At the end of a turn the hook didn't see
+// start, which gets no stop, it moves to the transcript's end: what that turn did after its last line isn't
+// counted on a later turn's line either.
+// When the hook can't tell, a line carries no `ms` and no `use`, and readers count it by the clock: the
+// reading gave a reason (see openspec-transcript.mjs), the session has no cursor in a turn that already has
+// lines, or the run didn't get its lock within 2 s, so another run may be reading the same cursor.
+// errors.log gets the reason once per turn, the run's other lines carry no amounts either, and the cursor
+// goes on from the transcript's end.
+// A run saves state.json before it appends its lines. One that fails before that writes none of them, so
+// the next run counts their time once; one that fails after it loses lines, which beats counting twice.
 // Turn events go to the change last worked on in this worktree. Until there is one, as while exploring
 // before a change exists, a session's events wait in .orca/openspec-timing/pending.jsonl once it starts an
 // OpenSpec phase, and move into the first change worked on; turns of other sessions aren't kept. The hook
@@ -28,8 +33,10 @@
 // a turn with it once that turn ends, and records it in the transcript only then. UserPromptSubmit runs as
 // it is sent, so its prompt is written once the transcript shows its turn: written at once, it would end
 // the turn it waited for early. Stop doesn't run when a turn is interrupted: Interrupt does, and closes the
-// turn with its stop. Where no Interrupt ran, as in Claude Code before 2.1.335, the turn stays open, so a
-// prompt sent after it waits for the transcript too, and the turn's end lands on the session's next line.
+// turn with its stop. A turn cancelled while it waited for the model leaves nothing in the transcript to
+// count, so its stop counts on to the hook's clock. Where no Interrupt ran, as in Claude Code before 2.1.335,
+// the turn stays open, so a prompt sent after it waits for the transcript too, and the turn's end lands on
+// the session's next line.
 import { createHash } from 'node:crypto'
 import {
   appendFileSync,
@@ -42,7 +49,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { awaitEnd, spent } from './openspec-transcript.mjs'
+import { awaitEnd, awaitsAnswer, spent } from './openspec-transcript.mjs'
 
 const PHASES = {
   'openspec-explore': 'explore',
@@ -74,20 +81,30 @@ const stateDir = join(root, '.orca', 'openspec-timing')
 let transcript
 // Whether a line of this run got no amounts: then its later lines get none either.
 let unsure = false
+// Whether this run ends a turn that the person cancelled while it waited for the model.
+let cancelled = false
+// Whether this run holds the hook's lock: one that doesn't may read a cursor that another run is moving.
+let locked = true
+// What this run appends to the logs, in order, once it has saved its state.
+const appends = []
 
 if (existsSync(changesDir)) {
   try {
     mkdirSync(stateDir, { recursive: true })
     // Claude Code writes a turn's last entries a moment after the turn ends, which can be after this starts.
     if (input.hook_event_name === 'Stop') awaitEnd(input.transcript_path)
-    if (input.hook_event_name === 'Interrupt') awaitEnd(input.transcript_path, { interrupted: true })
+    // An interrupt's mark is one of them. A turn cancelled while it waited for the model gets none: its
+    // transcript still ends in the input that the answer was for.
+    if (input.hook_event_name === 'Interrupt')
+      cancelled = !awaitEnd(input.transcript_path, { interrupted: true }) && awaitsAnswer(input.transcript_path)
     withLock(run)
   } catch (error) {
     appendFileSync(join(stateDir, 'errors.log'), `${new Date().toISOString()} ${error?.stack ?? error}\n`)
   }
 }
 
-function run() {
+function run(held) {
+  locked = held
   const statePath = join(stateDir, 'state.json')
   const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : { files: undefined, turns: {} }
   state.queued ??= {}
@@ -134,8 +151,12 @@ function run() {
       started(state, session)
       scan(state, emit)
       const turn = state.turns[session]
-      // A turn the hook didn't see start gets no stop, which would stretch the turn before it to here.
-      if (!turn) break
+      // A turn the hook didn't see start gets no stop, which would stretch the turn before it to here. Nor
+      // does a later line count what the turn did since its last one: the cursor goes on from here.
+      if (!turn) {
+        if (state.spent[session]) state.spent[session] = { offset: transcriptSize(), at: clock.getTime() }
+        break
+      }
       // A typed /openspec-<skill> may reach UserPromptSubmit already expanded; the transcript has it.
       const phase = !turn.phase && phaseOf(lastCommand())
       if (phase) write(state, { t: turn.start, s: session, e: 'phase', phase: phase.phase, skill: phase.skill })
@@ -146,7 +167,9 @@ function run() {
       break
     }
   }
+  // The state is saved before the run's lines are written: see the header.
   writeFileSync(statePath, `${JSON.stringify(state)}\n`)
+  for (const each of appends) each()
 }
 
 /** Opens the session's turn, which `prompt` started, and writes its prompt and the phase it starts. */
@@ -300,8 +323,8 @@ function artifacts(dir) {
 }
 
 /**
- * Appends an event to the given change's log, else the current change's, with what its session spent
- * since its previous line. With neither change, it goes to pending only for a session that started an
+ * Has the run append an event to the given change's log, else the current change's, with what its session
+ * spent since its previous line. With neither change, it goes to pending only for a session that started an
  * OpenSpec phase; others' events aren't kept. A turn's prompt is written with its first kept event, so a
  * turn that turns into OpenSpec work keeps its start.
  */
@@ -315,17 +338,24 @@ function write(state, event, change) {
   const log = kept ? join(changesDir, target, 'timing.jsonl') : pending
   if (kept && !target.startsWith('archive/')) {
     state.current = target
-    if (existsSync(pending)) {
+    // What waited in pending moves into the log, ahead of the event.
+    appends.push(() => {
+      if (!existsSync(pending)) return
       appendFileSync(log, readFileSync(pending, 'utf8'))
       writeFileSync(pending, '')
-    }
+    })
     state.pending = {}
   }
   const turn = state.turns[event.s]
   if (turn && !turn.logged && event.e !== 'prompt')
-    appendFileSync(log, line(withAmounts(state, { t: turn.start, s: event.s, e: 'prompt' })))
-  appendFileSync(log, line(withAmounts(state, event)))
+    append(log, withAmounts(state, { t: turn.start, s: event.s, e: 'prompt' }))
+  append(log, withAmounts(state, event))
   if (turn) turn.logged = true
+}
+
+/** Has the run append an event's line to `log` once it has saved its state. */
+function append(log, event) {
+  appends.push(() => appendFileSync(log, `${JSON.stringify(event)}\n`))
 }
 
 /**
@@ -344,15 +374,7 @@ function withAmounts(state, event) {
     state.spent[event.s] = cursor
     return { ...event, ms: 0 }
   }
-  const result = cursor
-    ? spent(input.transcript_path, cursor, {
-        until: Date.parse(event.t),
-        stoppedAt: input.hook_event_name === 'Stop' && event.e === 'stop' ? clock.getTime() : undefined,
-        // A line a tool call writes now: that call's request may not be in the transcript yet.
-        call: turn && event.t === clock.toISOString() ? input.tool_use_id : undefined,
-        since: turn ? Date.parse(turn.start) : undefined,
-      })
-    : { reason: 'it has no cursor yet in a turn that was already under way' }
+  const result = reading(cursor, event, turn)
   if (result.reason) {
     unsure = true
     state.spent[event.s] = { offset: transcriptSize(), at: clock.getTime() }
@@ -368,8 +390,19 @@ function withAmounts(state, event) {
   return { ...event, ms: result.ms, ...(result.use.length > 0 ? { use: result.use } : {}) }
 }
 
-function line(event) {
-  return `${JSON.stringify(event)}\n`
+/** What the event's session spent from `cursor` up to the event: { reason } when the hook can't tell. */
+function reading(cursor, event, turn) {
+  // Two runs that read one cursor would each count the same stretch.
+  if (!locked) return { reason: "the hook didn't get its lock within 2 s" }
+  if (!cursor) return { reason: 'it has no cursor yet in a turn that was already under way' }
+  return spent(input.transcript_path, cursor, {
+    until: Date.parse(event.t),
+    stoppedAt: input.hook_event_name === 'Stop' && event.e === 'stop' ? clock.getTime() : undefined,
+    // A line a tool call writes now: that call's request may not be in the transcript yet.
+    call: turn && event.t === clock.toISOString() ? input.tool_use_id : undefined,
+    cancelled: cancelled && event.e === 'stop',
+    since: turn ? Date.parse(turn.start) : undefined,
+  })
 }
 
 function folders(dir) {
@@ -383,7 +416,10 @@ function hash(text) {
   return createHash('sha1').update(text).digest('hex').slice(0, 12)
 }
 
-/** Runs `fn` while holding a lock folder, so hooks that run at once don't lose each other's state. */
+/**
+ * Runs `fn` while holding a lock folder, so hooks that run at once don't lose each other's state, and tells
+ * it whether it holds the lock: after 2 s without it, `fn` runs anyway.
+ */
 function withLock(fn) {
   const lock = join(stateDir, 'lock')
   const sleep = new Int32Array(new SharedArrayBuffer(4))
@@ -402,7 +438,7 @@ function withLock(fn) {
     }
   }
   try {
-    fn()
+    fn(held)
   } finally {
     if (held) rmSync(lock, { force: true, recursive: true })
   }

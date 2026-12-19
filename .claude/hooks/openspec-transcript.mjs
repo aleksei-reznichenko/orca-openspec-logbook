@@ -33,6 +33,10 @@
 //     the cursor keeps that instant (`ahead`): entries written later count no time before it, only tokens.
 //   - A turn's end waits for its last entry with `awaitEnd()` before it reads: its last answer or, when the
 //     person interrupted it, the interrupt's mark, which Claude Code writes as its Interrupt hooks start.
+//   - A turn that the person cancels while it waits for the model gets no mark, and nothing of the answer
+//     that was being made: the transcript still ends in the input that answer was for, a turn's start or a
+//     call's result (`awaitsAnswer()`). A read for the end of such a turn (`cancelled`) counts on to `until`
+//     as a read for such a call does.
 //
 // The format is Claude Code's own and changes between versions. So a read gives { reason } and no amounts
 // when it can't be sure: the transcript can't be read or is shorter than the cursor says, an input has none
@@ -60,7 +64,8 @@ const COUNTS = ['req', 'in', 'out', 'think', 'read', 'w5m', 'w1h']
  *   until      ends the read at the first entry stamped later: the time of the line it is read for
  *   stoppedAt  the clock of the Stop it is read for
  *   call       the id of the tool call it is read for, whose request may not be written yet
- *   since      the start of that call's turn, which the time counted by the clock doesn't go back beyond
+ *   cancelled  whether it is read for the end of a turn cancelled while it waited for the model
+ *   since      the start of the turn it is read in, which the time counted by the clock doesn't go back beyond
  */
 export function spent(path, cursor, options = {}) {
   let bytes
@@ -93,10 +98,29 @@ export function awaitEnd(path, { interrupted = false, patience = PATIENCE } = {}
 }
 
 /**
+ * Whether the transcript at `path` ends in an input that an answer follows, a turn's start or a call's
+ * result: the answer to it isn't written, so it was still being made. False when it can't be read.
+ */
+export function awaitsAnswer(path) {
+  const entry = newest(path)
+  return entry?.type === 'user' && (Boolean(entry.origin) || results(entry).length > 0)
+}
+
+/**
  * Whether the transcript's newest entry that counts ends a turn: an answer or, for a turn the person
  * `interrupted`, the interrupt's mark. Undefined when it can't be read.
  */
 function endsTurn(path, interrupted) {
+  const entry = newest(path)
+  if (!entry) return entry === null ? false : undefined
+  return interrupted ? entry.type === 'user' && isInterrupt(entry) : entry.type === 'assistant'
+}
+
+/**
+ * The transcript's newest entry that counts, an answer or an input: null when its end holds none, undefined
+ * when it can't be read.
+ */
+function newest(path) {
   let lines
   try {
     lines = bytesFrom(path, -TAIL).toString('utf8').split('\n')
@@ -106,10 +130,9 @@ function endsTurn(path, interrupted) {
   for (let n = lines.length - 1; n >= 0; n--) {
     const entry = parsed(lines[n])
     const kind = kindOf(entry)
-    if ((kind === 'assistant' || kind === 'user') && !isPassedOver(entry))
-      return interrupted ? kind === 'user' && isInterrupt(entry) : kind === 'assistant'
+    if ((kind === 'assistant' || kind === 'user') && !isPassedOver(entry)) return entry
   }
-  return false
+  return null
 }
 
 /**
@@ -136,7 +159,7 @@ function bytesFrom(path, offset) {
 }
 
 /** Walks the entries in `bytes`, the transcript from the cursor's offset on (see the header). */
-function walk(bytes, cursor, { until = Number.POSITIVE_INFINITY, stoppedAt, call, since } = {}) {
+function walk(bytes, cursor, { until = Number.POSITIVE_INFINITY, stoppedAt, call, cancelled, since } = {}) {
   const calls = new Map(Object.entries(cursor.calls ?? {}).map(([key, value]) => [key, { ...value }]))
   const rows = new Map()
   let { at, id } = cursor
@@ -172,8 +195,10 @@ function walk(bytes, cursor, { until = Number.POSITIVE_INFINITY, stoppedAt, call
   }
   if (stoppedAt !== undefined && stoppedAt - at > FRESH)
     return { reason: `its transcript's newest entry is ${Math.round((stoppedAt - at) / 1000)} s older than the stop` }
-  // The call's request isn't written, so its answer is still being made: that is work up to the clock.
-  if (call !== undefined && calls.get(call)?.at === undefined && Number.isFinite(until)) {
+  // An answer that isn't written was still being made: that is work up to the clock. It is one when the
+  // call's request isn't written, and when the turn was cancelled while it waited for the model.
+  const unwritten = cancelled || (call !== undefined && calls.get(call)?.at === undefined)
+  if (unwritten && Number.isFinite(until)) {
     ms += Math.max(0, until - Math.max(at, ahead, since ?? at))
     ahead = Math.max(ahead, until)
   }
