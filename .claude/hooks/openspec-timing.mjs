@@ -1,11 +1,25 @@
-// Claude Code hook (see .claude/settings.json): records where the agent's time goes on an OpenSpec
-// change, for `npm run timing`. Each event is a line in openspec/changes/<name>/timing.jsonl, which the
-// archive moves along with the change:
-//   prompt    a turn starts                    stop      a turn ends
+// Claude Code hook (see .claude/settings.json): records where the agent's time and tokens go on an
+// OpenSpec change, for `npm run timing`. Each event is a line in openspec/changes/<name>/timing.jsonl,
+// which the archive moves along with the change:
+//   prompt    a turn starts                    stop      a turn ends, by itself or interrupted
 //   phase     /openspec-<skill> or a Skill call: explore, propose, apply, verify or archive
 //   artifact  proposal.md, design.md, tasks.md or a spec created or edited (ticks aside)
 //   task      a task in tasks.md ticked (done: true) or unticked
 //   archived  the change moved to openspec/changes/archive/
+// A line also says what its session spent since its previous line, read from the session's transcript by
+// openspec-transcript.mjs:
+//   ms    its working time, the person's waits left out
+//   use   its requests' tokens, a row for each model, effort and speed
+// state.json keeps a cursor into each session's transcript (`spent`), so a line reads only what the
+// transcript gained. A session starts one at its turn's start, on the turn's first line, from the
+// transcript's size as noted when the prompt was sent; the lines at that instant, the turn's prompt and the
+// phase it starts, count nothing and read nothing. The cursor outlives its turn, so the end of an
+// interrupted turn lands on the session's next line. It goes when a turn leaves no line, so work that no
+// change logged isn't counted on a later one, and after 30 days.
+// When the transcript can't be trusted, a line carries no `ms` and no `use`, and readers count it by the
+// clock: the reading gave a reason (see openspec-transcript.mjs), or the session has no cursor in a turn
+// that already has lines. errors.log gets the reason once per turn, the run's other lines carry no amounts
+// either, and the cursor goes on from the transcript's end.
 // Turn events go to the change last worked on in this worktree. Until there is one, as while exploring
 // before a change exists, a session's events wait in .orca/openspec-timing/pending.jsonl once it starts an
 // OpenSpec phase, and move into the first change worked on; turns of other sessions aren't kept. The hook
@@ -13,8 +27,9 @@
 // A prompt sent while a turn runs is queued: Claude Code takes it into that turn at a tool call, or starts
 // a turn with it once that turn ends, and records it in the transcript only then. UserPromptSubmit runs as
 // it is sent, so its prompt is written once the transcript shows its turn: written at once, it would end
-// the turn it waited for early. Stop doesn't run when a turn is interrupted, so a prompt sent after one
-// waits for the transcript too.
+// the turn it waited for early. Stop doesn't run when a turn is interrupted: Interrupt does, and closes the
+// turn with its stop. Where no Interrupt ran, as in Claude Code before 2.1.335, the turn stays open, so a
+// prompt sent after it waits for the transcript too, and the turn's end lands on the session's next line.
 import { createHash } from 'node:crypto'
 import {
   appendFileSync,
@@ -27,6 +42,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { awaitEnd, spent } from './openspec-transcript.mjs'
 
 const PHASES = {
   'openspec-explore': 'explore',
@@ -43,19 +59,28 @@ const PHASES = {
 }
 const TASK = /^\s*- \[([ xX])\] (\d+(?:\.\d+)*)/gm
 const COMMAND = /<command-name>\/?([\w:-]+)<\/command-name>(?:\s*<command-args>([\s\S]*?)<\/command-args>)?/
-// How long before UserPromptSubmit runs the transcript may date the prompt, as the hook may wait 2 s for
-// its lock: a turn that started this close to a prompt may be that prompt's own.
+// How long before UserPromptSubmit runs the transcript may date the prompt: a turn that started this close
+// to a prompt may be that prompt's own.
 const SLACK = 10_000
+// How long a cursor is kept, in ms: Claude Code keeps a transcript 30 days.
+const KEPT = 30 * 24 * 60 * 60 * 1000
 
 const input = JSON.parse(readFileSync(0, 'utf8'))
+// Read before the hook waits for its lock or for the transcript, so neither moves a line's time.
+const clock = new Date()
 const root = process.env.CLAUDE_PROJECT_DIR || input.cwd
 const changesDir = join(root, 'openspec', 'changes')
 const stateDir = join(root, '.orca', 'openspec-timing')
 let transcript
+// Whether a line of this run got no amounts: then its later lines get none either.
+let unsure = false
 
 if (existsSync(changesDir)) {
   try {
     mkdirSync(stateDir, { recursive: true })
+    // Claude Code writes a turn's last entries a moment after the turn ends, which can be after this starts.
+    if (input.hook_event_name === 'Stop') awaitEnd(input.transcript_path)
+    if (input.hook_event_name === 'Interrupt') awaitEnd(input.transcript_path, { interrupted: true })
     withLock(run)
   } catch (error) {
     appendFileSync(join(stateDir, 'errors.log'), `${new Date().toISOString()} ${error?.stack ?? error}\n`)
@@ -66,8 +91,10 @@ function run() {
   const statePath = join(stateDir, 'state.json')
   const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : { files: undefined, turns: {} }
   state.queued ??= {}
+  state.spent ??= {}
+  for (const [id, cursor] of Object.entries(state.spent)) if (clock - cursor.at > KEPT) delete state.spent[id]
   const session = String(input.session_id ?? '').slice(0, 8)
-  const t = new Date().toISOString()
+  const t = clock.toISOString()
   const emit = (event, change) => write(state, { t, s: session, ...event }, change)
   if (state.files === undefined) scan(state, emit)
 
@@ -78,7 +105,7 @@ function run() {
       if (phase?.change) state.current = phase.change
       // A prompt queued earlier may have its turn by now: not this one's, sent just now.
       started(state, session, Date.parse(t) - SLACK)
-      const prompt = { start: t, phase: phase?.phase, skill: phase?.skill }
+      const prompt = { start: t, phase: phase?.phase, skill: phase?.skill, size: transcriptSize() }
       const open = state.turns[session]
       if (open) state.queued[session] ??= { ...prompt, after: open.start }
       else {
@@ -100,7 +127,10 @@ function run() {
       started(state, session)
       scan(state, emit)
       break
-    case 'Stop': {
+    // An interrupt ends a turn as a stop does. Claude Code runs Stop for a turn that ends by itself, and
+    // Interrupt for one the person interrupts.
+    case 'Stop':
+    case 'Interrupt': {
       started(state, session)
       scan(state, emit)
       const turn = state.turns[session]
@@ -110,7 +140,7 @@ function run() {
       const phase = !turn.phase && phaseOf(lastCommand())
       if (phase) write(state, { t: turn.start, s: session, e: 'phase', phase: phase.phase, skill: phase.skill })
       emit({ e: 'stop' })
-      delete state.turns[session]
+      end(state, session)
       // A prompt still queued starts its turn after this one, if it wasn't taken into this one.
       if (state.queued[session]) state.queued[session].after = t
       break
@@ -120,10 +150,20 @@ function run() {
 }
 
 /** Opens the session's turn, which `prompt` started, and writes its prompt and the phase it starts. */
-function begin(state, session, { start, phase, skill }) {
-  state.turns[session] = { start, phase: Boolean(phase) }
+function begin(state, session, { start, phase, skill, size }) {
+  // The turn this one replaces was interrupted: no stop ended it.
+  end(state, session)
+  state.turns[session] = { start, phase: Boolean(phase), size }
   write(state, { t: start, s: session, e: 'prompt' })
   if (phase) write(state, { t: start, s: session, e: 'phase', phase, skill })
+}
+
+/** Closes the session's turn. One that left no line takes the cursor along: nothing logged its work. */
+function end(state, session) {
+  const turn = state.turns[session]
+  if (turn && !turn.logged) delete state.spent[session]
+  delete state.turns[session]
+  delete state.told?.[session]
 }
 
 /**
@@ -193,6 +233,15 @@ function* newestEntries() {
   }
 }
 
+/** The size of the session's transcript, in bytes: 0 if there is none. */
+function transcriptSize() {
+  try {
+    return statSync(input.transcript_path).size
+  } catch {
+    return 0
+  }
+}
+
 /**
  * Compares the changes' artifacts with the last scan and emits what changed. The first scan in a worktree
  * only records what is there. A change that left openspec/changes and shows up in its archive is archived.
@@ -251,9 +300,10 @@ function artifacts(dir) {
 }
 
 /**
- * Appends an event to the given change's log, else the current change's. With neither, it goes to
- * pending only for a session that started an OpenSpec phase; others' events aren't kept. A turn's prompt
- * is written with its first kept event, so a turn that turns into OpenSpec work keeps its start.
+ * Appends an event to the given change's log, else the current change's, with what its session spent
+ * since its previous line. With neither change, it goes to pending only for a session that started an
+ * OpenSpec phase; others' events aren't kept. A turn's prompt is written with its first kept event, so a
+ * turn that turns into OpenSpec work keeps its start.
  */
 function write(state, event, change) {
   const target = change ?? state.current
@@ -273,9 +323,49 @@ function write(state, event, change) {
   }
   const turn = state.turns[event.s]
   if (turn && !turn.logged && event.e !== 'prompt')
-    appendFileSync(log, line({ t: turn.start, s: event.s, e: 'prompt' }))
+    appendFileSync(log, line(withAmounts(state, { t: turn.start, s: event.s, e: 'prompt' })))
+  appendFileSync(log, line(withAmounts(state, event)))
   if (turn) turn.logged = true
-  appendFileSync(log, line(event))
+}
+
+/**
+ * The event with `ms` and `use`: what its session spent since its previous line, up to the event's own
+ * time. The event as it is when the transcript can't tell (see the header).
+ */
+function withAmounts(state, event) {
+  if (unsure) return event
+  const turn = state.turns[event.s]
+  // A session without a cursor starts one on its turn's first line, where the turn starts.
+  const cursor =
+    state.spent[event.s] ?? (turn && !turn.logged ? { offset: turn.size ?? 0, at: Date.parse(turn.start) } : undefined)
+  // A line at the instant its cursor has counted up to counts nothing, as a turn's prompt and phase do on a
+  // new cursor. Nothing is read for it: a new session has no transcript yet when its first prompt's hook runs.
+  if (cursor && Date.parse(event.t) <= cursor.at) {
+    state.spent[event.s] = cursor
+    return { ...event, ms: 0 }
+  }
+  const result = cursor
+    ? spent(input.transcript_path, cursor, {
+        until: Date.parse(event.t),
+        stoppedAt: input.hook_event_name === 'Stop' && event.e === 'stop' ? clock.getTime() : undefined,
+        // A line a tool call writes now: that call's request may not be in the transcript yet.
+        call: turn && event.t === clock.toISOString() ? input.tool_use_id : undefined,
+        since: turn ? Date.parse(turn.start) : undefined,
+      })
+    : { reason: 'it has no cursor yet in a turn that was already under way' }
+  if (result.reason) {
+    unsure = true
+    state.spent[event.s] = { offset: transcriptSize(), at: clock.getTime() }
+    state.told ??= {}
+    if (state.told[event.s] !== (turn?.start ?? '')) {
+      state.told[event.s] = turn?.start ?? ''
+      const told = `${clock.toISOString()} no amounts on a line of session ${event.s}: ${result.reason}\n`
+      appendFileSync(join(stateDir, 'errors.log'), told)
+    }
+    return event
+  }
+  state.spent[event.s] = result.cursor
+  return { ...event, ms: result.ms, ...(result.use.length > 0 ? { use: result.use } : {}) }
 }
 
 function line(event) {

@@ -12,7 +12,7 @@
     "check": "orca plugin check .",
     "validate": "orca plugin validate .",
     "timing": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/openspec-timing.mjs",
-    "timing:rebuild": "node scripts/openspec-timing-rebuild.mjs"
+    "timing:rebuild": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/openspec-timing-rebuild.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
