@@ -21,10 +21,12 @@ import {
   guide,
   guideKeys,
   listed,
+  localTime,
   mountWith,
   nodes,
   openGroups,
   openPage,
+  pinTimeZone,
   pressChevron,
   pressDetails,
   reload,
@@ -44,6 +46,9 @@ import {
 } from '../../testing'
 import { changeList } from './list'
 import { changeListState } from './state'
+
+// Archive times are read in a known zone (see `pinTimeZone`).
+pinTimeZone()
 
 /** Hides a change's details, pressing its details button only while they show. */
 async function hideDetails(view: TestPanel, name: string) {
@@ -745,6 +750,26 @@ function mountArchive(changes: Change[], older: number): Promise<TestPanel> {
 
 const listRows = (view: TestPanel) =>
   boxes(nodes(view).find((node) => node.key === 'changes-rows')?.children).map((row) => row.key)
+
+test("puts an archived change under its folder's month, whatever month its archive time falls in", async () => {
+  // "Archived in the next month".
+  const view = await mountArchive(
+    [
+      archived('2026-12-02-next'),
+      { ...archived('2026-11-30-tidy-up'), archivedAt: localTime('2026-12-01T00:03') },
+      archived('2026-11-29-before'),
+    ],
+    0
+  )
+  assert.deepEqual(listRows(view), [
+    'changes-month-2026-12',
+    'changes-row-archive/2026-12-02-next',
+    'changes-month-2026-11',
+    'changes-row-archive/2026-11-30-tidy-up',
+    'changes-row-archive/2026-11-29-before',
+  ])
+  await done(view)
+})
 
 test('groups archived changes by month, each run under a divider with its month and year', async () => {
   const view = await mountArchive(

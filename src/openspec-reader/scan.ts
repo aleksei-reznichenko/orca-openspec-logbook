@@ -2,7 +2,7 @@
 // Only src/worker.ts imports this file: the panel can't read files.
 import { lstat, readdir, readFile, type Stats } from 'node:fs/promises'
 import type { ArtifactStatus, Change, Task, TaskGroup } from '../shared/openspec'
-import { busyTime, isCalendarDate, splitArchiveName, taskTimes } from '../shared/openspec'
+import { archiveTime, busyTime, isCalendarDate, splitArchiveName, taskTimes } from '../shared/openspec'
 
 /**
  * A task line, copied from OpenSpec CLI 2.4.1 (`dist/utils/task-progress.js`, `TASK_LINE_PATTERN`):
@@ -227,8 +227,11 @@ async function listFiles(dir: string): Promise<{ files: string[]; newest: number
   return { files, newest }
 }
 
-/** One change folder as a `Change`, or `undefined` when the folder went away while it was read. */
-async function readChange(changesDir: string, name: string): Promise<Change | undefined> {
+/**
+ * One change folder as a `Change`, or `undefined` when the folder went away while it was read. An
+ * `archived` one is marked so, with the time its log says it was archived.
+ */
+async function readChange(changesDir: string, name: string, archived: boolean): Promise<Change | undefined> {
   const dir = `${changesDir}/${name}`
   try {
     const { files, newest } = await listFiles(dir)
@@ -240,6 +243,7 @@ async function readChange(changesDir: string, name: string): Promise<Change | un
     const log = await readOptional(`${dir}/timing.jsonl`)
     const busyMs = log === undefined ? undefined : busyTime(log)
     const times = log === undefined ? {} : taskTimes(log)
+    const archivedAt = archived && log !== undefined ? archiveTime(log) : undefined
     // Each task with its busy time, when the log holds a tick of it.
     const taskGroups = tasks.taskGroups.map((group) => ({
       ...group,
@@ -247,6 +251,7 @@ async function readChange(changesDir: string, name: string): Promise<Change | un
     }))
     return {
       name,
+      ...(archived ? { archived: true as const } : {}),
       completedTasks: tasks.completedTasks,
       totalTasks: tasks.totalTasks,
       lastModified: new Date(lastModified).toISOString(),
@@ -255,6 +260,7 @@ async function readChange(changesDir: string, name: string): Promise<Change | un
       taskGroups,
       ...(metadata.created ? { created: metadata.created } : {}),
       ...(busyMs === undefined ? {} : { busyMs }),
+      ...(archivedAt === undefined ? {} : { archivedAt: new Date(archivedAt).toISOString() }),
     }
   } catch (error) {
     if (isGone(error)) return undefined
@@ -274,9 +280,12 @@ async function listFolders(dir: string): Promise<string[]> {
   }
 }
 
-/** The changes in the folders `names` of `dir`, in that order, without those that went away meanwhile. */
-async function readFolders(dir: string, names: readonly string[]): Promise<Change[]> {
-  const changes = await Promise.all(names.map((name) => readChange(dir, name)))
+/**
+ * The changes in the folders `names` of `dir`, in that order, without those that went away meanwhile,
+ * marked `archived` or not.
+ */
+async function readFolders(dir: string, names: readonly string[], archived: boolean): Promise<Change[]> {
+  const changes = await Promise.all(names.map((name) => readChange(dir, name, archived)))
   return changes.filter((change): change is Change => change !== undefined)
 }
 
@@ -290,7 +299,7 @@ async function readFolders(dir: string, names: readonly string[]): Promise<Chang
  */
 export async function readChanges(changesDir: string): Promise<Change[]> {
   const names = (await listFolders(changesDir)).filter((name) => name !== 'archive')
-  const changes = await readFolders(changesDir, names)
+  const changes = await readFolders(changesDir, names, false)
   return changes.sort((a, b) => Date.parse(b.lastModified) - Date.parse(a.lastModified) || a.name.localeCompare(b.name))
 }
 
@@ -325,37 +334,62 @@ function weigh(value: unknown): { bytes: number; objects: number } {
   return total
 }
 
-/** Sorts archived changes' folder names newest first by their dates, then by name, undated ones last. */
+/** The date an archived change's folder name starts with, or `''` without one, which sorts last. */
+const archiveDateOf = (name: string): string => splitArchiveName(name).date ?? ''
+
+/**
+ * Sorts archived changes' folder names newest first by their dates, then by name, undated ones last:
+ * the order before their logs are read, which only the dates of `byArchiveTime` already follow.
+ */
 function byArchiveDate(a: string, b: string): number {
-  const [first, second] = [splitArchiveName(a), splitArchiveName(b)]
-  return (second.date ?? '').localeCompare(first.date ?? '') || first.name.localeCompare(second.name)
+  return (
+    archiveDateOf(b).localeCompare(archiveDateOf(a)) || splitArchiveName(a).name.localeCompare(splitArchiveName(b).name)
+  )
+}
+
+/**
+ * Sorts archived changes newest first by their names' dates, then, within a date, newest first by
+ * `archivedAt`, those without one after them by name. The undated ones come last, in the same order.
+ */
+function byArchiveTime(a: Change, b: Change): number {
+  const byDate = archiveDateOf(b.name).localeCompare(archiveDateOf(a.name))
+  if (byDate !== 0) return byDate
+  const [first, second] = [a.archivedAt, b.archivedAt].map((time) =>
+    time === undefined ? undefined : Date.parse(time)
+  )
+  if (first !== undefined && second !== undefined && first !== second) return second - first
+  if ((first === undefined) !== (second === undefined)) return first === undefined ? 1 : -1
+  return splitArchiveName(a.name).name.localeCompare(splitArchiveName(b.name).name)
 }
 
 /**
  * Reads the archived changes in a worktree's `openspec/changes/archive` folder, each marked
  * `archived`: one per folder in it whose name doesn't start with a dot, as `openspec list --archived`
- * lists them. They come newest first by the date their names start with, then by name, and those
- * without a date last. Files' times don't count, as a fresh checkout gives every file the same one.
+ * lists them. They come newest first by the date their names start with, then by when their logs say
+ * they were archived, then by name, and those without a date last (see `byArchiveTime`). Files' times
+ * don't count, as a fresh checkout gives every file the same one.
  *
- * Only the newest 100 are read, and of those the newest that fit in one answer (see `ANSWER_LIMIT`)
- * come back; `older` counts the ones left out. As in `readChanges`, what is missing, goes away or is a
- * link counts as absent, and any other error is thrown.
+ * Only the newest 100 are read, and the whole day of the 100th, since its order within the day comes
+ * from the logs. Of the 100 newest, those that fit in one answer (see `ANSWER_LIMIT`) come back;
+ * `older` counts the ones left out. As in `readChanges`, what is missing, goes away or is a link
+ * counts as absent, and any other error is thrown.
  */
 export async function readArchive(changesDir: string): Promise<{ changes: Change[]; older: number }> {
   // Looked for among the folders of `changes`, so a link in place of either one counts as missing.
   if (!(await listFolders(changesDir)).includes('archive')) return { changes: [], older: 0 }
   const archiveDir = `${changesDir}/archive`
   const names = (await listFolders(archiveDir)).filter((name) => !name.startsWith('.')).sort(byArchiveDate)
-  const newest = await readFolders(archiveDir, names.slice(0, ARCHIVE_LIMIT))
+  let end = Math.min(names.length, ARCHIVE_LIMIT)
+  while (end < names.length && archiveDateOf(names[end]) === archiveDateOf(names[end - 1])) end++
+  const read = (await readFolders(archiveDir, names.slice(0, end), true)).sort(byArchiveTime)
   const changes: Change[] = []
   const answer = { bytes: 0, objects: 0 }
-  for (const item of newest) {
-    const change: Change = { ...item, archived: true }
+  for (const change of read.slice(0, ARCHIVE_LIMIT)) {
     const added = weigh(change)
     answer.bytes += added.bytes
     answer.objects += added.objects
     if (answer.bytes > ANSWER_LIMIT.bytes || answer.objects > ANSWER_LIMIT.objects) break
     changes.push(change)
   }
-  return { changes, older: newest.length - changes.length + Math.max(0, names.length - ARCHIVE_LIMIT) }
+  return { changes, older: read.length - changes.length + names.length - end }
 }

@@ -67,7 +67,7 @@ function archivedChangeDashboard(change: Change, state: ChangeListState): OrcaNo
           key: `change-page-progress-${changeKey(change)}`,
           checked,
           total,
-          start: progressStartText(change),
+          start: progressStartText(change, { withTime: true }),
           info: timeInfo({ id: 'change-page', change }),
         }
       : null

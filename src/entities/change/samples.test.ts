@@ -1,7 +1,11 @@
 import { assert, test } from 'orca/testing'
 import { splitArchiveName } from '../../shared/openspec'
-import { changeTimeText } from './labels'
+import { pinTimeZone } from '../../testing'
+import { changeTimeText, progressStartText } from './labels'
 import { sampleArchivedChanges, sampleChanges } from './samples'
+
+// Archive times are read in a known zone (see `pinTimeZone`).
+pinTimeZone()
 
 test("every sample change's counts match its tasks", () => {
   for (const change of [...sampleChanges, ...sampleArchivedChanges]) {
@@ -74,6 +78,24 @@ test('the sample changes show each kind of time: a busy time, a rough span, unde
       ['update-readme', undefined],
       ['2026-12-11-pin-header-and-scroll-body', '<1d'],
       ['2026-12-09-try-html-panel', '2m 05s'],
+    ]
+  )
+})
+
+test("one archived sample change was archived on the day after its folder's date, which its row and page show", () => {
+  // The year is left out only in 2026, so the days are compared without it.
+  const withoutYear = (text: string | undefined) => text?.replaceAll(', 2026', '')
+  assert.deepEqual(
+    sampleArchivedChanges.map((change) => [
+      change.name,
+      withoutYear(progressStartText(change)),
+      withoutYear(progressStartText(change, { withTime: true })),
+    ]),
+    [
+      ['2026-12-11-pin-header-and-scroll-body', 'Dec 11 · Spent <1d', 'Dec 11 · Spent <1d'],
+      ['2026-12-09-try-html-panel', 'Dec 9 → Dec 10 · Spent 2m 05s', 'Dec 9 → Dec 10, 14:00 · Spent 2m 05s'],
+      // No tasks, so no progress row shows this.
+      ['2026-12-08-note-panel-limits', 'Dec 8', 'Dec 8'],
     ]
   )
 })

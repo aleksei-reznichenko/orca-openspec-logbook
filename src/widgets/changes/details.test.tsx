@@ -3,6 +3,7 @@
 import type { TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mount, test } from 'orca/testing'
 import * as panel from '../../panel'
+import type { Change } from '../../shared/openspec'
 import {
   archived,
   artifacts,
@@ -14,10 +15,12 @@ import {
   done,
   goBack,
   group,
+  localTime,
   mountWith,
   nodes,
   openGroups,
   openPage,
+  pinTimeZone,
   pressChevron,
   pressDetails,
   progress,
@@ -35,6 +38,9 @@ import {
   worker,
 } from '../../testing'
 import { artifactName, splitGroupTitle, taskLine, taskText } from './details'
+
+// Archive times are read in a known zone (see `pinTimeZone`).
+pinTimeZone()
 
 /** Each artifact of a change's strip, as its list row: [name, current, disabled]. */
 function strip(view: TestPanel, name: string) {
@@ -681,6 +687,34 @@ test('starts an archived change\'s progress row with its archive date and "Spent
     ['Dec 17 · Spent <1d', 'muted'],
     ['1 · 100%', 'muted'],
   ])
+  await done(view)
+})
+
+test("adds the day an archived change was archived to its progress row only when it is not its folder's date", async () => {
+  const year = new Date().getFullYear()
+  const logged = (name: string, local: string): Change => ({
+    ...archived(name, [group('1. Tidy', task('1.1', true))]),
+    archivedAt: localTime(local),
+    busyMs: 73 * 60_000,
+  })
+  const view = await mountWith(
+    [],
+    [
+      // "Archived the same day": no time and no second day.
+      logged(`${year}-12-19-show-spent-times`, `${year}-12-19T13:57`),
+      // "Archived on another day": that day after an arrow, still without the time.
+      logged(`${year}-12-19-tidy-up`, `${year}-12-20T00:03`),
+      // A name without a date starts as an active change's does, whatever its archive time.
+      logged('old-logged', `${year}-12-12T16:40`),
+    ]
+  )
+  await showTab(view, 'archived')
+  for (const name of [`${year}-12-19-show-spent-times`, `${year}-12-19-tidy-up`, 'old-logged']) {
+    await showDetails(view, `archive/${name}`)
+  }
+  assert.deepEqual(underLine(view, `archive/${year}-12-19-show-spent-times`)[0], ['Dec 19 · Spent 1h 13m', 'muted'])
+  assert.deepEqual(underLine(view, `archive/${year}-12-19-tidy-up`)[0], ['Dec 19 → Dec 20 · Spent 1h 13m', 'muted'])
+  assert.deepEqual(underLine(view, 'archive/old-logged')[0], ['Spent 1h 13m', 'muted'])
   await done(view)
 })
 

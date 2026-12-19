@@ -1,3 +1,4 @@
+import { env } from 'node:process'
 import type { ArtifactStatus, Change, Task, TaskGroup } from '../shared/openspec'
 
 // Changes for tests, as the worker would read them.
@@ -48,6 +49,20 @@ export function change(
 /** An archived change, named as its folder is: usually with its date first. */
 export function archived(name: string, groups: TaskGroup[] = []): Change {
   return { ...change(name, groups), archived: true }
+}
+
+/**
+ * Runs the calling test file's local times in Europe/Kyiv, UTC+2 in winter, whatever the machine's
+ * zone, so the days and hours of archive times are known. Call it at the top of the file: `node --test`
+ * runs each file in a process of its own, so other files keep the machine's zone.
+ */
+export function pinTimeZone(): void {
+  env.TZ = 'Europe/Kyiv'
+}
+
+/** `local`, as `YYYY-MM-DDTHH:MM` in the local time zone (see `pinTimeZone`), as an ISO time. */
+export function localTime(local: string): string {
+  return new Date(local).toISOString()
 }
 
 /**

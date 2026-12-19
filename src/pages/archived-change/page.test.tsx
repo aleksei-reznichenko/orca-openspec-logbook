@@ -4,6 +4,7 @@
 import type { TestPanel } from 'orca/testing'
 import { assert, test } from 'orca/testing'
 import { archiveDate } from '../../entities/change'
+import type { Change } from '../../shared/openspec'
 import {
   archived,
   boxes,
@@ -11,10 +12,12 @@ import {
   detailKeys,
   done,
   group,
+  localTime,
   mountWith,
   nodes,
   openArchived,
   openPage,
+  pinTimeZone,
   readDashboard,
   reload,
   rootKeys,
@@ -22,6 +25,9 @@ import {
   text,
   worker,
 } from '../../testing'
+
+// Archive times are read in a known zone (see `pinTimeZone`).
+pinTimeZone()
 
 /** The title row's texts, as [text, size, muted, whether it shortens to fit]. */
 const titleTexts = (view: TestPanel) =>
@@ -144,6 +150,50 @@ test("shows an archived change's time spent, archive date, number of tasks and p
     ['0/1', 'warning']
   )
   await view.press({ testId: 'change-page-back' })
+  await done(view)
+})
+
+test("starts an archived change's page's progress row with when it was archived, keeping the date alone in its cell", async () => {
+  const year = new Date().getFullYear()
+  const logged = (name: string, local: string, busyMs?: number): Change => ({
+    ...archived(name, [group('1. Tidy', task('1.1', true))]),
+    archivedAt: localTime(local),
+    ...(busyMs === undefined ? {} : { busyMs }),
+  })
+  const view = await mountWith(
+    [],
+    [
+      // In the order the worker lists them. "The same day".
+      logged(`${year}-12-19-show-spent-times`, `${year}-12-19T13:57`, 73 * 60_000),
+      // "Another day".
+      logged(`${year}-12-19-tidy-up`, `${year}-12-20T00:03`, 73 * 60_000),
+      // "A change without tasks": no progress row to show the time in.
+      { ...archived(`${year}-12-18-no-tasks`), archivedAt: localTime(`${year}-12-18T10:00`) },
+      // "Across a year", without a busy time.
+      logged(`${year - 1}-12-31-tidy-up`, `${year}-01-01T00:03`),
+      // "A folder without a date".
+      logged('old-experiment', `${year}-12-12T16:40`, 13 * 60_000),
+    ]
+  )
+  await view.press({ testId: 'tab-archived' })
+  const dashboard = (name: string) => readDashboard(view, `archive/${name}`)
+  assert.equal(
+    await dashboard(`${year}-12-19-show-spent-times`),
+    'Spent 1h 13m Archived Dec 19 Tasks 1 Dec 19, 13:57 · Spent 1h 13m 1 · 100%'
+  )
+  assert.equal(
+    await dashboard(`${year}-12-19-tidy-up`),
+    'Spent 1h 13m Archived Dec 19 Tasks 1 Dec 19 → Dec 20, 00:03 · Spent 1h 13m 1 · 100%'
+  )
+  assert.equal(
+    await dashboard(`${year - 1}-12-31-tidy-up`),
+    `Spent – Archived Dec 31, ${year - 1} Tasks 1 Dec 31, ${year - 1} → Jan 1, 00:03 1 · 100%`
+  )
+  assert.equal(
+    await dashboard('old-experiment'),
+    'Spent 13m Archived Unknown Tasks 1 Dec 12, 16:40 · Spent 13m 1 · 100%'
+  )
+  assert.equal(await dashboard(`${year}-12-18-no-tasks`), 'Spent – Archived Dec 18 Tasks 0')
   await done(view)
 })
 

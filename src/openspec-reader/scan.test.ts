@@ -499,6 +499,50 @@ test("reads a change's busy time from its `timing.jsonl`, active or archived", a
   )
 })
 
+/** A `timing.jsonl` line: an event of kind `e` at `HH:MM` on 2026-12-19, with `fields`. */
+function logLine(time: string, e: string, fields: Record<string, unknown> = {}): string {
+  return JSON.stringify({ t: `2026-12-19T${time}:00.000Z`, s: 'a', e, ...fields })
+}
+
+test("reads an archived change's archive time from its `timing.jsonl`, and none for an active change", async () => {
+  const archived = [
+    logLine('13:40', 'prompt'),
+    logLine('13:57', 'phase', { phase: 'archive' }),
+    logLine('13:58', 'stop'),
+  ]
+  await withChanges(
+    {
+      'archiving/timing.jsonl': [archived.join('\n'), 1],
+      'archive/2026-12-19-show-spent-times/timing.jsonl': [archived.join('\n'), 1],
+      'archive/2026-12-19-no-phase/timing.jsonl': [
+        [logLine('16:00', 'prompt'), logLine('16:40', 'stop')].join('\n'),
+        1,
+      ],
+      'archive/2026-12-19-no-event/timing.jsonl': ['not json\n', 1],
+      'archive/2026-12-19-no-log/proposal.md': ['# Proposal', 1],
+    },
+    async (changesDir) => {
+      const times = (changes: readonly Change[]) => changes.map((change) => [change.name, change.archivedAt])
+      // "Archived once", "No archive phase" and "No log".
+      assert.deepEqual(
+        Object.fromEntries(times((await readArchive(changesDir)).changes)),
+        Object.fromEntries([
+          ['2026-12-19-show-spent-times', '2026-12-19T13:57:00.000Z'],
+          ['2026-12-19-no-phase', '2026-12-19T16:40:00.000Z'],
+          ['2026-12-19-no-event', undefined],
+          ['2026-12-19-no-log', undefined],
+        ])
+      )
+      // "An active change": no archive time, and not marked archived.
+      const active = await readChanges(changesDir)
+      assert.deepEqual(
+        active.map((change) => ['archivedAt' in change, 'archived' in change]),
+        [[false, false]]
+      )
+    }
+  )
+})
+
 test("gives each task ticked in a change's `timing.jsonl` its busy time", async () => {
   const at = (minutes: number) => new Date(Date.UTC(2026, 11, 19, 10, minutes)).toISOString()
   const log = [
@@ -646,6 +690,64 @@ test("lists archived changes newest first by their names' dates, then by name, u
     // "A file edited later": the order stays the same.
     await utimes(`${changesDir}/archive/2026-12-15-add-change-list/proposal.md`, ago(0), ago(0))
     assert.deepEqual(await names(), ordered)
+  })
+})
+
+/** A `timing.jsonl` whose change was archived at `HH:MM` on 2026-12-19, with a later turn's end. */
+const archivedLog = (time: string) =>
+  [logLine(time, 'phase', { phase: 'archive' }), logLine('23:59', 'stop')].join('\n')
+
+test('lists archived changes of the same date by when they were archived, those without a log after them by name', async () => {
+  // In name order, the reverse of the order wanted within each date.
+  const files: Record<string, [string, number]> = {
+    'archive/2026-12-19-add-notes/proposal.md': ['', 1],
+    'archive/2026-12-19-remember-panel-state/timing.jsonl': [archivedLog('06:42'), 1],
+    'archive/2026-12-19-show-spent-times/timing.jsonl': [archivedLog('13:57'), 1],
+    'archive/2026-12-18-add-tree-guides/proposal.md': ['', 1],
+    'archive/a-trial/proposal.md': ['', 1],
+    'archive/b-trial/timing.jsonl': [archivedLog('09:00'), 1],
+  }
+  await withChanges(files, async (changesDir) => {
+    const { changes } = await readArchive(changesDir)
+    // "Archived later the same day" and "One of the day without a log"; the undated ones the same way.
+    assert.deepEqual(
+      changes.map((change) => change.name),
+      [
+        '2026-12-19-show-spent-times',
+        '2026-12-19-remember-panel-state',
+        '2026-12-19-add-notes',
+        '2026-12-18-add-tree-guides',
+        'b-trial',
+        'a-trial',
+      ]
+    )
+  })
+})
+
+test('reads the whole day of the 100th archived change, and keeps the ones of it archived last', async () => {
+  // 99 newer changes, then three of one day: in name order the cut would keep "a-early".
+  const newer = archivedNames(99)
+  const files: Record<string, [string, number]> = {
+    ...archiveOf(newer, '- [x] 1.1 Done\n'),
+    'archive/2026-09-01-a-early/timing.jsonl': [archivedLog('09:00'), 1],
+    'archive/2026-09-01-b-late/timing.jsonl': [archivedLog('17:00'), 1],
+    'archive/2026-09-01-c-no-log/proposal.md': ['', 1],
+    'archive/2026-08-31-older/proposal.md': ['', 1],
+  }
+  await withChanges(files, async (changesDir) => {
+    // A folder of an older day is never opened.
+    await chmod(`${changesDir}/archive/2026-08-31-older`, 0o000)
+    try {
+      const { changes, older } = await readArchive(changesDir)
+      // "A day across the limit".
+      assert.deepEqual(
+        changes.map((change) => change.name),
+        [...newer, '2026-09-01-b-late']
+      )
+      assert.equal(older, 3)
+    } finally {
+      await chmod(`${changesDir}/archive/2026-08-31-older`, 0o755)
+    }
   })
 })
 
