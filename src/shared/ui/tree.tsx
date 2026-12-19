@@ -112,15 +112,29 @@ function inlineLine(prefix: string | undefined, line: string, truncate = false):
 }
 
 /**
+ * The lines a wrapped label draws for `text` (see `treeNode`'s `wrap`): its lines, blank ones left
+ * out, and at least one, empty for a text with none, so a prefix still has a line to start.
+ */
+export function wrappedLines(text: string): string[] {
+  const lines = text.split('\n').filter((line) => line.trim() !== '')
+  return lines.length > 0 ? lines : ['']
+}
+
+/**
+ * The layout nodes each line of a wrapped label adds after its first, as Orca counts them against the
+ * 5,000 it accepts: the line's Text and its text. Its first line costs what a one-line label does.
+ */
+export const wrappedLineNodes = 2
+
+/**
  * `text` whole, in a column keyed `key` that takes the room its row has left: each of its lines in an
- * untruncated 12px Text, blank lines left out, the first starting with `prefix` (see `inlineLine`), so
+ * untruncated 12px Text (see `wrappedLines`), the first starting with `prefix` (see `inlineLine`), so
  * what wraps starts under it. 4px above and below make one line as tall as a row (see `slot`).
  */
 function wrappedText({ key, prefix, text }: { key: string; prefix?: string; text: string }): OrcaNode {
-  const lines = text.split('\n').filter((line) => line.trim() !== '')
   return (
     <Box key={key} grow width={0} gap="none" paddingY="xs">
-      {lines.map((line, index) => inlineLine(index === 0 ? prefix : undefined, line))}
+      {wrappedLines(text).map((line, index) => inlineLine(index === 0 ? prefix : undefined, line))}
     </Box>
   )
 }
@@ -141,7 +155,7 @@ function wrappedText({ key, prefix, text }: { key: string; prefix?: string; text
  *   a line break as a space, wrapping onto the next line where it doesn't fit, the first starting
  *   with `prefix`, muted, and a space, so the lines after it start under `prefix`. They sit in a column
  *   keyed `wrap.key`, padded 4px above and below, so one line is as tall as a row. A blank line is
- *   left out. The row then aligns its parts to the top, so the lead and `end` stay level with the
+ *   left out, but a text with none still gets one line, so `prefix` shows (see `wrappedLines`). The row then aligns its parts to the top, so the lead and `end` stay level with the
  *   first line while the text grows down;
  * - `trailing`, such as a count, at the right end of the room the label leaves. Left out, the label
  *   takes all that room; `null` keeps the room's layout with nothing at its end;

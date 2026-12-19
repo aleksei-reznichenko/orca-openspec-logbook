@@ -4,4 +4,12 @@ export { indent, slot } from './layout'
 export { countBadge, countLabel, progressRow } from './progress'
 export { tabStrip } from './tab-strip'
 export { mutedLine, prefixedText } from './text'
-export { childInset, expanderTooltip, markWidth, openBranchNodes, treeNode } from './tree'
+export {
+  childInset,
+  expanderTooltip,
+  markWidth,
+  openBranchNodes,
+  treeNode,
+  wrappedLineNodes,
+  wrappedLines,
+} from './tree'

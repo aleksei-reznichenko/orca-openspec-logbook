@@ -842,6 +842,27 @@ test('expands only the first changes that fit in what Orca accepts, and says how
   await done(giant)
 })
 
+test("counts the lines of open tasks' full text, so expanding the first changes still fits", async () => {
+  const long = Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join('\n')
+  // 100 active changes, each with one open group of 12 unchecked tasks 40 lines long.
+  const hundred = Array.from({ length: 100 }, (_, i) =>
+    change(`change-${String(i).padStart(3, '0')}`, [
+      group('1. Work', ...Array.from({ length: 12 }, (_, t) => task(`1.${t + 1}`, false, long))),
+    ])
+  )
+  const view = await mountWith(hundred)
+  const fitting = () =>
+    Number(/^Expand first (\d+)$/.exec(String(view.find({ testId: 'changes-toggle' })?.props.tooltip))?.[1])
+  const before = fitting()
+  // The first change shows its details already: open its tasks' full text, 39 lines more each.
+  for (let t = 1; t <= 12; t++) await view.press({ testId: `changes-expander-change-000:1:${t}` })
+  assert.ok(fitting() < before, `${fitting()} changes fit with the tasks open, ${before} without`)
+  await view.press({ testId: 'changes-toggle' })
+  assert.deepEqual(view.errors, [])
+  assert.ok(layoutSize(view) <= 4500, `${layoutSize(view)} for ${fitting()} changes`)
+  await done(view)
+})
+
 test('draws `openBranchNodes` layout nodes for each open change or group beyond its rows, as the changes button counts them', async () => {
   // The current change shows its details, and in them its current group, the second, its tasks.
   const view = await mountWith([worker()])

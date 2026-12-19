@@ -591,6 +591,14 @@ test("shows a task's full text in its row while its details show, each line on i
   await done(view)
 })
 
+test("keeps a task's number when its details show and it has no text", async () => {
+  const view = await mountWith([change('add-data-worker', [group('2. Load changes', task('2.1', false, '``'))])])
+  await showDetails(view, 'add-data-worker')
+  await view.press({ testId: 'changes-expander-add-data-worker:1:1' })
+  assert.equal(text(view, 'changes-task-details-add-data-worker:1:1'), '2.1')
+  await done(view)
+})
+
 test("keeps the checklist read-only: a task row's only control is its details expander", async () => {
   const view = await mountWith([worker()])
   await showDetails(view, 'add-data-worker')
