@@ -14,7 +14,7 @@ import {
 } from '../../entities/change'
 import type { Change, ChangesAnswer } from '../../shared/openspec'
 import { countBadge, mutedLine, openBranchNodes, slot, treeNode, wrappedLineNodes, wrappedLines } from '../../shared/ui'
-import { changeDetails, chooseGroups, isOpen, rowTime, taskText } from './details'
+import { changeDetails, chooseGroups, hasTaskTimes, isOpen, rowTime, taskText } from './details'
 import type { ChangeListState } from './state'
 import { chooseDetails } from './state'
 
@@ -101,24 +101,23 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
  * group's row and each open group's tasks; and the boxes and the line of the guide beside the details
  * and beside each open group's tasks, drawn in tree.tsx (see `treeNode`); and the lines after the
  * first of each open task whose details show, as `taskDetails` has them, whose full text can run to
- * any number of lines (see `wrappedLines`); and, with `rowTimes`, the busy times at the end of the
- * changes' rows, their groups' and their open groups' tasks'. Keep the counts in step with how those
- * draw.
+ * any number of lines (see `wrappedLines`); and the busy times at the end of the changes' rows, their
+ * groups' and their open groups' tasks', wherever a change has them, whether or not they show: one press
+ * of a Spent cell's button shows them across every expanded change at once, more than the 500 left over
+ * can hold. Keep the counts in step with how those draw.
  */
 function countThatFit({
   changes,
   groupChoices,
   taskDetails,
-  rowTimes,
 }: {
   changes: readonly Change[]
   groupChoices: Readonly<Record<string, boolean>>
   taskDetails: readonly string[]
-  rowTimes: boolean
 }): number {
   // The panel around the rows takes less than 100, and a change's own row 12 with its count, and 3 more
-  // with its busy time at the end, a box and a text, while times show, expanded or not.
-  const timedRows = rowTimes ? changes.filter((change) => change.busyMs !== undefined).length : 0
+  // with a busy time to show at the end, a box and a text, expanded or not.
+  const timedRows = changes.filter((change) => change.busyMs !== undefined).length
   let room = 5000 - 500 - 100 - 12 * changes.length - 3 * timedRows - monthDividerNodes * monthStarts(changes).size
   for (const [index, change] of changes.entries()) {
     const groups = shownGroups(change)
@@ -129,11 +128,11 @@ function countThatFit({
     // the divider at the end with the space after it. Then the guides: the change's own, and each open
     // group's (see `openBranchNodes`).
     room -= 20 + 7 * change.artifacts.length + 15 * groups.length + 11 * openTasks.length
-    // And 2 for the info button after the time, with a time to show (see `timeInfo`), and while
-    // times show, 3 for each group's, a box and a text, and 5 for each open group's
-    // task's, as the task's row then wraps its label and the time in a box and a row (see `treeNode`).
+    // And 2 for the info button after the time, with a time to show (see `timeInfo`), and with task
+    // times to show, 3 for each group's, a box and a text, and 5 for each open group's task's, as the
+    // task's row then wraps its label and the time in a box and a row (see `treeNode`).
     if (changeTimeText(change) !== undefined) room -= 2
-    if (rowTimes) room -= 3 * groups.length + 5 * openTasks.length
+    if (hasTaskTimes(change)) room -= 3 * groups.length + 5 * openTasks.length
     room -= openBranchNodes * (1 + openGroups.length)
     // An open task's full text costs what its first line does, and `wrappedLineNodes` for each line
     // after it. Tasks are keyed by their group's place among the shown ones and their own (from 1).
@@ -194,7 +193,6 @@ export function changesToggle({
       changes,
       groupChoices: read(state.groupChoices),
       taskDetails: read(state.taskDetails),
-      rowTimes: read(state.rowTimes),
     })
   )
   const next = fitting.every(shows) ? 'collapse' : !current || shows(current) ? 'all' : 'current'

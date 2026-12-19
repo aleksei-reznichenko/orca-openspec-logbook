@@ -959,7 +959,7 @@ test("counts the lines of open tasks' full text, so expanding the first changes 
   await done(view)
 })
 
-test('counts the busy times of archived rows that show, so expanding the first changes still fits', async () => {
+test('counts the busy times of rows whether or not they show, so showing them after expanding still fits', async () => {
   // 100 archived changes, each with a busy time and one group of 12 tasks, the first ticked and all with
   // a busy time.
   const hundred = Array.from({ length: 100 }, (_, i) => ({
@@ -968,25 +968,26 @@ test('counts the busy times of archived rows that show, so expanding the first c
     ]),
     busyMs: 12 * 60_000,
   }))
-  // The archive's times shown, as the person left them.
-  const view = await mountWith([], hundred, {
-    persisted: {
-      plugin: { memory: { scopes: { sample: { changes: {}, opened: '', rowTimes: true } }, recent: ['sample'] } },
-    },
-  })
+  const timeKeys = () => nodes(view).filter((node) => /^changes-(task-)?time-(?!info)/.test(node.key ?? '')).length
+  const view = await mountWith([], hundred)
   await showTab(view, 'archived')
-  assert.ok(
-    nodes(view).some((node) => node.key === 'changes-time-archive/2026-12-17-change-000'),
-    'the times show'
-  )
+  // Expanded with the times hidden, then shown across every expanded change with one press.
   await view.press({ testId: 'changes-toggle' })
+  assert.equal(timeKeys(), 0)
+  await view.press({ testId: 'changes-spent-info' })
   assert.deepEqual(view.errors, [])
   assert.ok(
     nodes(view).some((node) => node.key === 'changes-task-time-archive/2026-12-17-change-000:1:1'),
     "the tasks' times show"
   )
   assert.ok(layoutSize(view) <= 4500 && layoutSize(view) > 3500, `${layoutSize(view)} with the times`)
-  await done(view)
+  // The same changes fit with the times shown first.
+  const shownFirst = await remount(view)
+  await showTab(shownFirst, 'archived')
+  await shownFirst.press({ testId: 'changes-toggle' })
+  await shownFirst.press({ testId: 'changes-toggle' })
+  assert.ok(layoutSize(shownFirst) <= 4500, `${layoutSize(shownFirst)} expanded with the times shown`)
+  await done(shownFirst)
 })
 
 test('draws `openBranchNodes` layout nodes for each open change or group beyond its rows, as the changes button counts them', async () => {
