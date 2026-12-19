@@ -247,8 +247,8 @@ test("shows the share of checked tasks as a line, under the artifacts in the lis
       .slice(0, 3),
     ['changes-artifacts-under-way', 'changes-progress-under-way', 'changes-group-under-way:1']
   )
-  assert.deepEqual(progress(view, 'under-way', 'changes'), [[0, bar(33, 2, 6)], '33%'])
-  assert.deepEqual(progress(view, 'further-along', 'changes'), [[0, bar(67, 4, 6)], '67%'])
+  assert.deepEqual(progress(view, 'under-way', 'changes'), [['100%', bar(33, 2, 6)], '2/6 · 33%'])
+  assert.deepEqual(progress(view, 'further-along', 'changes'), [['100%', bar(67, 4, 6)], '4/6 · 67%'])
   assert.equal(progress(view, 'no-tasks', 'changes'), null, 'none for a change without tasks, as it has no count')
   assert.deepEqual(placement('changes-progress-under-way'), [24, 'none', undefined, 'center'])
 
@@ -267,13 +267,12 @@ test("shows the share of checked tasks as a line, under the artifacts in the lis
   assert.ok(path('change-page-progress-under-way').includes('/change-page-dashboard/'))
   assert.ok(path('change-page-group-under-way:1').includes('/change-page-body/'))
   // Orca's Progress, filled to the checked share rounded to a whole percent, and that percentage.
-  assert.deepEqual(progress(view, 'under-way'), [[0, bar(33, 2, 6)], '33%'])
-  // Indented like the artifact strip, at the page's edge, and taking the rest of the row, as it
-  // does: the line grows, and 8px on, as in a count, the percentage, muted 12px text, keeps its width
-  // at the right edge.
+  assert.deepEqual(progress(view, 'under-way'), [['100%', bar(33, 2, 6)], '2/6 · 33%'])
+  // Indented like the artifact strip, at the page's edge, and taking the rest of the row: the line
+  // across it, and 4px under it the tasks and the percentage, muted 12px text, at the right edge.
   const row = nodes(view).find((node) => node.key === 'change-page-progress-under-way')
   const [gap, rest] = boxes(row?.children)
-  const [line, percentage] = boxes(rest?.children)
+  const [line, under] = boxes(rest?.children)
   assert.deepEqual([gap?.props?.width, boxes(row?.children).length], [0, 2], 'no button in the row')
   // No padding, as in the list (see the spacing test below).
   assert.deepEqual(placement('change-page-progress-under-way'), [0, 'none', undefined, 'center'])
@@ -281,18 +280,19 @@ test("shows the share of checked tasks as a line, under the artifacts in the lis
     [
       rest?.props?.grow,
       rest?.props?.width,
+      rest?.props?.direction,
       rest?.props?.gap,
-      line?.props?.grow,
       line?.props?.width,
-      percentage?.props?.shrink,
+      under?.props?.direction,
+      under?.props?.justify,
     ],
-    [true, 0, 'sm', true, 0, false]
+    [true, 0, undefined, 'xs', '100%', 'row', 'end']
   )
   const label = view.findAll({ type: 'Text' }).find((item) => item.path.includes('/change-page-progress-under-way/'))
   assert.deepEqual([label?.props.size, label?.props.muted], ['xs', true])
   await goBack(view)
   await openPage(view, 'further-along')
-  assert.deepEqual(progress(view, 'further-along'), [[0, bar(67, 4, 6)], '67%'])
+  assert.deepEqual(progress(view, 'further-along'), [['100%', bar(67, 4, 6)], '4/6 · 67%'])
   await goBack(view)
   await openPage(view, 'no-tasks')
   assert.equal(progress(view, 'no-tasks'), null, 'none for a change without tasks, as it has no count')
@@ -395,20 +395,115 @@ test('draws a full line as a full Progress with a green 100%, and an empty one a
       .filter((item) => item.path.includes(`/change-page-progress-${name}/`))
       .map((item) => [item.text, item.props.size, item.props.tone ?? (item.props.muted ? 'muted' : 'full')])
   await openPage(view, 'all-done')
-  assert.deepEqual(progress(view, 'all-done'), [[0, bar(100, 2, 2)], '100%'], 'a full Progress')
+  assert.deepEqual(progress(view, 'all-done'), [['100%', bar(100, 2, 2)], '2 · 100%'], 'a full Progress')
   assert.deepEqual(
     texts('all-done'),
-    [['100%', 'xs', 'success']],
+    [['2 · 100%', 'xs', 'success']],
     'the percentage alone, green once every task is checked, as a count is'
   )
   await goBack(view)
   await openPage(view, 'not-started')
   assert.deepEqual(
     progress(view, 'not-started'),
-    [[0, empty], '0%'],
+    [['100%', empty], '0/2 · 0%'],
     'no Progress, whose empty track shows a white hairline'
   )
-  assert.deepEqual(texts('not-started'), [['0%', 'xs', 'muted']])
+  assert.deepEqual(texts('not-started'), [['0/2 · 0%', 'xs', 'muted']])
+  await done(view)
+})
+
+/** The local date `days` before today, as `YYYY-MM-DD`, as the CLI writes `created:`. */
+function daysAgo(days: number): string {
+  const day = new Date()
+  day.setDate(day.getDate() - days)
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+}
+
+/** The texts under a change's progress line in the list, each as [its words, its tone], 'muted' for a muted one. */
+function underLine(view: TestPanel, key: string): [string | undefined, string][] {
+  return view
+    .findAll({ type: 'Text' })
+    .filter((item) => item.path.includes(`/changes-progress-${key}/`))
+    .map((item) => [item.text, String(item.props.tone ?? (item.props.muted ? 'muted' : 'full'))])
+}
+
+test("starts a change's progress row with its busy time, muted, and the count and percentage at the end", async () => {
+  const minutes = (count: number) => count * 60_000
+  const eleven = [group('1. Work', ...Array.from({ length: 11 }, (_, i) => task(`1.${i + 1}`, i < 2)))]
+  const sixteen = [group('1. Work', ...Array.from({ length: 16 }, (_, i) => task(`1.${i + 1}`, true)))]
+  const view = await mountWith([
+    // "Logged work".
+    { ...change('logged', eleven), busyMs: minutes(73), created: daysAgo(10) },
+    // "Short spans of work".
+    { ...change('seconds', eleven), busyMs: 37_000 },
+    { ...change('minutes-and-seconds', eleven), busyMs: 125_000 },
+    { ...change('minutes', eleven), busyMs: minutes(13) },
+    // "No log".
+    { ...change('no-log', eleven), created: daysAgo(3) },
+    // "Every task checked".
+    { ...change('all-done', sixteen), busyMs: 125_000 },
+    // "No time at all".
+    change('no-time', eleven),
+  ])
+  await showAll(view)
+  for (const key of ['logged', 'seconds', 'minutes-and-seconds', 'minutes', 'no-log', 'all-done', 'no-time']) {
+    await showDetails(view, key)
+  }
+  assert.deepEqual(underLine(view, 'logged'), [
+    ['1h 13m', 'muted'],
+    ['2/11 · 18%', 'muted'],
+  ])
+  assert.deepEqual(
+    ['seconds', 'minutes-and-seconds', 'minutes', 'no-log'].map((key) => underLine(view, key)[0]?.[0]),
+    ['37s', '2m 05s', '13m', '~3d']
+  )
+  assert.deepEqual(underLine(view, 'all-done'), [
+    ['2m 05s', 'muted'],
+    ['16 · 100%', 'success'],
+  ])
+  assert.deepEqual(underLine(view, 'no-time'), [['2/11 · 18%', 'muted']], 'the count alone')
+  // The time at the left end and the count at the right one, 8px apart at the least; the count alone
+  // at the right end.
+  const under = (key: string) => {
+    const row = nodes(view).find((node) => node.key === `changes-progress-${key}`)
+    return boxes(boxes(row?.children).at(-1)?.children).at(-1)?.props
+  }
+  assert.deepEqual(
+    [under('logged')?.justify, under('logged')?.gap, under('no-time')?.justify],
+    ['between', 'sm', 'end']
+  )
+  await done(view)
+})
+
+test('rounds the percentage in the progress row to a whole number, but never to an end it has not reached', async () => {
+  // "A share that rounds to an end".
+  const tasks = (checked: number) => [
+    group('1. Many', ...Array.from({ length: 300 }, (_, i) => task(`1.${i + 1}`, i < checked))),
+  ]
+  // One change to a panel, as two open groups of 300 tasks would pass the 5,000 nodes Orca accepts.
+  for (const [checked, shown] of [
+    [1, '1/300 · 1%'],
+    [299, '299/300 · 99%'],
+  ] as const) {
+    const view = await mountWith([change('many', tasks(checked))])
+    await showDetails(view, 'many')
+    assert.deepEqual(underLine(view, 'many'), [[shown, 'muted']])
+    await done(view)
+  }
+})
+
+test('starts an archived change\'s progress row with "<1d" when it was archived the day it was created', async () => {
+  // "Less than a day".
+  const view = await mountWith(
+    [],
+    [{ ...archived('2026-12-17-quick-fix', [group('1. Fix', task('1.1', true))]), created: '2026-12-17' }]
+  )
+  await showTab(view, 'archived')
+  await showDetails(view, 'archive/2026-12-17-quick-fix')
+  assert.deepEqual(underLine(view, 'archive/2026-12-17-quick-fix'), [
+    ['<1d', 'muted'],
+    ['1 · 100%', 'success'],
+  ])
   await done(view)
 })
 
@@ -747,7 +842,7 @@ test('starts the details of a change without artifacts with a strip of its butto
       [61, false, ['changes-open-try-notes', 'Box']],
     ]
   )
-  assert.deepEqual(progress(view, 'try-research', 'changes'), [[0, bar(33, 1, 3)], '33%'])
+  assert.deepEqual(progress(view, 'try-research', 'changes'), [['100%', bar(33, 1, 3)], '1/3 · 33%'])
   assert.equal(text(view, 'changes-no-tasks-try-notes'), 'No tasks yet.')
   await done(view)
 })

@@ -43,7 +43,7 @@ test("shows the change's details on its page as the list shows them, with the pr
   )
   assert.deepEqual(page, [progress, artifacts, ...groups], 'the same rows')
   assert.equal(text(view, 'change-page-artifacts-add-data-worker'), strip)
-  assert.equal(text(view, 'change-page-progress-add-data-worker'), '50%')
+  assert.equal(text(view, 'change-page-progress-add-data-worker'), '3/6 · 50%')
   assert.ok(page.includes('task-add-data-worker:2:1'), 'the current group open')
   assert.ok(
     !page.some((key) => key.startsWith('task-add-data-worker:1:') || key.startsWith('task-add-data-worker:3:')),
@@ -142,7 +142,7 @@ test('opens the page of a change without artifacts with no strip under the dashb
   await openPage(view, 'try-research')
   assert.deepEqual(rootKeys(view), ['header', 'change-page-title', 'change-page-dashboard', 'change-page-body'])
   assert.deepEqual(detailKeys(view, 'change-page').slice(0, 2), ['progress-try-research', 'group-try-research:1'])
-  assert.equal(text(view, 'change-page-progress-try-research'), '33%')
+  assert.equal(text(view, 'change-page-progress-try-research'), '1/3 · 33%')
   // With no strip to end, its groups button ends the title row.
   const titleRow = () =>
     boxes(nodes(view).find((node) => node.key === 'change-page-title')?.children).map(

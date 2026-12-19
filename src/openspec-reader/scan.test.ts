@@ -1,6 +1,7 @@
 import { chmod, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { assert, test } from 'orca/testing'
+import type { Change } from '../shared/openspec'
 import { artifactStates, parseTasks, readArchive, readChanges, readMetadata } from './scan'
 
 /** Each task as `id done text`, the group's title first: what a test compares. */
@@ -233,7 +234,11 @@ test('skips the specs with `skip_specs: true`, unless spec files exist', () => {
 test('reads `.openspec.yaml` line by line, as spec-driven when it is missing', () => {
   assert.deepEqual(readMetadata(undefined), { schema: 'spec-driven', skipSpecs: false })
   assert.deepEqual(readMetadata(''), { schema: 'spec-driven', skipSpecs: false })
-  assert.deepEqual(readMetadata('created: 2026-12-16\n'), { schema: 'spec-driven', skipSpecs: false })
+  assert.deepEqual(readMetadata('created: 2026-12-16\n'), {
+    schema: 'spec-driven',
+    skipSpecs: false,
+    created: '2026-12-16',
+  })
   assert.deepEqual(readMetadata('schema: spec-driven\r\nskip_specs: true\r\n'), {
     schema: 'spec-driven',
     skipSpecs: true,
@@ -251,6 +256,19 @@ test('reads `.openspec.yaml` line by line, as spec-driven when it is missing', (
     schema: 'spec-driven',
     skipSpecs: false,
   })
+})
+
+test('reads `created:` only as a `YYYY-MM-DD` date, quoted or not', () => {
+  const created = (text: string | undefined) => readMetadata(text).created
+  assert.equal(created('schema: spec-driven\ncreated: 2026-12-16\n'), '2026-12-16')
+  assert.equal(created('created: "2026-12-16" # by the CLI'), '2026-12-16')
+  assert.equal(created("created: '2026-12-16'"), '2026-12-16')
+  for (const value of ['2026-13-01', '2026-02-30', '2026-12-1', 'yesterday', '', '2026-12-16T10:00:00Z']) {
+    assert.equal(created(`created: ${value}`), undefined, value)
+  }
+  assert.equal(created('schema: spec-driven\n'), undefined, 'no `created:` line')
+  assert.equal(created(undefined), undefined, 'no `.openspec.yaml`')
+  assert.equal(created('  created: 2026-12-16'), undefined, 'only a key at the start of a line')
 })
 
 test('gives no artifacts for a schema other than spec-driven', () => {
@@ -313,6 +331,7 @@ test('reads one change per folder, leaving out `archive` and plain files', async
           totalTasks: 2,
           lastModified: ago(20).toISOString(),
           status: 'in-progress',
+          created: '2026-12-16',
           artifacts: [
             { id: 'proposal', status: 'done' },
             { id: 'specs', status: 'ready' },
@@ -442,6 +461,49 @@ test('follows no link, wherever it points, so it reads nothing outside the `open
       ]
     )
     assert.deepEqual(await readChanges(`${changesDir}/../linked-changes`), [])
+  })
+})
+
+/** A `timing.jsonl` of one session's turns, each `[start, end]` in minutes after 10:00. */
+function timingLog(...turns: [number, number][]): string {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 11, 19, 10, minutes)).toISOString()
+  return turns
+    .flatMap(([start, end]) => [
+      JSON.stringify({ t: at(start), s: 'a', e: 'prompt' }),
+      JSON.stringify({ t: at(end), s: 'a', e: 'stop' }),
+    ])
+    .join('\n')
+}
+
+test("reads a change's busy time from its `timing.jsonl`, active or archived", async () => {
+  await withChanges(
+    {
+      'logged/timing.jsonl': [timingLog([0, 20], [60, 65]), 1],
+      'logged/.openspec.yaml': ['schema: spec-driven\ncreated: 2026-12-16\n', 1],
+      'no-turns/timing.jsonl': ['not json\n{"t":"2026-12-19T10:00:00.000Z","s":"a","e":"stop"}\n', 1],
+      'no-log/proposal.md': ['# Proposal', 1],
+      'archive/2026-12-18-done/timing.jsonl': [timingLog([0, 73]), 1],
+    },
+    async (changesDir) => {
+      const times = (changes: readonly Change[]) =>
+        changes.map((change) => [change.name, change.busyMs, change.created])
+      // "Two turns": 20 and 5 minutes.
+      assert.deepEqual(times(await readChanges(changesDir)), [
+        ['logged', 25 * 60_000, '2026-12-16'],
+        ['no-log', undefined, undefined],
+        ['no-turns', undefined, undefined],
+      ])
+      // "An archived change": 1 hour 13 minutes.
+      assert.deepEqual(times((await readArchive(changesDir)).changes), [['2026-12-18-done', 73 * 60_000, undefined]])
+    }
+  )
+})
+
+test('gives no busy time for a linked `timing.jsonl`', async () => {
+  await withChanges({ 'linked/proposal.md': ['# Proposal', 1] }, async (changesDir) => {
+    await writeFile(`${changesDir}/../timing.jsonl`, timingLog([0, 20]))
+    await symlink(`${changesDir}/../timing.jsonl`, `${changesDir}/linked/timing.jsonl`)
+    assert.equal((await readChanges(changesDir))[0]?.busyMs, undefined)
   })
 })
 

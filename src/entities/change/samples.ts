@@ -1,10 +1,17 @@
 import type { ArtifactStatus, Change } from '../../shared/openspec'
+import { localDate } from './time'
 
 const minute = 60_000
 // Fixed at load, so the times visibly age while the panel is open.
 const loadedAt = Date.now()
 /** `minutes` before load, as the ISO time `openspec list --json` gives. */
 const ago = (minutes: number) => new Date(loadedAt - minutes * minute).toISOString()
+/** The local date `days` before load, as `YYYY-MM-DD`, as the CLI writes `created:`. */
+function daysBefore(days: number): string {
+  const day = new Date(loadedAt)
+  day.setDate(day.getDate() - days)
+  return localDate(day)
+}
 
 /** The spec-driven schema's artifacts, in its order, with the given states. */
 function artifacts({
@@ -27,9 +34,10 @@ function artifacts({
  * `openspec list` sorts them. Each one covers a case of the change list:
  * - `add-view-switcher`: still planning, with no tasks yet;
  * - `add-openspec-panel`: complete, with the groups and tasks of this repository's archived change
- *   of that name, including its notes-only "Workflow follow-up" section;
- * - `add-data-worker`: being applied, with its current group second;
- * - `update-readme`: specs skipped, with a single group.
+ *   of that name, including its notes-only "Workflow follow-up" section, and a busy time;
+ * - `add-data-worker`: being applied, with its current group second, and no timing log, so a rough
+ *   span from its creation date;
+ * - `update-readme`: specs skipped, with a single group, and neither a busy time nor a creation date.
  * The counts are written out, as the CLI reports them; a test checks them against the tasks.
  */
 export const sampleChanges: readonly Change[] = [
@@ -39,6 +47,7 @@ export const sampleChanges: readonly Change[] = [
     totalTasks: 0,
     lastModified: ago(5),
     status: 'no-tasks',
+    created: daysBefore(0),
     artifacts: artifacts({ proposal: 'done', specs: 'ready', design: 'ready', tasks: 'blocked' }),
     taskGroups: [],
   },
@@ -48,6 +57,8 @@ export const sampleChanges: readonly Change[] = [
     totalTasks: 16,
     lastModified: ago(90),
     status: 'complete',
+    created: daysBefore(1),
+    busyMs: 73 * minute,
     artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
     taskGroups: addOpenspecPanelGroups(),
   },
@@ -57,6 +68,7 @@ export const sampleChanges: readonly Change[] = [
     totalTasks: 11,
     lastModified: ago(3 * 24 * 60),
     status: 'in-progress',
+    created: daysBefore(3),
     artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
     taskGroups: [
       {
@@ -162,8 +174,9 @@ export const sampleChanges: readonly Change[] = [
  * Placeholder archived changes, which the Archived tab lists in place of the sample changes.
  * Newest first by the dates in their names, as the worker lists a worktree's. Each one covers a case
  * of an archived change's row:
- * - `pin-header-and-scroll-body`: every task checked, as most changes are when they are archived;
- * - `try-html-panel`: archived with a task left unchecked, its specs skipped;
+ * - `pin-header-and-scroll-body`: every task checked, as most changes are when they are archived, and
+ *   archived the day it was created, with no timing log;
+ * - `try-html-panel`: archived with a task left unchecked, its specs skipped, with a busy time;
  * - `note-panel-limits`: archived without tasks.
  */
 export const sampleArchivedChanges: readonly Change[] = [
@@ -174,6 +187,7 @@ export const sampleArchivedChanges: readonly Change[] = [
     totalTasks: 5,
     lastModified: ago(8 * 24 * 60),
     status: 'complete',
+    created: '2026-12-11',
     artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
     taskGroups: [
       {
@@ -207,6 +221,8 @@ export const sampleArchivedChanges: readonly Change[] = [
     completedTasks: 2,
     totalTasks: 3,
     lastModified: ago(10 * 24 * 60),
+    created: '2026-12-06',
+    busyMs: 2 * minute + 5_000,
     status: 'in-progress',
     artifacts: artifacts({ proposal: 'done', specs: 'skipped', design: 'done', tasks: 'done' }),
     taskGroups: [

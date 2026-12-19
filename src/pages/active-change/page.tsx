@@ -1,6 +1,14 @@
 import type { OrcaNode } from 'orca'
 import { RelativeTime, read } from 'orca'
-import { activeListState, changeKey, currentGroup, isUnread, panelData, statusLabel } from '../../entities/change'
+import {
+  activeListState,
+  changeKey,
+  changeTimeText,
+  currentGroup,
+  isUnread,
+  panelData,
+  statusLabel,
+} from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
 import { countLabel, dashboard, slot } from '../../shared/ui'
@@ -17,7 +25,7 @@ import { notFound } from './not-found'
  * - "Next": the number of the change's first unchecked task, while it has one.
  *
  * Its progress, keyed `change-page-progress-<change>` after the change's key (see `changeKey`), is the
- * change's. A change without tasks shows none.
+ * change's, starting with its time (see `changeTimeText`). A change without tasks shows none.
  *
  * Its cells start half a `slot` in, as the lists' do: a line before "Updated" under the middle of the
  * title row's back button and over the middle of the chevrons that start the groups' rows, and the
@@ -33,7 +41,10 @@ function activeChangeDashboard(change: Change): OrcaNode {
     { cell: 'status', heading: 'Status', value: statusLabel(change) },
     ...(next ? [{ cell: 'next', heading: 'Next', value: next.id }] : []),
   ]
-  const progress = total > 0 ? { key: `change-page-progress-${changeKey(change)}`, checked, total } : null
+  const progress =
+    total > 0
+      ? { key: `change-page-progress-${changeKey(change)}`, checked, total, start: changeTimeText(change) }
+      : null
   return dashboard({ id: 'change-page', cells, progress, tabs: 'below', inset: slot / 2 })
 }
 

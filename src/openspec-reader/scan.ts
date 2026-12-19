@@ -2,7 +2,7 @@
 // Only src/worker.ts imports this file: the panel can't read files.
 import { lstat, readdir, readFile, type Stats } from 'node:fs/promises'
 import type { ArtifactStatus, Change, Task, TaskGroup } from '../shared/openspec'
-import { splitArchiveName } from '../shared/openspec'
+import { busyTime, isCalendarDate, splitArchiveName } from '../shared/openspec'
 
 /**
  * A task line, copied from OpenSpec CLI 2.4.1 (`dist/utils/task-progress.js`, `TASK_LINE_PATTERN`):
@@ -103,28 +103,32 @@ export function parseTasks(text: string): TaskProgress {
 }
 
 /** What a change's `.openspec.yaml` declares that the scan uses. */
-export type ChangeMetadata = { schema: string; skipSpecs: boolean }
+export type ChangeMetadata = { schema: string; skipSpecs: boolean; created?: string }
 
 /** A `key: value` line at the start of a line, the way the CLI writes `.openspec.yaml`. */
-const METADATA_LINE = /^(schema|skip_specs)[ \t]*:(.*)$/
+const METADATA_LINE = /^(schema|skip_specs|created)[ \t]*:(.*)$/
 
 /**
- * Reads `schema:` and `skip_specs:` from a change's `.openspec.yaml` (`undefined` when it has none),
- * line by line, since the plugin has no package to bring in a YAML parser. A missing file or
- * `schema:` means spec-driven, the CLI's default. Only an unquoted YAML `true` skips specs, as only
- * a boolean passes the CLI's check.
+ * Reads `schema:`, `skip_specs:` and `created:` from a change's `.openspec.yaml` (`undefined` when it
+ * has none), line by line, since the plugin has no package to bring in a YAML parser. A missing file
+ * or `schema:` means spec-driven, the CLI's default. Only an unquoted YAML `true` skips specs, as only
+ * a boolean passes the CLI's check. `created:` is kept only when it is a `YYYY-MM-DD` date, quoted or
+ * not, the way the CLI writes the local date it created the change on.
  */
 export function readMetadata(text: string | undefined): ChangeMetadata {
   const metadata: ChangeMetadata = { schema: 'spec-driven', skipSpecs: false }
+  let created: string | undefined
   for (const line of (text ?? '').split(/\r?\n/)) {
     const entry = METADATA_LINE.exec(line)
     if (!entry) continue
     // A comment starts at a `#` after a space, as in `schema: spec-driven # the default`.
     const value = entry[2].replace(/(?:^|[ \t])#.*$/, '').trim()
-    if (entry[1] === 'schema') metadata.schema = /^(["'])(.*)\1$/.exec(value)?.[2] ?? value
+    const unquoted = /^(["'])(.*)\1$/.exec(value)?.[2] ?? value
+    if (entry[1] === 'schema') metadata.schema = unquoted
+    else if (entry[1] === 'created') created = isCalendarDate(unquoted) ? unquoted : undefined
     else metadata.skipSpecs = /^(?:true|True|TRUE)$/.test(value)
   }
-  return metadata
+  return created ? { ...metadata, created } : metadata
 }
 
 /**
@@ -232,6 +236,9 @@ async function readChange(changesDir: string, name: string): Promise<Change | un
     const lastModified = newest ?? toMilliseconds(await lstat(dir))
     const tasks = parseTasks((await readOptional(`${dir}/tasks.md`)) ?? '')
     const metadata = readMetadata(await readOptional(`${dir}/.openspec.yaml`))
+    // The hook's log of the agent's turns: a change worked on without it has none.
+    const log = await readOptional(`${dir}/timing.jsonl`)
+    const busyMs = log === undefined ? undefined : busyTime(log)
     return {
       name,
       completedTasks: tasks.completedTasks,
@@ -240,6 +247,8 @@ async function readChange(changesDir: string, name: string): Promise<Change | un
       status: tasks.status,
       artifacts: artifactStates(files, metadata),
       taskGroups: tasks.taskGroups,
+      ...(metadata.created ? { created: metadata.created } : {}),
+      ...(busyMs === undefined ? {} : { busyMs }),
     }
   } catch (error) {
     if (isGone(error)) return undefined

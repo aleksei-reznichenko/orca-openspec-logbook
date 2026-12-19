@@ -1,5 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { splitArchiveName } from '../../shared/openspec'
+import { changeTimeText } from './labels'
 import { sampleArchivedChanges, sampleChanges } from './samples'
 
 test("every sample change's counts match its tasks", () => {
@@ -59,5 +60,20 @@ test("the archived sample changes cover each case of an archived change's row, n
   assert.ok(
     sampleChanges.every((change) => change.archived === undefined),
     'no active one marked archived'
+  )
+})
+
+test('the sample changes show each kind of time: a busy time, a rough span, under a day, and none', () => {
+  assert.deepEqual(
+    [...sampleChanges, ...sampleArchivedChanges]
+      .filter((change) => change.totalTasks > 0)
+      .map((change) => [change.name, changeTimeText(change)]),
+    [
+      ['add-openspec-panel', '1h 13m'],
+      ['add-data-worker', '~3d'],
+      ['update-readme', undefined],
+      ['2026-12-11-pin-header-and-scroll-body', '<1d'],
+      ['2026-12-09-try-html-panel', '2m 05s'],
+    ]
   )
 })

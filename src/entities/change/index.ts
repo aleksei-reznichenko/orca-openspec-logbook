@@ -12,7 +12,7 @@ export {
   worktreeData,
 } from './data'
 export { changeKey, readChangeKey } from './keys'
-export { archiveDate, statusLabel } from './labels'
+export { archiveDate, changeTimeLabel, changeTimeText, statusLabel } from './labels'
 export type { ChangeMemory, FocusedWorktree, PanelMemory, ScopeMemory } from './memory'
 export {
   focusedWorktree,
@@ -31,3 +31,5 @@ export {
 export { currentChange, currentGroup, hasTasksLeft, isDone, shownGroups, taskCounts } from './progress'
 export { sampleArchivedChanges, sampleChanges } from './samples'
 export { dataSource } from './source'
+export type { ChangeTime } from './time'
+export { changeTime } from './time'

@@ -6,6 +6,7 @@
 // Usage: npm run timing [-- <part of a change's name>]
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { busyIntervals, formatDuration as duration, readTimingLog } from '../src/shared/openspec/timing.ts'
 
 const changesDir = join(process.cwd(), 'openspec', 'changes')
 const filter = process.argv[2]
@@ -20,17 +21,7 @@ if (names.length === 0) {
 process.stdout.write(names.map(report).join('\n'))
 
 function report(name) {
-  const events = readFileSync(join(changesDir, name, 'timing.jsonl'), 'utf8')
-    .split('\n')
-    .flatMap((line) => {
-      try {
-        const event = line ? JSON.parse(line) : undefined
-        return event ? [{ ...event, at: Date.parse(event.t) }] : []
-      } catch {
-        return []
-      }
-    })
-    .sort((a, b) => a.at - b.at)
+  const events = readTimingLog(readFileSync(join(changesDir, name, 'timing.jsonl'), 'utf8'))
   const turns = busyIntervals(events)
   const busy = (from, to) =>
     turns.reduce((sum, [start, end]) => sum + Math.max(0, Math.min(to, end) - Math.max(from, start)), 0)
@@ -92,28 +83,6 @@ function report(name) {
   return `${lines.join('\n')}\n`
 }
 
-/** The agent's busy time as merged [start, end] ranges: each turn runs from its prompt to its session's last event before the next prompt. */
-function busyIntervals(events) {
-  const ranges = []
-  const open = new Map()
-  for (const event of events) {
-    if (event.e === 'prompt') {
-      open.set(event.s, [event.at, event.at])
-      ranges.push(open.get(event.s))
-    } else if (open.has(event.s)) {
-      open.get(event.s)[1] = event.at
-    }
-  }
-  ranges.sort((a, b) => a[0] - b[0])
-  const merged = []
-  for (const [start, end] of ranges) {
-    const previous = merged.at(-1)
-    if (previous && start <= previous[1]) previous[1] = Math.max(previous[1], end)
-    else merged.push([start, end])
-  }
-  return merged
-}
-
 function taskTitles(path) {
   const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
   return new Map([...text.matchAll(/^\s*- \[[ xX]\] (\d+(?:\.\d+)*)\s+(.*)$/gm)].map((match) => [match[1], match[2]]))
@@ -124,14 +93,6 @@ function folders(dir) {
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
-}
-
-function duration(ms) {
-  const seconds = Math.round(ms / 1000)
-  if (seconds < 60) return `${seconds}s`
-  if (seconds < 600) return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m`
-  return `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}m`
 }
 
 function time(ms) {
