@@ -203,7 +203,7 @@ Until the person picks a state, the Active tab SHALL be on "Todo" while any acti
 - **AND** the next time the panel is shown, the tab starts from its default again
 
 ### Requirement: Remembered tab
-The panel SHALL open on the Active tab until the person first presses another one. From then on it SHALL open on the tab the person chose last, across panel reloads and Orca restarts. One choice SHALL cover both the sample changes and the worktree's changes.
+The panel SHALL open on the Active tab until the person first presses another one. From then on it SHALL open on the tab the person chose last, across panel reloads and Orca restarts. The choice SHALL be kept separately for the sample changes and for each worktree: the panel SHALL show the tab chosen last for the changes that show, and the Active tab for changes the person never chose a tab for.
 
 #### Scenario: First show
 - **GIVEN** the person has never pressed a tab
@@ -216,9 +216,21 @@ The panel SHALL open on the Active tab until the person first presses another on
 - **THEN** the Archived tab is selected
 
 #### Scenario: Switching the data
-- **GIVEN** the Archived tab lists the archived sample changes
+- **GIVEN** the Archived tab lists the archived sample changes, and the person never chose a tab for the worktree's changes
 - **WHEN** the person switches to the worktree's changes
-- **THEN** the Archived tab stays selected
+- **THEN** the Active tab is selected
+- **AND** switching back to the sample changes selects the Archived tab again
+
+#### Scenario: Another worktree focused
+- **GIVEN** the person left the Archived tab selected in "main" and the Specs tab in "show-actual-changes"
+- **WHEN** Orca focuses "show-actual-changes"
+- **THEN** the Specs tab is selected
+- **AND** when Orca focuses "main" again, the Archived tab is selected and its archived changes are read at once
+
+#### Scenario: A worktree with no choice yet
+- **GIVEN** the person left the Archived tab selected in "main", and never chose a tab in "show-actual-changes"
+- **WHEN** Orca focuses "show-actual-changes"
+- **THEN** the Active tab is selected
 
 ### Requirement: Selected view marking
 The selected tab SHALL be filled and its label shown at full strength, while the other tabs' labels SHALL be muted. Each tab SHALL be as wide as its label needs, plus an equal share of the room left. When the labels don't all fit, the longer ones SHALL be shortened first, with an ellipsis rather than by wrapping. The tabs SHALL keep their places when the changes button at the row's end comes or goes.

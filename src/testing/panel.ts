@@ -1,4 +1,4 @@
-import { set } from 'orca'
+import { read, set } from 'orca'
 import type { MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mount } from 'orca/testing'
 import { changeKey, hasTasksLeft, panelData, sampleChanges } from '../entities/change'
@@ -12,6 +12,37 @@ export async function mountWith(changes: Change[], archive: Change[] = [], optio
   const view = await mount(panel, options)
   await reload(view, changes, archive)
   return view
+}
+
+/**
+ * What the panel persists once the person chose the tab `tab`, or left open the page of the change
+ * keyed `page`, among the changes of each of `scopes` (see `shownScope`): `'sample'`, or
+ * `worktree:<workspaceId>`. Spread it into `persisted.plugin`.
+ */
+export function scopeMemory(
+  { tab, page }: { tab?: 'active' | 'archived' | 'specs'; page?: string },
+  ...scopes: string[]
+) {
+  const scope = { changes: {}, opened: '', ...(tab ? { tab } : {}), ...(page ? { page } : {}) }
+  return { memory: { scopes: Object.fromEntries(scopes.map((item) => [item, scope])), recent: scopes } }
+}
+
+/**
+ * Unmounts the panel and mounts it again with what it persisted, as Orca does when the panel is shown
+ * again after being hidden, or after a restart, then replaces its changes as `mountWith` does: by
+ * default with the ones it showed. Pass `options` to send other mount options, such as a host.
+ */
+export async function remount(
+  view: TestPanel,
+  { changes, archive, options }: { changes?: Change[]; archive?: Change[]; options?: MountOptions } = {}
+): Promise<TestPanel> {
+  const shown = read(panelData)
+  const { plugin, workspace } = view.persisted
+  await view.unmount()
+  return mountWith(changes ?? [...shown.changes], archive ?? [...shown.archive], {
+    ...options,
+    persisted: { plugin, workspace },
+  })
 }
 
 export async function reload(view: TestPanel, changes: Change[], archive: Change[] = []): Promise<void> {
@@ -89,8 +120,14 @@ export async function showAll(view: TestPanel) {
   assert.equal(name(), 'Active')
 }
 
-/** Opens a change's page, by the change's key, from the button at its row's end. */
-export const openPage = (view: TestPanel, key: string) => view.press({ testId: `changes-open-${key}` })
+/**
+ * Opens a change's page, by the change's key, from the open button in its details' strip, showing
+ * its details first while they are hidden, as the button shows only with them.
+ */
+export async function openPage(view: TestPanel, key: string) {
+  if (!view.find({ testId: `changes-open-${key}` })) await view.press({ testId: `changes-details-${key}` })
+  await view.press({ testId: `changes-open-${key}` })
+}
 
 /** Goes back from a change's page to the list. */
 export const goBack = (view: TestPanel) => view.press({ testId: 'change-page-back' })

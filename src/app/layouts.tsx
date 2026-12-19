@@ -56,7 +56,7 @@ export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlot
         ]
   const tabRow = tabStrip({
     key: 'tabs',
-    end,
+    end: [end],
     tabs: tabs.map(({ id, name }) => ({
       rowKey: `tab-${id}`,
       slotKey: `tab-slot-${id}`,

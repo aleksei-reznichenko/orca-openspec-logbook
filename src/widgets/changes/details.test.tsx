@@ -286,13 +286,22 @@ test("steps a change's task groups from the end of its artifacts in the list too
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
   for (const name of ['update-readme', 'add-view-switcher']) await showDetails(view, name)
-  // After Design and a divider, as on the change's page; without groups, only their room.
+  // After Design and a divider, as on the change's page, but after the open button: the divider, 4px
+  // on each side, then two 24px buttons 4px apart. Without groups, the open button keeps its place
+  // before their empty room.
   assert.deepEqual(stripEnd(view, 'changes-artifacts-add-data-worker'), [
-    33,
+    61,
     false,
-    ['Separator', 'changes-groups-add-data-worker'],
+    ['Separator', 'changes-open-add-data-worker', 'changes-groups-add-data-worker'],
   ])
-  assert.deepEqual(stripEnd(view, 'changes-artifacts-add-view-switcher'), [33, false, []])
+  assert.deepEqual(stripEnd(view, 'changes-artifacts-add-view-switcher'), [
+    61,
+    false,
+    ['Separator', 'changes-open-add-view-switcher', 'Box'],
+  ])
+  const room = nodes(view).find((node) => node.key === 'changes-artifacts-add-view-switcher')
+  const empty = boxes(boxes(room?.children)[2]?.children)[2]
+  assert.deepEqual([empty?.props?.width, empty?.props?.shrink, boxes(empty?.children).length], [24, false, 0])
 
   /** The button's tooltip, then the open groups of its change and of the other. */
   const shown = () => [
@@ -613,7 +622,7 @@ test('says "No tasks yet." under the artifacts of a change without task groups',
 
 // Changes without artifacts, such as those on a schema other than spec-driven.
 
-test('starts the details of a change without artifacts with its progress row, or with "No tasks yet."', async () => {
+test('starts the details of a change without artifacts with a strip of its buttons alone, then its progress row or "No tasks yet."', async () => {
   const view = await mountWith([
     change('try-research', [group('Tasks', task('1', true), task('2', false), task('3', false))], []),
     change('try-notes', [], []),
@@ -622,28 +631,37 @@ test('starts the details of a change without artifacts with its progress row, or
   await showAll(view)
   await showDetails(view, 'try-research')
   await showDetails(view, 'try-notes')
-  // No strip: the progress row comes right under the change's row, with 4px under it; a change
-  // without tasks either shows only "No tasks yet.".
+  // A strip without tabs, so the open button shows: the progress row comes right under it, as under
+  // a strip with tabs; a change without tasks shows only "No tasks yet." under it.
   const rows = treeRows(view, 'changes-rows')
   assert.deepEqual(
     rows.map((row) => row.key),
     [
       'changes-row-try-research',
+      'changes-artifacts-try-research',
       'changes-progress-try-research',
-      'changes-space-try-research',
       'changes-group-try-research:1',
       'changes-task-try-research:1:1',
       'changes-task-try-research:1:2',
       'changes-task-try-research:1:3',
       'changes-end-try-research',
+      'changes-end-space-try-research',
       'changes-row-try-notes',
+      'changes-artifacts-try-notes',
       'changes-no-tasks-try-notes',
       'changes-end-try-notes',
+      'changes-end-space-try-notes',
     ]
   )
-  const space = rows[2]
-  assert.deepEqual([space?.props?.height, space?.props?.shrink, boxes(space?.children).length], [4, false, 0])
+  // Its buttons alone, with no divider before them: the open button, then the groups button or its room.
   assert.deepEqual([strip(view, 'try-research'), strip(view, 'try-notes')], [[], []])
+  assert.deepEqual(
+    [stripEnd(view, 'changes-artifacts-try-research'), stripEnd(view, 'changes-artifacts-try-notes')],
+    [
+      [61, false, ['changes-open-try-research', 'changes-groups-try-research']],
+      [61, false, ['changes-open-try-notes', 'Box']],
+    ]
+  )
   assert.deepEqual(progress(view, 'try-research', 'changes'), [[0, bar(33, 1, 3)], '33%'])
   assert.equal(text(view, 'changes-no-tasks-try-notes'), 'No tasks yet.')
   await done(view)

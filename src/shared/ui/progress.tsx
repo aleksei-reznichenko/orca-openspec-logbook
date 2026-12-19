@@ -33,9 +33,7 @@ export function countLabel(checked: number, total: number): string {
  * A count keyed `key` (see `countLabel`): 12px text, muted until every task is checked and then green, then,
  * 8px on, a small progress line as wide as a task's details expander and ending at the right edge
  * as the expanders do, so every count's text ends at the same place and its line spans the
- * expanders' column. In the list, whose rows end with an open button, every line ends 2px before
- * that button's column instead (see `openGap`). No border or fill. A change without tasks shows no
- * count at all.
+ * expanders' column. No border or fill. A change without tasks shows no count at all.
  */
 export function countBadge(key: string, checked: number, total: number): OrcaNode {
   return (

@@ -6,16 +6,22 @@ import {
   panelData,
   readArchived,
   readWorktree,
+  rememberTab,
   sampleArchivedChanges,
   sampleChanges,
+  shownMemory,
+  shownPage,
+  shownScope,
+  showPage,
 } from '../entities/change'
 
 /**
  * The key (see `changeKey`) of the change whose page shows in place of the list, or '' while none
  * does. The page looks the change up by it on every render, so a reload updates it, and a change a
- * reload no longer finds shows as gone rather than as it was.
+ * reload no longer finds shows as gone rather than as it was. Each set of changes keeps its own,
+ * across panel runs, Orca restarts, focus changes and data switches (see `shownPage`).
  */
-export const openChange = atom('')
+export const openChange = shownPage
 
 /** The tabs under the panel's title, in order: the active changes, the archived ones and the specs. */
 export type Tab = 'active' | 'archived' | 'specs'
@@ -25,11 +31,43 @@ export const tabs: readonly { id: Tab; name: string }[] = [
   { id: 'specs', name: 'Specs' },
 ]
 
+const isTab = (id: string | undefined): id is Tab => tabs.some((tab) => tab.id === id)
+
 /**
- * The tab the person chose last, one choice for the sample changes and the worktree's alike, kept as
- * `dataSource` is: the active changes until another is first pressed.
+ * The tab the person chose last for any changes, kept across panel runs and Orca restarts: the tab that
+ * shows while the changes that show aren't known yet (see `shownTab`). Its key is the one the single
+ * choice for all changes was kept under, which it carries on.
  */
-export const shownTab = atom<Tab>('shownTab', 'active', { persist: 'plugin' })
+const lastTab = atom<Tab>('shownTab', 'active', { persist: 'plugin' })
+
+/**
+ * A tab pressed in this panel run before the changes that show were known, for the first context to
+ * remember for the worktree it names (see `placeTab`), or null.
+ */
+const tabBeforeScope = atom<Tab | null>(null)
+
+/**
+ * The tab that shows: the one the person chose last for the changes that show (the sample changes, or
+ * the focused worktree's), and the active changes for changes they never chose one for. Until the
+ * changes that show are known, before Orca's first context names the worktree, the one chosen last for
+ * any (`lastTab`), so the panel opens on it, and its first read reads the archive when it is Archived.
+ */
+export const shownTab = derived((): Tab => {
+  if (read(shownScope) === '') return read(lastTab)
+  const { tab } = read(shownMemory)
+  return isTab(tab) ? tab : 'active'
+})
+
+/**
+ * Remembers a tab pressed before any worktree was known for the worktree now known, unless the person
+ * chose one there already, so the first context, which names the worktree the panel opened on, doesn't
+ * move the tab away from it.
+ */
+export function placeTab(): void {
+  const tab = read(tabBeforeScope)
+  set(tabBeforeScope, null)
+  if (tab !== null && read(shownScope) !== '' && read(shownMemory).tab === undefined) rememberTab(tab)
+}
 
 /**
  * The Active tab's three states: "Active" lists every active change, as they are; "Todo" only those with
@@ -79,7 +117,9 @@ export async function readShown(): Promise<void> {
  */
 export function showTab(tab: Tab): void {
   if (tab === read(shownTab)) return
-  set(shownTab, tab)
+  set(lastTab, tab)
+  if (read(shownScope) === '') set(tabBeforeScope, tab)
+  else rememberTab(tab)
   if (tab === 'archived' && read(dataSource) === 'worktree') void readArchived()
 }
 
@@ -104,21 +144,20 @@ export function showAllActive(): void {
 
 /** Opens the page of the change keyed `key` (see `changeKey`) in place of the list. */
 export function open(key: string): void {
-  set(openChange, key)
+  showPage(key)
 }
 
 /** The back button on a change's page: shows the list again. */
 export function back(): void {
-  set(openChange, '')
+  showPage('')
 }
 
 /**
- * The data switch's press: shows the other changes, closing a change's page. Toward the worktree's
- * changes, it reads them at once; toward the sample changes, it puts those back and drops any read
- * still running.
+ * The data switch's press: shows the other changes, with the page left open for them, if any (see
+ * `shownPage`). Toward the worktree's changes, it reads them at once; toward the sample changes, it
+ * puts those back and drops any read still running.
  */
 export function switchData(): void {
-  set(openChange, '')
   forgetWorktree()
   if (read(dataSource) === 'worktree') {
     set(dataSource, 'sample')
