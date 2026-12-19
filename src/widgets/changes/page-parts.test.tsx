@@ -72,19 +72,23 @@ test("starts the page's details at the left edge, without the list's indent unde
   const view = await mountWith([worker(3), change('add-view-switcher')])
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
-  // Where each detail row starts (see `startOf`).
+  // Where each detail row starts (see `startOf`). A task's full text sits in its row, after its mark.
   const indents = (prefix: string, name: string) =>
-    [`artifacts-${name}`, `progress-${name}`, `group-${name}:1`, `task-${name}:2:1`, `task-details-${name}:2:1`].map(
-      (key) => startOf(view, `${prefix}-${key}`)
+    [`artifacts-${name}`, `progress-${name}`, `group-${name}:1`, `task-${name}:2:1`].map((key) =>
+      startOf(view, `${prefix}-${key}`)
     )
+  const inRow = (prefix: string, name: string) =>
+    view.find({ testId: `${prefix}-task-details-${name}:2:1` })?.path.includes(`/${prefix}-task-${name}:2:1/`)
   await showDetails(view, 'add-data-worker')
   await view.press({ testId: 'changes-expander-add-data-worker:2:1' })
-  assert.deepEqual(indents('changes', 'add-data-worker'), [24, 24, 14, 37, 53], 'in the list: under the name')
+  assert.deepEqual(indents('changes', 'add-data-worker'), [24, 24, 14, 37], 'in the list: under the name')
+  assert.ok(inRow('changes', 'add-data-worker'))
 
   // On the page the strip, the progress line and the chevrons start at the edge; the tasks and
-  // their details keep their places under the group titles, which follow the chevrons.
+  // their full text keep their places under the group titles, which follow the chevrons.
   await openPage(view, 'add-data-worker')
-  assert.deepEqual(indents('change-page', 'add-data-worker'), [0, 0, 0, 23, 39])
+  assert.deepEqual(indents('change-page', 'add-data-worker'), [0, 0, 0, 23])
+  assert.ok(inRow('change-page', 'add-data-worker'))
   await view.press({ testId: 'change-page-back' })
   await openPage(view, 'add-view-switcher')
   assert.equal(

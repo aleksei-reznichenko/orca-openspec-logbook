@@ -6,7 +6,6 @@ import {
   childInset,
   countBadge,
   expanderTooltip,
-  markWidth,
   mutedLine,
   progressRow,
   slot,
@@ -48,9 +47,14 @@ export function chooseGroups(change: Change, opens: (group: TaskGroup) => boolea
   )
 }
 
+/** A task's full text, without Markdown code marks: its lines kept, joined by line breaks. */
+export function taskText(task: Task): string {
+  return task.text.replace(/`/g, '')
+}
+
 /** A task's first line, without Markdown code marks. */
 export function taskLine(task: Task): string {
-  return (task.text.split('\n')[0] ?? '').replace(/`/g, '')
+  return taskText(task).split('\n')[0] ?? ''
 }
 
 /**
@@ -194,9 +198,9 @@ export function artifactStrip({
  * - its task groups, each with a chevron that opens or collapses it, its title (its number muted)
  *   and its count with its small progress line;
  * - under an open group, its tasks, with a guide, a line down from the middle of the group's chevron,
- *   beside them: each a mark, the number, the first line of the text and a details expander, whose
- *   details are a placeholder for now. The expander is the only control: the mark and the text don't
- *   react to the pointer, so nothing can check or uncheck a task.
+ *   beside them: each a mark, the number, the first line of the text and a details expander, which
+ *   shows the task's full text in its row while its details show. The expander is the only control:
+ *   the mark and the text don't react to the pointer, so nothing can check or uncheck a task.
  * Without `head`, as the change's page asks, the first two are left out: the page pins them above.
  * The group with the first unchecked task starts open and the others collapsed; a group the person
  * opens or collapses stays that way. The artifact strip and the progress line start on `labelStart`:
@@ -216,7 +220,7 @@ export function artifactStrip({
  * `<id>-guide-<change>:<n>` for the box under its row and the guide in it (see `treeNode`);
  * `<id>-task-<change>:<n>:<i>`, `<id>-expander-<change>:<n>:<i>` and
  * `<id>-task-details-<change>:<n>:<i>` for the ith task of that group (from 1), its details expander
- * and its details; and `<id>-no-tasks-<change>` when there are no groups. Tasks are keyed by
+ * and, while its details show, the column of its full text inside its row; and `<id>-no-tasks-<change>` when there are no groups. Tasks are keyed by
  * position, not by number: a `tasks.md` can repeat a number by mistake, and Orca refuses two children
  * with the same key.
  */
@@ -243,33 +247,32 @@ export function changeDetails({
   const groupInset = childInset(labelStart, 'chevron')
 
   // A task keyed `taskKey`, a leaf of its group, `inset` in: its mark, the number, the first line of
-  // the text, shortened to fit, and at the right edge a details expander. The expander is there for
-  // what a task will show later: for now its details are a placeholder line under the task, lined up
-  // with its number. It points down while they are hidden and up while they show, so it reads apart
-  // from the chevrons on the left.
+  // the text, shortened to fit, and at the right edge a details expander. While its details show, the
+  // row shows the task's full text instead, each line on its own and wrapped to fit, with the mark,
+  // the number and the expander level with its first line. The expander shows a plus while they
+  // are hidden and a minus while they show, so it reads apart from the chevrons on the left.
   const taskNode = (task: Task, taskKey: string, inset: number): OrcaNode[] => {
     const open = taskDetails.includes(taskKey)
-    return [
-      ...treeNode({
-        key: `${id}-task-${taskKey}`,
-        inset,
-        lead: { mark: { done: task.done } },
-        prefix: task.id,
-        text: taskLine(task),
-        end: [
-          <IconButton
-            key={`${id}-expander-${taskKey}`}
-            icon={open ? 'collapse' : 'expand'}
-            label={`${open ? 'Hide' : 'Show'} details for task ${task.id}`}
-            tooltip={expanderTooltip(open)}
-            size="xs"
-            variant="ghost"
-            onPress={() => toggleTaskDetails(key, taskKey.slice(key.length + 1))}
-          />,
-        ],
-      }),
-      ...(open ? [mutedLine(`${id}-task-details-${taskKey}`, inset + markWidth, 'Details will show up here.')] : []),
-    ]
+    return treeNode({
+      key: `${id}-task-${taskKey}`,
+      inset,
+      lead: { mark: { done: task.done } },
+      prefix: task.id,
+      inlinePrefix: true,
+      text: open ? taskText(task) : taskLine(task),
+      ...(open ? { wrap: { key: `${id}-task-details-${taskKey}` } } : {}),
+      end: [
+        <IconButton
+          key={`${id}-expander-${taskKey}`}
+          icon={open ? 'remove' : 'add'}
+          label={`${open ? 'Hide' : 'Show'} details for task ${task.id}`}
+          tooltip={expanderTooltip(open)}
+          size="xs"
+          variant="ghost"
+          onPress={() => toggleTaskDetails(key, taskKey.slice(key.length + 1))}
+        />,
+      ],
+    })
   }
 
   // The nth group, a branch whose children are its tasks: its chevron, then its title, its number
@@ -290,6 +293,7 @@ export function changeDetails({
         },
       },
       prefix: title.number,
+      inlinePrefix: true,
       text: title.name,
       trailing: countBadge(
         `${id}-count-${key}:${n}`,

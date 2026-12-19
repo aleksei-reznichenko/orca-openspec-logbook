@@ -953,9 +953,14 @@ test("guides, a task's details: the group's line runs past them, and none runs u
   await view.press({ testId: 'changes-expander-add-data-worker:2:1' })
   assert.deepEqual(guide(view, 'changes', 'add-data-worker:2')?.[1], [
     'changes-task-add-data-worker:2:1',
-    'changes-task-details-add-data-worker:2:1',
     'changes-task-add-data-worker:2:2',
   ])
+  assert.ok(
+    view
+      .find({ testId: 'changes-task-details-add-data-worker:2:1' })
+      ?.path.includes('/changes-children-add-data-worker:2/'),
+    "the first task's full text is in its row, beside the group's line"
+  )
   assert.deepEqual(
     guideKeys(view),
     ['changes-guide-add-data-worker', 'changes-guide-add-data-worker:2'],
@@ -1052,10 +1057,16 @@ test('guides, beside the rows: every row keeps its place, right of the lines, ea
   ]
   assert.deepEqual(starts(besideChange), [24, 24, 14, 14, 14, 37, 37])
   assert.ok(Math.min(...starts(besideChange)) >= changeLine + 1, "right of the change's line")
-  // Past the group's line: its tasks' marks and the task's details line, lined up with the number.
-  const besideGroup = ['task-add-data-worker:2:1', 'task-details-add-data-worker:2:1', 'task-add-data-worker:2:2']
-  assert.deepEqual(starts(besideGroup), [37, 53, 37])
+  // Past the group's line: its tasks' marks, and the first task's full text, which sits in its row,
+  // after its mark.
+  const besideGroup = ['task-add-data-worker:2:1', 'task-add-data-worker:2:2']
+  assert.deepEqual(starts(besideGroup), [37, 37])
   assert.ok(Math.min(...starts(besideGroup)) >= groupLine + 1, "right of the group's line")
+  assert.ok(
+    view
+      .find({ testId: 'changes-task-details-add-data-worker:2:1' })
+      ?.path.includes('/changes-task-add-data-worker:2:1/')
+  )
   // Each mark's box starts 1px before the group's title, after the 24px chevron, so the circle's
   // left edge lines up with the title's first letter.
   const title = startOf(view, 'changes-chevron-add-data-worker:2') + 24
@@ -1112,7 +1123,7 @@ test("keeps a task's details shown when the panel shows again", async () => {
   let view = await mountWith([worker()])
   await view.press({ testId: 'changes-expander-add-data-worker:2:1' })
   view = await remount(view)
-  assert.equal(text(view, 'changes-task-details-add-data-worker:2:1'), 'Details will show up here.')
+  assert.equal(text(view, 'changes-task-details-add-data-worker:2:1'), '2.1 Task 2.1', 'its full text')
   assert.equal(view.find({ testId: 'changes-task-details-add-data-worker:2:2' }), null, 'that task alone')
   await done(view)
 })
