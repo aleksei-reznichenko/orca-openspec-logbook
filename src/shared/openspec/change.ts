@@ -36,6 +36,13 @@ export type Change = {
   lastModified: string
   /** The CLI's summary of the change: "no-tasks", "in-progress" or "complete". */
   status: string
+  /** The local date the CLI created the change on, as `YYYY-MM-DD`, from `created:` in its `.openspec.yaml`. */
+  created?: string
+  /**
+   * The agent's busy time on the change in milliseconds, from the `timing.jsonl` in its folder (see
+   * `busyTime()` in `timing.ts`): set only when the log holds a turn.
+   */
+  busyMs?: number
   /** The planning artifacts in the schema's order. */
   artifacts: readonly { id: string; status: ArtifactStatus }[]
   taskGroups: readonly TaskGroup[]
@@ -49,4 +56,10 @@ export type Change = {
 export function splitArchiveName(name: string): { date?: string; name: string } {
   const match = /^(\d{4}-\d{2}-\d{2})-(.+)$/.exec(name)
   return match ? { date: match[1], name: match[2] } : { name }
+}
+
+/** Whether `text` is a real calendar date written `YYYY-MM-DD`, as `2026-12-19` is and `2026-13-01` isn't. */
+export function isCalendarDate(text: string): boolean {
+  const day = Date.parse(`${text}T00:00:00Z`)
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) && Number.isFinite(day) && new Date(day).toISOString().startsWith(text)
 }

@@ -1,3 +1,5 @@
 export type { ArtifactStatus, Change, Task, TaskGroup } from './change'
-export { splitArchiveName } from './change'
+export { isCalendarDate, splitArchiveName } from './change'
 export type { ArchiveAnswer, ChangesAnswer } from './protocol'
+export type { TimingEvent } from './timing'
+export { busyIntervals, busyTime, formatDuration, readTimingLog } from './timing'

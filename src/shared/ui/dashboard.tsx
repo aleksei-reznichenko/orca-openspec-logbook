@@ -30,9 +30,9 @@ export type DashboardCell = { cell: string; heading: string; value: OrcaNode }
  * as much as before a line, so the lines between the cells reach past the text at both ends. The row
  * is 56px tall, the text's 40px and that space, because Orca's vertical Separator is as tall as the
  * height its row is given. Right under it comes the progress, from edge to edge whatever the `inset`:
- * the line and the percentage the list shows under a change's artifacts (see `progressRow`). Its row
- * leaves 4px above the line, so the line stays close to the cells it sums up. With no tasks at all,
- * the line is empty and the percentage reads a muted "0%", as 0 of 0 would otherwise count as full.
+ * the line, and the tasks and percentage under it, that the list shows under a change's artifacts (see
+ * `progressRow`), with `progress.start` at the start under the line. Its row leaves 4px above the line,
+ * so the line stays close to the cells it sums up.
  * Without `progress`, there is no line.
  *
  * With `inset`, the left offset, the row of cells starts `inset` px in, and its first cell has a line
@@ -57,7 +57,7 @@ export function dashboard({
 }: {
   id: string
   cells: readonly DashboardCell[]
-  progress: { key: string; checked: number; total: number } | null
+  progress: { key: string; checked: number; total: number; start?: string } | null
   tabs: 'above' | 'below'
   inset?: number
 }): OrcaNode {
@@ -88,7 +88,7 @@ export function dashboard({
           ])}
         </Box>
       </Box>
-      {progress ? progressRow({ ...progress, total: Math.max(progress.total, 1), inset: 0, paddingY: 'none' }) : null}
+      {progress ? progressRow({ ...progress, inset: 0, paddingY: 'none' }) : null}
       {tabs === 'below' ? space : null}
     </Box>
   )

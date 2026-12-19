@@ -63,7 +63,7 @@ test("opens an archived change's page from its row, with its name alone in the t
     `group-archive/${name}:1`,
     `group-archive/${name}:2`,
   ])
-  assert.equal(text(view, `change-page-progress-archive/${name}`), '100%')
+  assert.equal(text(view, `change-page-progress-archive/${name}`), '3 · 100%')
   assert.ok(view.find({ testId: `change-page-groups-archive/${name}` }), 'its groups button')
   assert.equal(view.find({ testId: 'title' })?.text, 'OpenSpec · Changes')
   // Back to the list, with the archived changes still there.
@@ -80,10 +80,14 @@ test("shows an archived change's date, number of tasks, status and progress in i
   const view = await mountWith(
     [],
     [
-      archived(`${year}-12-17-show-actual-changes`, [
-        group('1. Scan', task('1.1', true)),
-        group('2. Panel', task('2.1', true)),
-      ]),
+      // "An archived change", with no timing log, created the day before it was archived.
+      {
+        ...archived(`${year}-12-17-show-actual-changes`, [
+          group('1. Scan', task('1.1', true)),
+          group('2. Panel', task('2.1', true)),
+        ]),
+        created: `${year}-12-16`,
+      },
       archived(`${year}-03-09-try-html-panel`, [
         group('1. Trial', task('1.1', true), task('1.2', false), task('1.3', false)),
       ]),
@@ -95,14 +99,15 @@ test("shows an archived change's date, number of tasks, status and progress in i
   await view.press({ testId: 'tab-archived' })
   const dashboard = (name: string) => readDashboard(view, `archive/${name}`)
   // The date as Orca writes its own, without the year while it is the current one.
-  assert.equal(await dashboard(`${year}-12-17-show-actual-changes`), 'Archived Dec 17 Tasks 2 Status Done 100%')
+  // Under the cells, the progress row starts with the rough span from its creation to its archive date.
+  assert.equal(await dashboard(`${year}-12-17-show-actual-changes`), 'Archived Dec 17 Tasks 2 Status Done ~1d 2 · 100%')
   // Archived with tasks left: the number says how many were done, as in the change's row in the list,
   // and the status that the work stopped part way, not that it goes on.
-  assert.equal(await dashboard(`${year}-03-09-try-html-panel`), 'Archived Mar 9 Tasks 1/3 Status Partial 33%')
+  assert.equal(await dashboard(`${year}-03-09-try-html-panel`), 'Archived Mar 9 Tasks 1/3 Status Partial 1/3 · 33%')
   assert.equal(await dashboard('2019-01-01-note-panel-limits'), 'Archived Jan 1, 2019 Tasks 0 Status No tasks')
   // A folder named by hand may have a date that isn't one, shown as it is, or none.
   assert.equal(await dashboard(`${year}-13-01-slip-of-the-pen`), `Archived ${year}-13-01 Tasks 0 Status No tasks`)
-  assert.equal(await dashboard('old-experiment'), 'Archived Unknown Tasks 0/1 Status Partial 0%')
+  assert.equal(await dashboard('old-experiment'), 'Archived Unknown Tasks 0/1 Status Partial 0/1 · 0%')
   await done(view)
 })
 

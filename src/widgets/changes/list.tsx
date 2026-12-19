@@ -47,11 +47,11 @@ function countThatFit(
     const groups = shownGroups(change)
     const openGroups = groups.filter((group) => isOpen(groupChoices, change, group))
     const openTasks = openGroups.flatMap(({ tasks }) => tasks)
-    // 7 for each artifact's tab, 15 for each group and 11 for each task, and 18 for the rest: the
-    // boxes around the tabs, the open and groups buttons, the progress line, and the divider at the end
-    // with the space after it. Then the guides: the change's own, and each open group's (see
-    // `openBranchNodes`).
-    room -= 18 + 7 * change.artifacts.length + 15 * groups.length + 11 * openTasks.length
+    // 7 for each artifact's tab, 15 for each group and 11 for each task, and 20 for the rest: the
+    // boxes around the tabs, the open and groups buttons, the progress row with the change's time, and
+    // the divider at the end with the space after it. Then the guides: the change's own, and each open
+    // group's (see `openBranchNodes`).
+    room -= 20 + 7 * change.artifacts.length + 15 * groups.length + 11 * openTasks.length
     room -= openBranchNodes * (1 + openGroups.length)
     // An open task's full text costs what its first line does, and `wrappedLineNodes` for each line
     // after it. Tasks are keyed by their group's place among the shown ones and their own (from 1).

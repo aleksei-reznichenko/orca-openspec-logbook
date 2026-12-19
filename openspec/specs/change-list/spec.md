@@ -352,29 +352,63 @@ The progress lines of every count in the list, a change's and its groups' alike,
 - **AND** the open group's tasks' details expanders sit in that same column
 
 ### Requirement: Change progress row
-Below the artifact strip, the details of a change with tasks SHALL show a progress row in the list: a progress line filled as a count's line is, then "<percent>%", the share the line shows, rounded to a whole number. The two together SHALL be as wide as the strip. The percentage SHALL be muted until every task is checked and then show in the success color. A change without tasks SHALL show no progress row. On a change's page, the row SHALL show in the dashboard instead.
+Below the artifact strip, the details of a change with tasks SHALL show a progress row in the list: a progress line filled as a count's line is and as wide as the strip, with "<count> · <percent>%" under its right end, the change's count as its row shows it and the line's share in whole percent. These SHALL be muted until every task is checked, then in the success color. A change without tasks SHALL show no progress row. On a change's page, the row SHALL show in the dashboard instead.
 
 #### Scenario: Work under way
 - **GIVEN** a change with 2 of its 11 tasks checked
 - **WHEN** the person shows its details
-- **THEN** a progress row reading "18%" comes directly after the artifact strip and before the first group
-- **AND** "18%" is muted
+- **THEN** a progress row comes directly after the artifact strip and before the first group, its line followed by "2/11 · 18%" under the line's right end
+- **AND** "2/11 · 18%" is muted
 
 #### Scenario: Every task checked
 - **GIVEN** a change with 16 of its 16 tasks checked
 - **WHEN** the person shows its details
-- **THEN** the progress row shows a full line and reads "100%"
-- **AND** "100%" shows in the success color
+- **THEN** the progress row shows a full line and reads "16 · 100%"
+- **AND** "16 · 100%" shows in the success color
 
 #### Scenario: A share that rounds to an end
 - **GIVEN** a change with 1 of its 300 tasks checked, and another with 299 of its 300 tasks checked
 - **WHEN** the person shows both changes' details
-- **THEN** their progress rows read "1%" and "99%"
+- **THEN** their progress rows read "1/300 · 1%" and "299/300 · 99%"
 
 #### Scenario: A change without tasks
 - **GIVEN** a change with no tasks
 - **WHEN** the person shows its details
 - **THEN** the details show no progress row
+
+### Requirement: Change time
+A change's progress row SHALL start, under its line, with the change's time in muted text. A busy time (see "A change's busy time") SHALL read in whole seconds under a minute, minutes and two-digit seconds under ten minutes, whole minutes under an hour, and hours and two-digit minutes from an hour on. A rough span (see "A change's rough span") SHALL read "~<days>d", or "<1d" under a whole day. A change with no time SHALL show none, its count and percentage still at the end.
+
+#### Scenario: Logged work
+- **GIVEN** a change with 2 of its 11 tasks checked and 1 hour 13 minutes of busy time
+- **WHEN** the person shows its details
+- **THEN** its progress row reads "1h 13m" at the start and "2/11 · 18%" at the end
+- **AND** "1h 13m" is muted
+
+#### Scenario: Short spans of work
+- **GIVEN** changes with 37 seconds, 125 seconds and 13 minutes of busy time
+- **WHEN** the person shows their details
+- **THEN** their progress rows start with "37s", "2m 05s" and "13m"
+
+#### Scenario: No log
+- **GIVEN** a change with no busy time and a rough span of 3 days
+- **WHEN** the person shows its details
+- **THEN** its progress row starts with "~3d"
+
+#### Scenario: Less than a day
+- **GIVEN** a change with no busy time, created and archived on the same day
+- **WHEN** the person shows its details in the Archived tab
+- **THEN** its progress row starts with "<1d"
+
+#### Scenario: Every task checked
+- **GIVEN** a change with 16 of its 16 tasks checked and 2 minutes 5 seconds of busy time
+- **WHEN** the person shows its details
+- **THEN** "16 · 100%" shows in the success color and "2m 05s" stays muted
+
+#### Scenario: No time at all
+- **GIVEN** a change with 2 of its 11 tasks checked, no timing log and no creation date
+- **WHEN** the person shows its details
+- **THEN** its progress row shows nothing at the start and "2/11 · 18%" at the end
 
 ### Requirement: Expander tooltips
 Every button that shows or hides part of the list, a change's details button, a group's chevron and a task's details expander alike, SHALL show the tooltip "Expand" while what it shows is hidden and "Collapse" while it shows. Each button's accessible name SHALL stay as its own requirement gives it.

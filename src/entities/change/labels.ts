@@ -1,4 +1,22 @@
 import type { Change } from '../../shared/openspec'
+import { formatDuration } from '../../shared/openspec'
+import type { ChangeTime } from './time'
+import { changeTime } from './time'
+
+/**
+ * A change's time in words (see `changeTime`): a busy time as `npm run timing` writes it, such as
+ * "1h 13m", and a rough span marked as one, "~3d", or "<1d" under a whole day.
+ */
+export function changeTimeLabel(time: ChangeTime): string {
+  if ('busyMs' in time) return formatDuration(time.busyMs)
+  return time.days === 0 ? '<1d' : `~${time.days}d`
+}
+
+/** A change's time in words on `today` (see `changeTime` and `changeTimeLabel`), or `undefined` without one. */
+export function changeTimeText(change: Change, today = new Date()): string | undefined {
+  const time = changeTime(change, today)
+  return time ? changeTimeLabel(time) : undefined
+}
 
 /**
  * An archive date as Orca writes its own: "2026-12-17" as "Dec 17", with the year when it isn't the

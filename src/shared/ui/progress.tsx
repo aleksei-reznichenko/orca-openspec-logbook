@@ -87,10 +87,11 @@ function progressLine(checked: number, total: number, size: Pick<BoxProps, 'widt
 
 /**
  * A full-width progress row keyed `key`, `inset` in, with `paddingY` above and below: a progress
- * line (see `progressLine`) taking the rest of the row, then, 8px on, the same gap as in a count,
- * the share of the tasks that are checked, as "18%" (see `progressPercent`), in a count's text (see
- * `countText`), that keeps its width and ends at the right edge. The number of tasks is left to the
- * change's row in the list, and to the dashboard on its page.
+ * line (see `progressLine`) across the row, then, 4px under it, `start`, when given, in muted 12px
+ * text at the left end, and, ending at the right edge, the tasks and the share of them that are
+ * checked, as "3/16 · 18%", or "16 · 100%" once all are (see `countLabel` and `progressPercent`), in a
+ * count's text (see `countText`). `start` stays muted when the count turns green. With no tasks, the
+ * line is empty and the count reads a muted "0 · 0%", as 0 of 0 would otherwise count as full.
  */
 export function progressRow({
   key,
@@ -98,19 +99,30 @@ export function progressRow({
   total,
   inset,
   paddingY,
+  start,
 }: {
   key: string
   checked: number
   total: number
   inset: number
   paddingY: BoxProps['paddingY']
+  start?: string
 }): OrcaNode {
+  const counted = Math.max(total, 1)
+  const label = `${countLabel(checked, total)} · ${progressPercent(checked, counted)}%`
   return (
     <Box key={key} direction="row" align="center" gap="none" paddingY={paddingY}>
       {indent(inset)}
-      <Box grow width={0} direction="row" align="center" gap="sm">
-        {progressLine(checked, total, { grow: true, width: 0 })}
-        <Box shrink={false}>{countText(`${progressPercent(checked, total)}%`, checked === total)}</Box>
+      <Box grow width={0} gap="xs">
+        {progressLine(checked, counted, { width: '100%' })}
+        <Box direction="row" justify={start === undefined ? 'end' : 'between'} gap="sm">
+          {start === undefined ? null : (
+            <Text size="xs" muted>
+              {start}
+            </Text>
+          )}
+          {countText(label, total > 0 && checked >= total)}
+        </Box>
       </Box>
     </Box>
   )
