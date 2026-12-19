@@ -22,6 +22,7 @@ import {
   pressDetails,
   progress,
   reload,
+  remount,
   rowKeys,
   showAll,
   showDetails,
@@ -481,12 +482,12 @@ test("puts a placeholder info button after a change's time, in its details and o
   await showAll(view)
   await showDetails(view, 'logged')
   await showDetails(view, 'no-time')
-  /** The info button keyed `key`, as [its icon, its name, its tooltip], or undefined without one. */
+  /** The info button keyed `key`, as [its icon, its name, its variant], or undefined without one. */
   const info = (key: string) => {
     const button = view.findAll({ type: 'IconButton' }).find((item) => item.key === key)
-    return button && [button.props.icon, button.label, button.props.tooltip]
+    return button && [button.props.icon, button.label, button.props.variant]
   }
-  assert.deepEqual(info('changes-time-info-logged'), ['info', 'Time details', undefined])
+  assert.deepEqual(info('changes-time-info-logged'), ['info', 'Time details', 'ghost'])
   assert.equal(info('changes-time-info-no-time'), undefined, 'no button without a time')
   // After the time, in the same row of the progress row's last box.
   const row = nodes(view).find((node) => node.key === 'changes-progress-logged')
@@ -494,16 +495,158 @@ test("puts a placeholder info button after a change's time, in its details and o
   assert.deepEqual(
     [
       (start?.children ?? []).map((child) => (typeof child === 'string' ? child : child.type)),
-      (start?.children ?? []).map((child) => (typeof child === 'string' ? undefined : child.key))[1],
       underLine(view, 'logged')[0],
     ],
-    [['Text', 'IconButton'], 'changes-time-info-logged', ['Spent 2m 05s', 'muted']]
+    [
+      ['Text', 'IconButton'],
+      ['Spent 2m 05s', 'muted'],
+    ]
   )
   // A press does nothing yet.
   await view.press({ testId: 'changes-time-info-logged' })
-  assert.deepEqual([info('changes-time-info-logged'), view.errors], [['info', 'Time details', undefined], []])
+  assert.deepEqual([info('changes-time-info-logged'), view.errors], [['info', 'Time details', 'ghost'], []])
   await openPage(view, 'logged')
-  assert.deepEqual(info('change-page-time-info-logged'), ['info', 'Time details', undefined])
+  assert.deepEqual(info('change-page-time-info-logged'), ['info', 'Time details', 'ghost'])
+  await done(view)
+})
+
+test("shows the changes', groups' and tasks' busy times while a Spent cell's info button is on", async () => {
+  const timed = () => [
+    group(
+      '1. Work',
+      { ...task('1.1', true), busyMs: 60_000 },
+      { ...task('1.2', true), busyMs: 125_000 },
+      task('1.3', false)
+    ),
+    group('2. Later', task('2.1', false)),
+  ]
+  const name = '2026-12-17-logged'
+  const key = `archive/${name}`
+  const view = await mountWith(
+    [{ ...change('active-logged', timed()), busyMs: 185_000 }],
+    [
+      { ...archived(name, timed()), busyMs: 185_000 },
+      archived('2026-12-16-no-log', [group('1. Work', task('1.1', true), task('1.2', false))]),
+    ]
+  )
+  await showTab(view, 'archived')
+  await showDetails(view, key)
+  /** The Spent cell's button, as [its icon, its name, its variant]. */
+  const spentInfo = () => {
+    const button = view.find({ testId: 'changes-spent-info' })
+    return button && [button.props.icon, button.label, button.props.variant]
+  }
+  const times = () =>
+    nodes(view)
+      .filter((node) => /-time-(?!info)/.test(node.key ?? ''))
+      .map((node) => node.key)
+  assert.deepEqual(spentInfo(), ['info', 'Show times', 'ghost'])
+  assert.deepEqual(times(), [], 'no times until it is pressed')
+
+  await view.press({ testId: 'changes-spent-info' })
+  assert.deepEqual([spentInfo(), view.errors], [['info', 'Hide times', 'outline'], []])
+  // The change's time, its group's, its tasks' added up, then a dot, before their counts; each ticked
+  // task's time at the end of its row, before its expander. Rows without one show none.
+  assert.deepEqual(times(), [
+    `changes-time-${key}`,
+    `changes-group-time-${key}:1`,
+    `changes-task-time-${key}:1:1`,
+    `changes-task-time-${key}:1:2`,
+  ])
+  assert.equal(text(view, `changes-row-${key}`), 'logged 3m 05s · 2/4')
+  assert.equal(text(view, 'changes-row-archive/2026-12-16-no-log'), 'no-log 1/2', 'none without a log')
+  assert.equal(text(view, `changes-group-${key}:1`), '1. Work 3m 05s · 2/3')
+  assert.deepEqual(
+    ['1:1', '1:2', '1:3'].map((n) => text(view, `changes-task-${key}:${n}`)),
+    ['● 1.1 Task 1.1 1m 00s', '● 1.2 Task 1.2 2m 05s', '○ 1.3 Task 1.3']
+  )
+  const words = (item: string) =>
+    view
+      .findAll({ type: 'Text' })
+      .filter((text) => text.path.includes(`/${item}/`))
+      .map((text) => [text.text, text.props.size, text.props.muted])
+  assert.deepEqual(words(`changes-group-time-${key}:1`)[0], ['3m 05s ·', 'xs', true])
+  assert.deepEqual(words(`changes-task-time-${key}:1:1`), [['1m 00s', 'xs', true]])
+  // With a task's details open, its time ends its full text instead, muted, after a dot.
+  await view.press({ testId: `changes-expander-${key}:1:1` })
+  assert.ok(!times().includes(`changes-task-time-${key}:1:1`), 'not at the end of the row too')
+  assert.equal(text(view, `changes-task-${key}:1:1`), '● 1.1 Task 1.1 · 1m 00s')
+  assert.deepEqual(words(`changes-task-details-${key}:1:1`).at(-1), ['· 1m 00s', 'xs', true])
+  // No-break spaces keep the dot and the time with the text's last word when it wraps.
+  const details = nodes(view).find((node) => node.key === `changes-task-details-${key}:1:1`)
+  const raw = (node: TreeSnapshot | undefined): string[] =>
+    (node?.children ?? []).flatMap((child) => (typeof child === 'string' ? [child] : raw(child)))
+  assert.equal(raw(details).at(-1), '\u00a0·\u00a01m\u00a000s')
+  await view.press({ testId: `changes-expander-${key}:1:1` })
+  /** A page's Spent cell's button, as [its icon, its name, its variant], or undefined without one. */
+  const pageInfo = () => {
+    const button = view.find({ testId: 'change-page-spent-info' })
+    return button && [button.props.icon, button.label, button.props.variant]
+  }
+  // An archived change's page shows them too, as the list does, and its Spent cell has the same button.
+  await openPage(view, key)
+  assert.equal(text(view, `change-page-group-${key}:1`), '1. Work 3m 05s · 2/3')
+  assert.deepEqual(pageInfo(), ['info', 'Hide times', 'outline'])
+  await goBack(view)
+  // The active list shows them too, with the same button in its Spent cell.
+  await showTab(view, 'active')
+  await showDetails(view, 'active-logged')
+  assert.deepEqual(spentInfo(), ['info', 'Hide times', 'outline'])
+  assert.equal(text(view, 'changes-row-active-logged'), 'active-logged 3m 05s · 2/4')
+  assert.deepEqual(times(), [
+    'changes-time-active-logged',
+    'changes-group-time-active-logged:1',
+    'changes-task-time-active-logged:1:1',
+    'changes-task-time-active-logged:1:2',
+  ])
+  await view.press({ testId: 'changes-spent-info' })
+  assert.deepEqual([spentInfo(), times()], [['info', 'Show times', 'ghost'], []])
+  await view.press({ testId: 'changes-spent-info' })
+  // And on an active change's page, whose button hides them, everywhere.
+  await openPage(view, 'active-logged')
+  assert.equal(text(view, 'change-page-group-active-logged:1'), '1. Work 3m 05s · 2/3')
+  await view.press({ testId: 'change-page-spent-info' })
+  assert.deepEqual([pageInfo(), times()], [['info', 'Show times', 'ghost'], []])
+  await view.press({ testId: 'change-page-spent-info' })
+  assert.deepEqual(pageInfo(), ['info', 'Hide times', 'outline'])
+  await goBack(view)
+  // Hidden again with a press in the archived list.
+  await showTab(view, 'archived')
+  await view.press({ testId: 'changes-spent-info' })
+  assert.deepEqual([spentInfo(), times()], [['info', 'Show times', 'ghost'], []])
+  // A page without task times has no button: the change without a log.
+  await openPage(view, 'archive/2026-12-16-no-log')
+  assert.equal(pageInfo() ?? undefined, undefined)
+  await done(view)
+})
+
+test('remembers whether the times show across a hidden panel, for the changes of each scope apart', async () => {
+  const timed = [group('1. Work', { ...task('1.1', true), busyMs: 60_000 }, task('1.2', false))]
+  const logged = { ...archived('2026-12-17-logged', timed), busyMs: 60_000 }
+  const shownTimes = (view: TestPanel) =>
+    nodes(view).some((node) => node.key === 'changes-time-archive/2026-12-17-logged')
+  // "Two worktrees": the times shown among another scope's changes only.
+  let view = await mountWith([], [logged], {
+    persisted: {
+      plugin: {
+        memory: {
+          scopes: { 'worktree:workspace-1': { changes: {}, opened: '', rowTimes: true } },
+          recent: ['worktree:workspace-1'],
+        },
+      },
+    },
+  })
+  await showTab(view, 'archived')
+  assert.equal(shownTimes(view), false, 'hidden among the sample changes, where nobody showed them')
+  // "Hidden and shown again".
+  await view.press({ testId: 'changes-spent-info' })
+  assert.equal(shownTimes(view), true)
+  view = await remount(view)
+  await showTab(view, 'archived')
+  assert.deepEqual([shownTimes(view), view.find({ testId: 'changes-spent-info' })?.label], [true, 'Hide times'])
+  // The other scope's choice is still its own.
+  const memory = view.persisted.plugin?.memory as { scopes?: Record<string, { rowTimes?: boolean }> } | undefined
+  assert.equal(memory?.scopes?.['worktree:workspace-1']?.rowTimes, true)
   await done(view)
 })
 
@@ -524,16 +667,52 @@ test('rounds the percentage in the progress row to a whole number, but never to 
   }
 })
 
-test('starts an archived change\'s progress row with "Spent <1d" when it was archived the day it was created', async () => {
-  // "Less than a day".
+test('starts an archived change\'s progress row with its archive date and "Spent <1d" when it was archived the day it was created', async () => {
+  // "Less than a day". The date as Orca writes its own, without the year while it is the current one.
+  const year = new Date().getFullYear()
+  const name = `${year}-12-17-quick-fix`
   const view = await mountWith(
     [],
-    [{ ...archived('2026-12-17-quick-fix', [group('1. Fix', task('1.1', true))]), created: '2026-12-17' }]
+    [{ ...archived(name, [group('1. Fix', task('1.1', true))]), created: `${year}-12-17` }]
   )
   await showTab(view, 'archived')
-  await showDetails(view, 'archive/2026-12-17-quick-fix')
-  assert.deepEqual(underLine(view, 'archive/2026-12-17-quick-fix'), [
-    ['Spent <1d', 'muted'],
+  await showDetails(view, `archive/${name}`)
+  assert.deepEqual(underLine(view, `archive/${name}`), [
+    ['Dec 17 · Spent <1d', 'muted'],
+    ['1 · 100%', 'muted'],
+  ])
+  await done(view)
+})
+
+test("starts an archived change's progress row with its archive date alone without a time, and no info button", async () => {
+  const view = await mountWith(
+    [],
+    [
+      archived('2019-01-01-no-created', [group('1. Fix', task('1.1', true))]),
+      archived('old-experiment', [group('1. Fix', task('1.1', true))]),
+      { ...archived('old-logged', [group('1. Fix', task('1.1', true))]), busyMs: 13 * 60_000 },
+    ]
+  )
+  await showTab(view, 'archived')
+  await showDetails(view, 'archive/2019-01-01-no-created')
+  await showDetails(view, 'archive/old-experiment')
+  await showDetails(view, 'archive/old-logged')
+  // With the year, as it isn't the current one.
+  assert.deepEqual(underLine(view, 'archive/2019-01-01-no-created'), [
+    ['Jan 1, 2019', 'muted'],
+    ['1 · 100%', 'muted'],
+  ])
+  const buttons = view.findAll({ type: 'IconButton' }).filter((item) => item.key?.includes('time-info'))
+  assert.deepEqual(
+    buttons.map((item) => item.key),
+    ['changes-time-info-archive/old-logged'],
+    'no info button without a time'
+  )
+  // A name without a date: the count alone.
+  assert.deepEqual(underLine(view, 'archive/old-experiment'), [['1 · 100%', 'muted']])
+  // A name without a date, but a time: it starts as an active change's does.
+  assert.deepEqual(underLine(view, 'archive/old-logged'), [
+    ['Spent 13m', 'muted'],
     ['1 · 100%', 'muted'],
   ])
   await done(view)
@@ -551,7 +730,8 @@ test('lists the task groups with their counts, leaving out groups without tasks'
   ])
   await showDetails(view, 'add-data-worker')
   assert.equal(text(view, 'changes-group-add-data-worker:1'), '1. Worker entry 2')
-  assert.equal(text(view, 'changes-group-add-data-worker:2'), '2. Load changes 0/4')
+  // None checked: the total alone.
+  assert.equal(text(view, 'changes-group-add-data-worker:2'), '2. Load changes 4')
   // Each title is one line of 12px text, shortened to fit: its number, muted, as a task's is, a
   // space, then the rest, not muted: the same colour as a change's name.
   assert.deepEqual(
@@ -566,9 +746,9 @@ test('lists the task groups with their counts, leaving out groups without tasks'
     [1, 2].map((n) => count(view, `changes-count-add-data-worker:${n}`)),
     [
       [plain, ['2', 'xs', 'success']],
-      [plain, ['0/4', 'xs', 'muted']],
+      [plain, ['4', 'xs', 'muted']],
     ],
-    'each group count is plain text, green once the group is done'
+    'each group count is plain text, muted with none checked, green once the group is done'
   )
   assert.deepEqual(
     [1, 2].map((n) => countLine(view, `changes-count-add-data-worker:${n}`)),

@@ -1,7 +1,8 @@
 import type { BoxProps, OrcaNode } from 'orca'
-import { Box, IconButton, read } from 'orca'
-import { changeKey, currentGroup, progressStartText, shownGroups } from '../../entities/change'
+import { Box, IconButton, read, Text } from 'orca'
+import { changeKey, changeTimeText, currentGroup, progressStartText, shownGroups } from '../../entities/change'
 import type { Change, Task, TaskGroup } from '../../shared/openspec'
+import { formatDuration } from '../../shared/openspec'
 import type { ProgressInfo } from '../../shared/ui'
 import {
   childInset,
@@ -14,13 +15,41 @@ import {
   treeNode,
 } from '../../shared/ui'
 import type { ChangeListState } from './state'
-import { chooseGroupStates, openArtifact, toggleTaskDetails } from './state'
+import { chooseGroupStates, openArtifact, toggleRowTimes, toggleTaskDetails } from './state'
+
+/** Whether any of a change's tasks has a busy time, from its timing log. */
+export function hasTaskTimes(change: Change): boolean {
+  return change.taskGroups.some((group) => group.tasks.some((task) => task.busyMs !== undefined))
+}
+
+/**
+ * The info button after a Spent cell's heading (see `dashboard`), keyed `key`, that shows the busy times
+ * at the end of rows, or hides them while they show (see `toggleRowTimes`): named "Show times" or "Hide
+ * times", and outlined while they show.
+ */
+export function spentInfo(key: string, state: ChangeListState): ProgressInfo {
+  const on = read(state.rowTimes)
+  return { key, label: `${on ? 'Hide' : 'Show'} times`, onPress: toggleRowTimes, on }
+}
+
+/**
+ * A busy time to show at the end of a row, as `formatDuration` writes it: of the busy times in `times`,
+ * those given added up, or `undefined` when none is, or they round to no time at all.
+ */
+export function rowTime(times: readonly (number | undefined)[]): string | undefined {
+  const timed = times.flatMap((ms) => (ms === undefined ? [] : [ms]))
+  if (timed.length === 0) return undefined
+  const text = formatDuration(timed.reduce((sum, ms) => sum + ms, 0))
+  return text === '0s' ? undefined : text
+}
 
 /**
  * The info button after a change's time in its progress row (see `progressRow`), keyed
- * `<id>-time-info-<change>` and named "Time details". A placeholder: pressing it does nothing yet.
+ * `<id>-time-info-<change>` and named "Time details", or `undefined` for a change without a time (see
+ * `changeTimeText`). A placeholder, kept for later: pressing it does nothing.
  */
-export function timeInfo({ id, change }: { id: string; change: Change }): ProgressInfo {
+export function timeInfo({ id, change }: { id: string; change: Change }): ProgressInfo | undefined {
+  if (changeTimeText(change) === undefined) return undefined
   return { key: `${id}-time-info-${changeKey(change)}`, label: 'Time details', onPress: () => undefined }
 }
 
@@ -251,6 +280,8 @@ export function changeDetails({
   const key = changeKey(change)
   const choices = read(state.groupChoices)
   const taskDetails = read(state.taskDetails)
+  // The busy times of the groups and tasks, while the person shows them (see `toggleRowTimes`).
+  const timesShown = read(state.rowTimes)
   // Where a group's chevron starts, so that it sits under the line the details start on (14px in, in
   // the list).
   const groupInset = childInset(labelStart, 'chevron')
@@ -259,9 +290,12 @@ export function changeDetails({
   // the text, shortened to fit, and at the right edge a details expander. While its details show, the
   // row shows the task's full text instead, each line on its own and wrapped to fit, with the mark,
   // the number and the expander level with its first line. The expander shows a plus while they
-  // are hidden and a minus while they show, so it reads apart from the chevrons on the left.
+  // are hidden and a minus while they show, so it reads apart from the chevrons on the left. While the
+  // archive's times show, the task's busy time comes before the expander, muted, when it has one; while
+  // its details show, at the end of its full text instead, after a dot.
   const taskNode = (task: Task, taskKey: string, inset: number): OrcaNode[] => {
     const open = taskDetails.includes(taskKey)
+    const time = timesShown ? rowTime([task.busyMs]) : undefined
     return treeNode({
       key: `${id}-task-${taskKey}`,
       inset,
@@ -269,7 +303,20 @@ export function changeDetails({
       prefix: task.id,
       inlinePrefix: true,
       text: open ? taskText(task) : taskLine(task),
-      ...(open ? { wrap: { key: `${id}-task-details-${taskKey}` } } : {}),
+      ...(open
+        ? { wrap: { key: `${id}-task-details-${taskKey}`, ...(time === undefined ? {} : { after: time }) } }
+        : {}),
+      ...(time === undefined || open
+        ? {}
+        : {
+            trailing: (
+              <Box key={`${id}-task-time-${taskKey}`} shrink={false}>
+                <Text size="xs" muted>
+                  {time}
+                </Text>
+              </Box>
+            ),
+          }),
       end: [
         <IconButton
           key={`${id}-expander-${taskKey}`}
@@ -286,10 +333,17 @@ export function changeDetails({
 
   // The nth group, a branch whose children are its tasks: its chevron, then its title, its number
   // muted and the rest in the same colour as a change's name, and its count at the right end, under
-  // the change's count. Its tasks' marks start under its title's first letter.
+  // the change's count. Its tasks' marks start under its title's first letter. While the archive's times
+  // show, the group's busy time, its tasks' added up, comes before the count, muted, and a dot after it.
   const groupNode = (group: TaskGroup, n: number): OrcaNode[] => {
     const open = isOpen(choices, change, group)
     const title = splitGroupTitle(group.title)
+    const time = timesShown ? rowTime(group.tasks.map((task) => task.busyMs)) : undefined
+    const count = countBadge({
+      key: `${id}-count-${key}:${n}`,
+      checked: group.tasks.filter((task) => task.done).length,
+      total: group.tasks.length,
+    })
     return treeNode({
       key: `${id}-group-${key}:${n}`,
       inset: groupInset,
@@ -304,11 +358,17 @@ export function changeDetails({
       prefix: title.number,
       inlinePrefix: true,
       text: title.name,
-      trailing: countBadge(
-        `${id}-count-${key}:${n}`,
-        group.tasks.filter((task) => task.done).length,
-        group.tasks.length
-      ),
+      trailing:
+        time === undefined ? (
+          count
+        ) : (
+          <Box key={`${id}-group-time-${key}:${n}`} direction="row" align="center" gap="xs" shrink={false}>
+            <Text size="xs" muted>
+              {`${time} ·`}
+            </Text>
+            {count}
+          </Box>
+        ),
       children: {
         key: `${id}-children-${key}:${n}`,
         guideKey: `${id}-guide-${key}:${n}`,

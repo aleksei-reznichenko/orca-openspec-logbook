@@ -277,7 +277,7 @@ test('selects rows and opens their details in the list-row table', async () => {
   )
   assert.deepEqual(
     rows().map((row) => row.text),
-    ['add-view-switcher 0/0 ○', 'add-openspec-panel 16/16 ●', 'add-data-worker 2/11 ○', 'update-readme 0/2 ○'],
+    ['add-view-switcher 0/0 ○', 'add-openspec-panel 16/16 ●', 'add-data-worker 4/11 ○', 'update-readme 0/2 ○'],
     'each row: its name and count, then its mark, with no time'
   )
   // Names and marks are 12px, like the counts.

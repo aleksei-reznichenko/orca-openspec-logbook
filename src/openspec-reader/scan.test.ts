@@ -499,6 +499,44 @@ test("reads a change's busy time from its `timing.jsonl`, active or archived", a
   )
 })
 
+test("gives each task ticked in a change's `timing.jsonl` its busy time", async () => {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 11, 19, 10, minutes)).toISOString()
+  const log = [
+    { t: at(0), s: 'a', e: 'prompt' },
+    { t: at(1), s: 'a', e: 'phase', phase: 'apply' },
+    { t: at(5), s: 'a', e: 'task', id: '1.1', done: true },
+    { t: at(12), s: 'a', e: 'task', id: '1.2', done: true },
+    { t: at(13), s: 'a', e: 'stop' },
+  ]
+    .map((event) => JSON.stringify(event))
+    .join('\n')
+  await withChanges(
+    {
+      'logged/timing.jsonl': [log, 1],
+      'logged/tasks.md': ['## 1. Work\n\n- [x] 1.1 First\n- [x] 1.2 Second\n- [ ] 1.3 Third\n', 1],
+      'no-log/tasks.md': ['## 1. Work\n\n- [x] 1.1 First\n', 1],
+    },
+    async (changesDir) => {
+      const tasks = (await readChanges(changesDir)).map((change) => [
+        change.name,
+        change.taskGroups.flatMap((group) => group.tasks.map((task) => [task.id, task.busyMs])),
+      ])
+      // 1.1 from the phase's start, 1.2 since 1.1; 1.3 never ticked, and no log, no times.
+      assert.deepEqual(tasks, [
+        [
+          'logged',
+          [
+            ['1.1', 4 * 60_000],
+            ['1.2', 7 * 60_000],
+            ['1.3', undefined],
+          ],
+        ],
+        ['no-log', [['1.1', undefined]]],
+      ])
+    }
+  )
+})
+
 test('gives no busy time for a linked `timing.jsonl`', async () => {
   await withChanges({ 'linked/proposal.md': ['# Proposal', 1] }, async (changesDir) => {
     await writeFile(`${changesDir}/../timing.jsonl`, timingLog([0, 20]))

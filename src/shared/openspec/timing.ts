@@ -63,6 +63,39 @@ export function busyTime(text: string): number | undefined {
 }
 
 /**
+ * Each task's busy time in milliseconds by its id, as `npm run timing` splits a change's busy time
+ * between items: a task ticked done gets the busy time (see `busyIntervals`) since the item before it,
+ * a task ticked or, outside apply and verify, an artifact written, or since its phase began. A task
+ * ticked in the same edit as the one before it gets nothing, and one ticked more than once adds its
+ * times up. Tasks never ticked have no entry.
+ */
+export function taskTimes(text: string): Record<string, number> {
+  const events = readTimingLog(text)
+  const turns = busyIntervals(events)
+  const busy = (from: number, to: number): number =>
+    turns.reduce((sum, [start, end]) => sum + Math.max(0, Math.min(to, end) - Math.max(from, start)), 0)
+  const times: Record<string, number> = {}
+  let phase: unknown
+  let segment = events[0]?.at ?? 0
+  for (const event of events) {
+    if (event.e === 'phase') {
+      phase = event.phase
+      segment = event.at
+      continue
+    }
+    const isTask = event.e === 'task' && Boolean(event.done) && typeof event.id === 'string'
+    const isArtifact = event.e === 'artifact' && phase !== 'apply' && phase !== 'verify'
+    if (!isTask && !isArtifact) continue
+    if (isTask) {
+      const id = event.id as string
+      times[id] = (times[id] ?? 0) + busy(segment, event.at)
+    }
+    segment = event.at
+  }
+  return times
+}
+
+/**
  * A time span as `npm run timing` writes it: "37s", "2m 05s" under ten minutes, "13m" under an hour, then
  * "1h 13m". Under an hour the minutes round, but never up to 60: 59m 40s reads "59m", as it is still under
  * an hour, and "60m" would read as neither.

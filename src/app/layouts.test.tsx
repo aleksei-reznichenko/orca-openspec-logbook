@@ -178,11 +178,11 @@ test('opens on the tab the person left showing, and on the active changes until 
   const archivedSamples = sampleArchivedChanges.map((item) => `archive/${item.name}`)
   assert.deepEqual([listed(view), tabs(view)], [samples, tabsOn('active')], '"First show"')
   await showTab(view, 'archived')
-  // The archived sample changes alone, each with its date, and nothing read for them.
+  // The archived sample changes alone, each by its name without its date, and nothing read for them.
   assert.deepEqual([listed(view), view.host.callsOf('plugin.request')], [archivedSamples, []])
   assert.deepEqual(
     archivedSamples.map((key) => text(view, `changes-row-${key}`)),
-    ['2026-12-11 pin-header-and-scroll-body 5', '2026-12-09 try-html-panel 2/3', '2026-12-08 note-panel-limits']
+    ['pin-header-and-scroll-body 5', 'try-html-panel 2/3', 'note-panel-limits']
   )
   let kept = view.persisted.plugin
   assert.equal(kept.shownTab, 'archived', 'the choice is kept')

@@ -20,7 +20,7 @@ test('the sample changes cover each case of the change list, newest first', () =
     [
       ['add-view-switcher', '0/0'],
       ['add-openspec-panel', '16/16'],
-      ['add-data-worker', '2/11'],
+      ['add-data-worker', '4/11'],
       ['update-readme', '0/2'],
     ]
   )

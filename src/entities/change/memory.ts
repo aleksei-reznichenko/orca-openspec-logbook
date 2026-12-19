@@ -18,14 +18,16 @@ export type ChangeMemory = {
 /**
  * What the panel remembers for the changes of one scope (see `shownScope`): each change's choices, by
  * its key (see `changeKey`), the artifact opened last, as `<change>/<artifact>` ('' for none), the tab
- * the person chose last, by its id, none until they press one, and the key of the change whose page was
- * left open, none while the Changes view shows.
+ * the person chose last, by its id, none until they press one, the key of the change whose page was
+ * left open, none while the Changes view shows, and whether rows show their busy times, from a Spent
+ * cell's info button, none until one is first pressed.
  */
 export type ScopeMemory = {
   changes: Readonly<Record<string, ChangeMemory>>
   opened: string
   tab?: string
   page?: string
+  rowTimes?: boolean
 }
 
 /** What the panel remembers: each scope's memory, and the scopes from the one written last on. */
@@ -145,6 +147,11 @@ export function forgetGone({ found, archived }: { found: readonly string[]; arch
  */
 export function rememberTab(tab: string): void {
   writeScope((memory) => ({ ...memory, tab }))
+}
+
+/** Remembers whether rows show their busy times (see `toggleRowTimes`), among the changes that show. */
+export function rememberRowTimes(rowTimes: boolean): void {
+  writeScope((memory) => ({ ...memory, rowTimes }))
 }
 
 /** Remembers the artifact opened last, as `<change>/<artifact>`, among the changes that show. */

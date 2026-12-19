@@ -112,14 +112,14 @@ test('shows each change as a row with its details button, name and task count, a
     .findAll({ type: 'Text' })
     .filter((item) => item.path.includes('/changes-row-') && ['●', '○'].includes(item.text))
   assert.deepEqual(marks, [], 'no mark')
-  // Each count is 12px text with no border or fill, keeping its width, muted until every task is
-  // checked and then green, then a 24px progress line, 8px tall. A change without tasks has
-  // no count.
+  // Each count is 12px text with no border or fill, keeping its width, orange, Orca's warning tone,
+  // while some tasks are checked and some left, and then green, then a 24px progress line, 8px tall. A
+  // change without tasks has no count.
   const plain = ['Box', undefined, undefined, false]
   assert.deepEqual(
     ['add-data-worker', 'add-openspec-panel'].map((name) => count(view, `changes-count-${name}`)),
     [
-      [plain, ['2/11', 'xs', 'muted']],
+      [plain, ['2/11', 'xs', 'warning']],
       [plain, ['16', 'xs', 'success']],
     ]
   )
@@ -455,7 +455,7 @@ const rowTexts = (view: TestPanel, key: string) =>
 
 // The archived changes, which Archived lists.
 
-test("draws an archived change's row as an active one's, with its date muted before the name", async () => {
+test("draws an archived change's row as an active one's, with its name alone, without its date", async () => {
   const fifteen = group('1. Work', ...Array.from({ length: 15 }, (_, n) => task(`1.${n + 1}`, true)))
   const view = await mountWith(
     [change('tidy-up', [fifteen])],
@@ -482,11 +482,8 @@ test("draws an archived change's row as an active one's, with its date muted bef
 
   await showTab(view, 'archived')
   const key = 'archive/2026-12-17-show-actual-changes'
-  assert.equal(text(view, `changes-row-${key}`), '2026-12-17 show-actual-changes 15')
-  assert.deepEqual(rowTexts(view, key), [
-    ['2026-12-17', 'xs', true, false],
-    ['show-actual-changes', 'xs', false, true],
-  ])
+  assert.equal(text(view, `changes-row-${key}`), 'show-actual-changes 15')
+  assert.deepEqual(rowTexts(view, key), [['show-actual-changes', 'xs', false, true]])
   checkForm(key)
   // "The details button's name": the whole folder name, so it tells two dates of one name apart.
   const details = view.find({ testId: `changes-details-${key}` })
@@ -575,25 +572,63 @@ test("keeps a change's groups' counts under its own, at the right edge", async (
   await done(view)
 })
 
-test('shortens a long archived name with an ellipsis, while its date and its count keep their width', async () => {
+test('shortens a long archived name with an ellipsis, while its count keeps its width', async () => {
   const name = '2026-12-17-add-a-change-whose-name-is-far-too-long-for-the-sidebar-to-show-in-full'
   const view = await mountWith([], [archived(name, [group('1. Work', task('1.1', true), task('1.2', false))])])
   await showTab(view, 'archived')
   const row = nodes(view).find((node) => node.key === `changes-row-archive/${name}`)
   const [beforeCount, count] = boxes(boxes(boxes(row?.children)[1]?.children)[0]?.children)
-  const [date, rest] = boxes(beforeCount?.children)
-  assert.deepEqual([beforeCount?.props?.grow, beforeCount?.props?.width], [true, 0], 'the room the count leaves')
-  assert.deepEqual([date?.props?.shrink, boxes(date?.children)[0]?.children], [false, ['2026-12-17']])
   // Orca ends a Text's own words in an ellipsis, but only cuts a Link in it off.
-  const words = boxes(rest?.children)[0]
+  const words = boxes(beforeCount?.children)[0]
   assert.deepEqual(
-    [rest?.props?.grow, rest?.props?.width, words?.type, words?.props?.truncate],
+    [beforeCount?.props?.grow, beforeCount?.props?.width, words?.type, words?.props?.truncate],
     [true, 0, 'Text', true],
-    'the name gives way'
+    'the name gives way, in the room the count leaves'
   )
   assert.deepEqual(words?.children, [name.slice('2026-12-17-'.length)])
   assert.deepEqual([count?.key, count?.props?.shrink], [`changes-count-archive/${name}`, false])
   assert.equal(boxes(row?.children).length, 2, 'nothing after the count')
+  await done(view)
+})
+
+test('colours every count in the tree orange while it has tasks both checked and left', async () => {
+  const tasks = () => [group('1. Work', task('1.1', true), task('1.2', true), task('1.3', false))]
+  const view = await mountWith(
+    [change('add-notes', tasks()), change('not-started', [group('1. Work', task('1.1', false), task('1.2', false))])],
+    [
+      archived('2026-12-09-try-html-panel', tasks()),
+      archived('2026-12-08-finished', [group('1. Work', task('1.1', true))]),
+    ]
+  )
+  // Under way: orange.
+  assert.deepEqual(count(view, 'changes-count-add-notes')[1], ['2/3', 'xs', 'warning'])
+  // None checked: the total alone, muted.
+  assert.deepEqual(count(view, 'changes-count-not-started')[1], ['2', 'xs', 'muted'])
+  await showTab(view, 'archived')
+  // Orca's warning tone: the work stopped part way.
+  assert.deepEqual(count(view, 'changes-count-archive/2026-12-09-try-html-panel')[1], ['2/3', 'xs', 'warning'])
+  // Its groups' counts too, but not the count under its progress line.
+  // Finished: the total alone, green, its group's too.
+  assert.deepEqual(count(view, 'changes-count-archive/2026-12-08-finished')[1], ['1', 'xs', 'success'])
+  await showDetails(view, 'archive/2026-12-08-finished')
+  assert.deepEqual(count(view, 'changes-count-archive/2026-12-08-finished:1')[1], ['1', 'xs', 'success'])
+  await showDetails(view, 'archive/2026-12-09-try-html-panel')
+  assert.deepEqual(count(view, 'changes-count-archive/2026-12-09-try-html-panel:1')[1], ['2/3', 'xs', 'warning'])
+  assert.deepEqual(
+    view
+      .findAll({ type: 'Text' })
+      .filter((item) => item.path.includes('/changes-progress-archive/2026-12-09-try-html-panel/'))
+      .map((item) => [item.text, item.props.tone ?? (item.props.muted ? 'muted' : 'full')])
+      .at(-1),
+    ['2/3 · 67%', 'muted']
+  )
+  // An active change's groups too.
+  await showTab(view, 'active')
+  await showDetails(view, 'add-notes')
+  assert.deepEqual(count(view, 'changes-count-add-notes:1')[1], ['2/3', 'xs', 'warning'])
+  // A group not started, as a change's row: the total alone, muted.
+  await showDetails(view, 'not-started')
+  assert.deepEqual(count(view, 'changes-count-not-started:1')[1], ['2', 'xs', 'muted'])
   await done(view)
 })
 
@@ -676,7 +711,7 @@ test("keeps archived changes' details hidden until the person shows them, unchec
   const finished = change('all-done', [group('1. One', task('1.1', true))])
   const view = await mountWith([finished], [tried()])
   await showTab(view, 'archived')
-  assert.equal(text(view, 'changes-row-archive/2026-12-09-try-html-panel'), '2026-12-09 try-html-panel 2/3')
+  assert.equal(text(view, 'changes-row-archive/2026-12-09-try-html-panel'), 'try-html-panel 2/3')
   assert.deepEqual(shownDetails(view), [], 'no active change has an unchecked task, and the archived one stays closed')
   await reload(view, [], [tried()])
   assert.deepEqual(shownDetails(view), [], 'nor as the only change listed')
@@ -711,9 +746,70 @@ function mountArchive(changes: Change[], older: number): Promise<TestPanel> {
 const listRows = (view: TestPanel) =>
   boxes(nodes(view).find((node) => node.key === 'changes-rows')?.children).map((row) => row.key)
 
+test('groups archived changes by month, each run under a divider with its month and year', async () => {
+  const view = await mountArchive(
+    [
+      { ...archived('2026-12-17-f', [group('1. Work', task('1.1', true), task('1.2', true))]), busyMs: 125_000 },
+      { ...archived('2026-12-01-e', [group('1. Work', task('1.1', true))]), busyMs: 60 * 60_000 },
+      archived('2026-01-31-d', [group('1. Work', task('1.1', true), task('1.2', false))]),
+      archived('2025-12-31-c'),
+      archived('2025-13-01-b'),
+      archived('old-experiment'),
+    ],
+    0
+  )
+  assert.deepEqual(listRows(view), [
+    'changes-month-2026-12',
+    'changes-row-archive/2026-12-17-f',
+    'changes-row-archive/2026-12-01-e',
+    'changes-month-2026-01',
+    'changes-row-archive/2026-01-31-d',
+    'changes-month-2025-12',
+    'changes-row-archive/2025-12-31-c',
+    // A date that isn't a real one: its year and month as they are.
+    'changes-month-2025-13',
+    'changes-row-archive/2025-13-01-b',
+    // Names without a date come last, under their own divider.
+    'changes-month-none',
+    'changes-row-archive/old-experiment',
+  ])
+  // Each month, then the busy times of its changes with a log added up, after a dot; the month alone
+  // without a logged change.
+  assert.deepEqual(
+    ['2026-12', '2026-01', '2025-12', '2025-13', 'none'].map((month) => text(view, `changes-month-${month}`)),
+    ['Dec 2026 · 1h 02m', 'Jan 2026', 'Dec 2025', '2025-13', 'No date']
+  )
+  // A row's height: muted 12px words between two lines that grow to fill the rest of it.
+  const divider = nodes(view).find((node) => node.key === 'changes-month-2026-12')
+  assert.deepEqual(
+    [divider?.props?.direction, divider?.props?.align, divider?.props?.height, divider?.props?.shrink],
+    ['row', 'center', 24, false]
+  )
+  assert.deepEqual(
+    boxes(divider?.children).map((child) =>
+      child.type === 'Text'
+        ? [child.props?.size, child.props?.muted]
+        : [child.props?.grow, child.props?.width, boxes(child.children)[0]?.type]
+    ),
+    [
+      [true, 0, 'Separator'],
+      ['xs', true],
+      [true, 0, 'Separator'],
+    ]
+  )
+  await done(view)
+  // Active changes have no months.
+  const active = await mountWith([change('tidy-up'), change('add-data-worker')])
+  assert.deepEqual(
+    nodes(active).filter((node) => node.key?.startsWith('changes-month-')),
+    []
+  )
+  await done(active)
+})
+
 test('counts the older archived changes it leaves out in a line under the others', async () => {
   const two = sixArchived().slice(0, 2)
-  const rows = two.map((item) => `changes-row-archive/${item.name}`)
+  const rows = ['changes-month-2026-12', ...two.map((item) => `changes-row-archive/${item.name}`)]
   const many = await mountArchive(two, 12)
   assert.deepEqual(listRows(many), [...rows, 'changes-older'])
   assert.equal(text(many, 'changes-older'), "12 older archived changes aren't shown.")
@@ -861,6 +957,37 @@ test("counts the lines of open tasks' full text, so expanding the first changes 
   assert.deepEqual(view.errors, [])
   assert.ok(layoutSize(view) <= 4500, `${layoutSize(view)} for ${fitting()} changes`)
   await done(view)
+})
+
+test('counts the busy times of rows whether or not they show, so showing them after expanding still fits', async () => {
+  // 100 archived changes, each with a busy time and one group of 12 tasks, the first ticked and all with
+  // a busy time.
+  const hundred = Array.from({ length: 100 }, (_, i) => ({
+    ...archived(`2026-12-17-change-${String(i).padStart(3, '0')}`, [
+      group('1. Work', ...Array.from({ length: 12 }, (_, t) => ({ ...task(`1.${t + 1}`, t === 0), busyMs: 60_000 }))),
+    ]),
+    busyMs: 12 * 60_000,
+  }))
+  const timeKeys = () => nodes(view).filter((node) => /^changes-(task-)?time-(?!info)/.test(node.key ?? '')).length
+  const view = await mountWith([], hundred)
+  await showTab(view, 'archived')
+  // Expanded with the times hidden, then shown across every expanded change with one press.
+  await view.press({ testId: 'changes-toggle' })
+  assert.equal(timeKeys(), 0)
+  await view.press({ testId: 'changes-spent-info' })
+  assert.deepEqual(view.errors, [])
+  assert.ok(
+    nodes(view).some((node) => node.key === 'changes-task-time-archive/2026-12-17-change-000:1:1'),
+    "the tasks' times show"
+  )
+  assert.ok(layoutSize(view) <= 4500 && layoutSize(view) > 3500, `${layoutSize(view)} with the times`)
+  // The same changes fit with the times shown first.
+  const shownFirst = await remount(view)
+  await showTab(shownFirst, 'archived')
+  await shownFirst.press({ testId: 'changes-toggle' })
+  await shownFirst.press({ testId: 'changes-toggle' })
+  assert.ok(layoutSize(shownFirst) <= 4500, `${layoutSize(shownFirst)} expanded with the times shown`)
+  await done(shownFirst)
 })
 
 test('draws `openBranchNodes` layout nodes for each open change or group beyond its rows, as the changes button counts them', async () => {

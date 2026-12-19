@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { busyIntervals, busyTime, formatDuration, readTimingLog } from './timing'
+import { busyIntervals, busyTime, formatDuration, readTimingLog, taskTimes } from './timing'
 
 /** A log of `[time, session, kind]` lines, the times as `HH:MM` on one day. */
 function log(...events: [string, string, string][]): string {
@@ -65,4 +65,30 @@ test('writes a time as the report does', () => {
   assert.equal(formatDuration(59 * 60_000 + 40_000), '59m')
   assert.equal(formatDuration(3_599_000), '59m')
   assert.equal(formatDuration(3_600_000), '1h 00m')
+})
+
+test('splits the busy time between the tasks ticked done, each getting the time since the item before it', () => {
+  const line = (time: string, fields: Record<string, unknown>) =>
+    JSON.stringify({ t: `2026-12-19T${time}:00.000Z`, s: 'a', ...fields })
+  const text = [
+    line('10:00', { e: 'prompt' }),
+    line('10:01', { e: 'phase', phase: 'propose' }),
+    // Outside apply, an artifact ends an item.
+    line('10:05', { e: 'artifact', file: 'tasks.md', op: 'created' }),
+    line('10:06', { e: 'phase', phase: 'apply' }),
+    line('10:10', { e: 'task', id: '1.1', done: true }),
+    // In apply, an artifact doesn't: 1.2 gets the time since 1.1.
+    line('10:12', { e: 'artifact', file: 'design.md', op: 'edited' }),
+    line('10:15', { e: 'task', id: '1.2', done: true }),
+    // Ticked in the same edit as 1.2: nothing.
+    line('10:15', { e: 'task', id: '1.3', done: true }),
+    line('10:20', { e: 'stop' }),
+    // A wait for the person isn't busy time; the end of the turn before it, 10:15 to 10:20, goes to the
+    // task ticked next.
+    line('11:00', { e: 'prompt' }),
+    line('11:03', { e: 'task', id: '2.1', done: false }),
+    line('11:04', { e: 'task', id: '2.1', done: true }),
+  ].join('\n')
+  assert.deepEqual(taskTimes(text), { '1.1': minutes(4), '1.2': minutes(5), '1.3': 0, '2.1': minutes(9) })
+  assert.deepEqual(taskTimes(''), {}, 'no log, no times')
 })

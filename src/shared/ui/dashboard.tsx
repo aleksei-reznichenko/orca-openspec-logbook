@@ -1,5 +1,5 @@
-import type { OrcaNode } from 'orca'
-import { Box, Separator, Text } from 'orca'
+import type { OrcaNode, Tone } from 'orca'
+import { Box, IconButton, Separator, Text } from 'orca'
 import { indent, slot } from './layout'
 import type { ProgressInfo } from './progress'
 import { progressRow } from './progress'
@@ -14,8 +14,32 @@ const beforeLine = 8
  */
 const afterLine = slot / 2 - 1
 
-/** A dashboard's cell: a heading over its value (see `dashboard`). */
-export type DashboardCell = { cell: string; heading: string; value: OrcaNode }
+/** The height of a cell's heading, its 12px text's line: 16px. */
+const headingHeight = 16
+
+/** A dashboard's cell: a heading over its value, and an info button after the heading when it has one (see `dashboard`). */
+export type DashboardCell = { cell: string; heading: string; value: OrcaNode; info?: ProgressInfo }
+
+/**
+ * A cell's value in Orca's `tone`, such as warning, or `'muted'`: `text` in a 16px Text of that tone, or
+ * muted, which the cell's own Text draws inline, so it still ends in an ellipsis when too long. Without
+ * a tone, `text` as it is.
+ */
+export function tonedValue(text: string, tone: Tone | 'muted' | undefined): OrcaNode {
+  if (tone === undefined) return text
+  if (tone === 'muted') {
+    return (
+      <Text size="md" muted>
+        {text}
+      </Text>
+    )
+  }
+  return (
+    <Text size="md" tone={tone}>
+      {text}
+    </Text>
+  )
+}
 
 /**
  * A dashboard, pinned above a page's scrolling content: a row of `cells` with a vertical line between
@@ -32,9 +56,15 @@ export type DashboardCell = { cell: string; heading: string; value: OrcaNode }
  * is 56px tall, the text's 40px and that space, because Orca's vertical Separator is as tall as the
  * height its row is given. Right under it comes the progress, from edge to edge whatever the `inset`:
  * the line, and the tasks and percentage under it, that the list shows under a change's artifacts (see
- * `progressRow`), with `progress.start` at the start under the line. Its row leaves 4px above the line,
- * so the line stays close to the cells it sums up.
+ * `progressRow`), with `progress.start` at the start under the line. An 8px space, keyed
+ * `<id>-dashboard-before-progress`, sets the line apart from the cells; it stays close enough to read
+ * as their sum.
  * Without `progress`, there is no line.
+ *
+ * A cell with `info` has, 4px after its heading, an `xs` icon button keyed `info.key` showing Orca's info
+ * icon, ghost, or outlined while `info.on`, named `info.label`, which Orca also shows as its tooltip, that
+ * calls `info.onPress` when pressed. The heading's line stays 16px tall, so the 24px button reaches 4px
+ * into the cell's padding above and below it, and every cell's value stays on one level.
  *
  * With `inset`, the left offset, the row of cells starts `inset` px in, and its first cell has a line
  * before it as the others do, so that line can stand over a column of what comes below, such as the
@@ -47,7 +77,8 @@ export type DashboardCell = { cell: string; heading: string; value: OrcaNode }
  * Keys: `<id>-dashboard` for the dashboard, `<id>-dashboard-cells` for the row of cells, with its
  * indent, `<id>-dashboard-<cell>` for each cell, `<id>-dashboard-line-<cell>` for the line before it,
  * `<id>-dashboard-before-line-<cell>` and `<id>-dashboard-after-line-<cell>` for the spaces around that
- * line, and `progress.key` for the progress.
+ * line, `<id>-dashboard-before-progress` for the space above the progress, and `progress.key` for the
+ * progress.
  */
 export function dashboard({
   id,
@@ -70,7 +101,7 @@ export function dashboard({
       <Box key={`${id}-dashboard-cells`} direction="row" gap="none">
         {inset === undefined ? null : indent(inset)}
         <Box grow width={0} direction="row" gap="none" height={56}>
-          {cells.flatMap(({ cell, heading, value }, index) => [
+          {cells.flatMap(({ cell, heading, value, info }, index) => [
             ...(index > 0 ? [spacer(`before-line-${cell}`, beforeLine)] : []),
             ...(index > 0 || inset !== undefined
               ? [
@@ -79,9 +110,27 @@ export function dashboard({
                 ]
               : []),
             <Box key={`${id}-dashboard-${cell}`} grow width={0} minWidth={0} paddingY="sm" gap="none">
-              <Text size="xs" muted truncate>
-                {heading}
-              </Text>
+              {info === undefined ? (
+                <Text size="xs" muted truncate>
+                  {heading}
+                </Text>
+              ) : (
+                <Box direction="row" align="center" gap="xs" height={headingHeight}>
+                  <Text size="xs" muted truncate>
+                    {heading}
+                  </Text>
+                  <Box shrink={false}>
+                    <IconButton
+                      key={info.key}
+                      icon="info"
+                      label={info.label}
+                      size="xs"
+                      variant={info.on ? 'outline' : 'ghost'}
+                      onPress={info.onPress}
+                    />
+                  </Box>
+                </Box>
+              )}
               <Text size="md" truncate>
                 {value}
               </Text>
@@ -89,6 +138,7 @@ export function dashboard({
           ])}
         </Box>
       </Box>
+      {progress ? <Box key={`${id}-dashboard-before-progress`} height={8} shrink={false} /> : null}
       {progress ? progressRow({ ...progress, inset: 0, paddingY: 'none' }) : null}
       {tabs === 'below' ? space : null}
     </Box>

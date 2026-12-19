@@ -2,17 +2,19 @@ import type { IconName, OrcaNode } from 'orca'
 import { Box, Button, Callout, EmptyState, IconButton, read, Separator, Spinner, Text } from 'orca'
 import type { ListState } from '../../entities/change'
 import {
+  archiveMonth,
   changeKey,
+  changeTimeText,
   currentChange,
   currentGroup,
   isUnread,
-  progressStartText,
   readChangeKey,
   shownGroups,
+  spentTotal,
 } from '../../entities/change'
 import type { Change, ChangesAnswer } from '../../shared/openspec'
 import { countBadge, mutedLine, openBranchNodes, slot, treeNode, wrappedLineNodes, wrappedLines } from '../../shared/ui'
-import { changeDetails, chooseGroups, isOpen, taskText } from './details'
+import { changeDetails, chooseGroups, hasTaskTimes, isOpen, rowTime, taskText } from './details'
 import type { ChangeListState } from './state'
 import { chooseDetails } from './state'
 
@@ -21,6 +23,63 @@ const endSpace = 4
 
 /** The divider's box at the end of an open change's details: the space above the 1px line, then the line. */
 const endHeight = endSpace + 1
+
+/** A row's height: 24px, as tall as a change's row. */
+const rowHeight = 24
+
+/**
+ * What a month's divider costs in Orca's count of a layout (see `countThatFit`): its box, the two
+ * lines' boxes and lines, and its text with its words.
+ */
+const monthDividerNodes = 7
+
+/** A run of archived changes from one month (see `archiveMonth`): its key, its label and its changes. */
+type MonthRun = { key: string; label: string; changes: Change[] }
+
+/**
+ * The months of `changes` that start a run of them, by the index of its first change, each with the
+ * changes of its run: an archived change starts one when its month (see `archiveMonth`) isn't the one of
+ * the change before it. The archive comes newest first by date, so each month starts once. Active
+ * changes have none.
+ */
+function monthStarts(changes: readonly Change[]): Map<number, MonthRun> {
+  const starts = new Map<number, MonthRun>()
+  let run: MonthRun | undefined
+  for (const [index, change] of changes.entries()) {
+    const month = archiveMonth(change)
+    if (month === undefined) run = undefined
+    else if (month.key === run?.key) run.changes.push(change)
+    else {
+      run = { ...month, changes: [change] }
+      starts.set(index, run)
+    }
+  }
+  return starts
+}
+
+/**
+ * A month's divider keyed `key`, as tall as a row: the month of `run` in muted 12px text, then, after a
+ * dot, the busy times of its changes with a timing log added up (see `spentTotal`), between two lines
+ * that fill the rest of the row, from edge to edge, as in "── Dec 2026 · 2h 05m ──". Without a logged
+ * change, the month alone. In a narrow panel the lines give way first, then the text ends in an ellipsis.
+ */
+function monthDivider(key: string, run: MonthRun): OrcaNode {
+  const spent = spentTotal(run.changes)
+  const time = spent === '–' ? '' : ` · ${spent}`
+  return (
+    <Box key={key} direction="row" align="center" gap="sm" height={rowHeight} shrink={false}>
+      <Box grow width={0}>
+        <Separator />
+      </Box>
+      <Text size="xs" muted truncate>
+        {`${run.label}${time}`}
+      </Text>
+      <Box grow width={0}>
+        <Separator />
+      </Box>
+    </Box>
+  )
+}
 
 /**
  * Whether a change shows its details: as the person last left them, otherwise only while it is the
@@ -42,15 +101,24 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
  * group's row and each open group's tasks; and the boxes and the line of the guide beside the details
  * and beside each open group's tasks, drawn in tree.tsx (see `treeNode`); and the lines after the
  * first of each open task whose details show, as `taskDetails` has them, whose full text can run to
- * any number of lines (see `wrappedLines`). Keep the counts in step with how those draw.
+ * any number of lines (see `wrappedLines`); and the busy times at the end of the changes' rows, their
+ * groups' and their open groups' tasks', wherever a change has them, whether or not they show: one press
+ * of a Spent cell's button shows them across every expanded change at once, more than the 500 left over
+ * can hold. Keep the counts in step with how those draw.
  */
-function countThatFit(
-  changes: readonly Change[],
-  groupChoices: Readonly<Record<string, boolean>>,
+function countThatFit({
+  changes,
+  groupChoices,
+  taskDetails,
+}: {
+  changes: readonly Change[]
+  groupChoices: Readonly<Record<string, boolean>>
   taskDetails: readonly string[]
-): number {
-  // The panel around the rows takes less than 100, and a change's own row 16.
-  let room = 5000 - 500 - 100 - 16 * changes.length
+}): number {
+  // The panel around the rows takes less than 100, and a change's own row 12 with its count, and 3 more
+  // with a busy time to show at the end, a box and a text, expanded or not.
+  const timedRows = changes.filter((change) => change.busyMs !== undefined).length
+  let room = 5000 - 500 - 100 - 12 * changes.length - 3 * timedRows - monthDividerNodes * monthStarts(changes).size
   for (const [index, change] of changes.entries()) {
     const groups = shownGroups(change)
     const openGroups = groups.filter((group) => isOpen(groupChoices, change, group))
@@ -60,8 +128,11 @@ function countThatFit(
     // the divider at the end with the space after it. Then the guides: the change's own, and each open
     // group's (see `openBranchNodes`).
     room -= 20 + 7 * change.artifacts.length + 15 * groups.length + 11 * openTasks.length
-    // And 2 for the info button after the time, with a time to show (see `progressRow`).
-    if (progressStartText(change) !== undefined) room -= 2
+    // And 2 for the info button after the time, with a time to show (see `timeInfo`), and with task
+    // times to show, 3 for each group's, a box and a text, and 5 for each open group's task's, as the
+    // task's row then wraps its label and the time in a box and a row (see `treeNode`).
+    if (changeTimeText(change) !== undefined) room -= 2
+    if (hasTaskTimes(change)) room -= 3 * groups.length + 5 * openTasks.length
     room -= openBranchNodes * (1 + openGroups.length)
     // An open task's full text costs what its first line does, and `wrappedLineNodes` for each line
     // after it. Tasks are keyed by their group's place among the shown ones and their own (from 1).
@@ -116,7 +187,14 @@ export function changesToggle({
   const choices = read(state.detailChoices)
   const shows = (change: Change) => showsDetails(choices, changes, change)
   const current = currentChange(changes)
-  const fitting = changes.slice(0, countThatFit(changes, read(state.groupChoices), read(state.taskDetails)))
+  const fitting = changes.slice(
+    0,
+    countThatFit({
+      changes,
+      groupChoices: read(state.groupChoices),
+      taskDetails: read(state.taskDetails),
+    })
+  )
   const next = fitting.every(shows) ? 'collapse' : !current || shows(current) ? 'all' : 'current'
   const opens = (change: Change) =>
     next === 'all' ? fitting.includes(change) : next === 'current' && change === current
@@ -228,15 +306,24 @@ export function changeList({
   // `opened` starts with its change's key, which says which list it belongs to.
   const openedListed = opened !== '' && readChangeKey(opened).archived === archived
   const choices = read(state.detailChoices)
+  const timesShown = read(state.rowTimes)
 
   // A change's row and, while they show, its details, its children in the tree, ending with the
   // divider, and the space after it. The button that starts the row shows or hides the details, and
   // the open button in the details' strip opens the change's page. A change without tasks shows no
-  // count; an archived change's date keeps its width at the left when the name has to shorten.
+  // count. An archived change's row shows its name without the date its folder's name starts with,
+  // which its progress row shows (see `progressStartText`). While the archive's times show (see
+  // `toggleRowTimes`), a change's busy time comes before its count, muted, and a dot after
+  // it, or alone without a count, when it has a timing log.
   const changeRows = (change: Change): OrcaNode[] => {
     const key = changeKey(change)
     const detailsOpen = showsDetails(choices, changes, change)
-    const { date, name } = readChangeKey(key)
+    const { name } = readChangeKey(key)
+    const time = timesShown ? rowTime([change.busyMs]) : undefined
+    const count =
+      change.totalTasks === 0
+        ? null
+        : countBadge({ key: `${id}-count-${key}`, checked: change.completedTasks, total: change.totalTasks })
     return [
       ...treeNode({
         key: `${id}-row-${key}`,
@@ -248,10 +335,18 @@ export function changeList({
             onToggle: () => chooseDetails({ [key]: !detailsOpen }),
           },
         },
-        prefix: date,
         text: name,
         trailing:
-          change.totalTasks === 0 ? null : countBadge(`${id}-count-${key}`, change.completedTasks, change.totalTasks),
+          time === undefined ? (
+            count
+          ) : (
+            <Box key={`${id}-time-${key}`} direction="row" align="center" gap="xs" shrink={false}>
+              <Text size="xs" muted>
+                {count === null ? time : `${time} ·`}
+              </Text>
+              {count}
+            </Box>
+          ),
         children: {
           key: `${id}-children-${key}`,
           guideKey: `${id}-guide-${key}`,
@@ -284,6 +379,13 @@ export function changeList({
     ]
   }
 
+  // Archived changes come in runs by month, each under its month's divider.
+  const months = monthStarts(changes)
+  const rows = changes.flatMap((change, index) => {
+    const month = months.get(index)
+    return [...(month === undefined ? [] : [monthDivider(`${id}-month-${month.key}`, month)]), ...changeRows(change)]
+  })
+
   const olderLine =
     older > 0
       ? [
@@ -299,7 +401,7 @@ export function changeList({
   return (
     <Box key={`${id}-list`} gap="xs">
       <Box key={`${id}-rows`} gap="none">
-        {[...changes.flatMap(changeRows), ...olderLine]}
+        {[...rows, ...olderLine]}
       </Box>
       {openedListed ? (
         <Text key={`${id}-opened`} size="xs" muted>

@@ -119,7 +119,7 @@ test('goes back from the warning to a list without the change', async () => {
 
 // The dashboard under the title row.
 
-test("shows an active change's last update, number of tasks, status, next task and progress in the dashboard under its title row", async () => {
+test("shows an active change's time spent, number of tasks, next task and progress in the dashboard under its title row", async () => {
   const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60_000).toISOString()
   const groups = [
     group('1. Worker entry', task('1.1', true)),
@@ -129,20 +129,50 @@ test("shows an active change's last update, number of tasks, status, next task a
   const view = await mountWith([
     // "A change under way", with 1 hour 13 minutes of busy time.
     { ...change('add-data-worker', groups), lastModified: daysAgo(3), busyMs: 73 * 60_000 },
-    { ...change('tidy-up', [group('1. Work', task('1.1', true), task('1.2', true))]), lastModified: daysAgo(8) },
+    // Without a log, a rough span in days from its creation.
+    {
+      ...change('tidy-up', [group('1. Work', task('1.1', true), task('1.2', true))]),
+      lastModified: daysAgo(8),
+      created: daysAgo(11).slice(0, 10),
+    },
+    // Without either, a dash.
     { ...change('add-view-switcher'), lastModified: daysAgo(11) },
+    // Not started: no task checked yet.
+    { ...change('not-started', [group('1. Work', task('1.1', false), task('1.2', false))]), lastModified: daysAgo(1) },
   ])
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
-  // The next task is the first one left, in the order of the list. Under the cells, the progress row
-  // starts with the busy time.
+  // The busy time first. The next task is the first one left, in the order of the list. Under the cells,
+  // the progress row starts with the busy time too.
+  assert.equal(await readDashboard(view, 'add-data-worker'), 'Spent 1h 13m Tasks 2/5 Next 2.2 Spent 1h 13m 2/5 · 40%')
+  // Its tasks left in orange, Orca's warning tone, as in the lists' dashboards.
+  await openPage(view, 'add-data-worker')
+  const tasksTone = () =>
+    view
+      .findAll({ type: 'Text' })
+      .filter((item) => item.path.includes('/change-page-dashboard-tasks/'))
+      .map((item) => [item.text, item.props.tone])
+      .at(-1)
+  assert.deepEqual(tasksTone(), ['2/5', 'warning'])
+  await view.press({ testId: 'change-page-back' })
+  // With none left, or none at all, there is no next one, and the count isn't orange.
+  assert.equal(await readDashboard(view, 'tidy-up'), 'Spent ~3d Tasks 2 Spent ~3d 2 · 100%')
+  await openPage(view, 'tidy-up')
+  assert.deepEqual(tasksTone(), ['2', undefined])
+  await view.press({ testId: 'change-page-back' })
+  assert.equal(await readDashboard(view, 'add-view-switcher'), 'Spent – Tasks 0')
+  // Before any task is checked, only the total, muted, not orange.
+  assert.equal(await readDashboard(view, 'not-started'), 'Spent – Tasks 2 Next 1.1 0/2 · 0%')
+  await openPage(view, 'not-started')
+  assert.deepEqual(tasksTone(), ['2', undefined])
   assert.equal(
-    await readDashboard(view, 'add-data-worker'),
-    'Updated 3d ago Tasks 2/5 Status Ongoing Next 2.2 Spent 1h 13m 2/5 · 40%'
+    view
+      .findAll({ type: 'Text' })
+      .filter((item) => item.path.includes('/change-page-dashboard-tasks/'))
+      .at(-1)?.props.muted,
+    true
   )
-  // With none left, or none at all, the status says so, and there is no next one.
-  assert.equal(await readDashboard(view, 'tidy-up'), 'Updated 8d ago Tasks 2 Status Done 2 · 100%')
-  assert.equal(await readDashboard(view, 'add-view-switcher'), 'Updated 11d ago Tasks 0 Status No tasks')
+  await view.press({ testId: 'change-page-back' })
   await done(view)
 })
 
@@ -164,10 +194,16 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
       { height: 8, shrink: false },
       'it ends with space before the tabs, which a long page leaves alone'
     )
-    // The cells and, right under them with no gap, the progress of a change with tasks, from the left edge.
-    const [progress, ...rest] = below
+    // The cells and, 8px under them, the progress of a change with tasks, from the left edge.
+    const [space, progress, ...rest] = key === 'no-tasks-yet' ? [] : below
     const progressKey = key === 'no-tasks-yet' ? undefined : `change-page-progress-${key}`
     assert.deepEqual([dashboard?.props?.gap, progress?.key, rest], ['none', progressKey, []])
+    if (space) {
+      assert.deepEqual(
+        [space.key, space.props?.height, space.props?.shrink],
+        ['change-page-dashboard-before-progress', 8, false]
+      )
+    } else assert.deepEqual(below, [], 'no space without a progress line')
     if (progress) assert.deepEqual([boxes(progress.children)[0]?.props?.width, progress.props?.paddingY], [0, 'none'])
     // The row of cells starts 12px in, half the 24px buttons whose chevrons start the groups' rows: an
     // indent, then the cells and the lines before them, which fill the rest. 56px is the cells' two lines
@@ -226,19 +262,10 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
     return cells.map((cell) => boxes(cell.children)[0]?.children?.[0])
   }
   await openPage(view, 'add-data-worker')
-  // Orca keeps "Updated" current, each second at first. As no cell's width depends on its text, the lines
-  // stay still meanwhile.
-  const times = view
-    .findAll({ type: 'RelativeTime' })
-    .filter((item) => item.path.includes('/change-page-dashboard-updated/'))
-  assert.deepEqual(
-    times.map((time) => time.props),
-    [{ at: Date.parse(active.lastModified) }]
-  )
-  assert.deepEqual(checkDashboard('add-data-worker'), ['Updated', 'Tasks', 'Status', 'Next'])
+  assert.deepEqual(checkDashboard('add-data-worker'), ['Spent', 'Tasks', 'Next'])
   await view.press({ testId: 'change-page-back' })
   await openPage(view, 'no-tasks-yet')
-  assert.deepEqual(checkDashboard('no-tasks-yet'), ['Updated', 'Tasks', 'Status'])
+  assert.deepEqual(checkDashboard('no-tasks-yet'), ['Spent', 'Tasks'])
   await view.press({ testId: 'change-page-back' })
   await openArchived(view, name)
   assert.deepEqual(
@@ -246,7 +273,7 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
     ['header', 'change-page-title', 'change-page-dashboard', 'change-page-body'],
     'with or without artifacts'
   )
-  assert.deepEqual(checkDashboard(`archive/${name}`), ['Archived', 'Tasks', 'Status'])
+  assert.deepEqual(checkDashboard(`archive/${name}`), ['Spent', 'Archived', 'Tasks'])
   await done(view)
 })
 

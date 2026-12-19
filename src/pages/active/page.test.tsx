@@ -42,44 +42,83 @@ test('sums up the listed changes under the tabs, active or archived, without a p
   const work = (done: number, left: number) =>
     group('1. Work', ...Array.from({ length: done + left }, (_, n) => task(`1.${n + 1}`, n < done)))
   const active = [
-    { ...change('add-data-worker', [work(2, 4)]), lastModified: daysAgo(6) },
-    { ...change('update-readme', [work(3, 0)]), lastModified: daysAgo(2) },
-    { ...change('add-view-switcher'), lastModified: daysAgo(9) },
-    { ...change('tidy-up', [work(1, 0)]), lastModified: daysAgo(4) },
+    { ...change('add-data-worker', [work(2, 4)]), lastModified: daysAgo(6), busyMs: 13 * 60_000 },
+    { ...change('update-readme', [work(3, 0)]), lastModified: daysAgo(2), busyMs: 73 * 60_000 },
+    // Without a log, not counted in the time spent.
+    { ...change('add-view-switcher'), lastModified: daysAgo(9), created: daysAgo(9).slice(0, 10) },
+    { ...change('tidy-up', [work(1, 0)]), lastModified: daysAgo(4), busyMs: 37_000 },
   ]
   const undated = archived('old-experiment', [work(0, 1)])
-  // This year's dates show without their year.
   const day = (monthAndDay: string, name: string) => `${new Date().getFullYear()}-${monthAndDay}-${name}`
-  const finished = archived(day('12-16', 'tidy-up'), [work(2, 0)])
+  const finished = { ...archived(day('12-16', 'tidy-up'), [work(2, 0)]), busyMs: 125_000 }
   const archive = [
     undated,
     finished,
-    archived(day('12-17', 'add-notes'), [work(4, 1)]),
-    archived(day('12-08', 'note-panel-limits')),
+    { ...archived(day('12-17', 'add-notes'), [work(4, 1)]), busyMs: 60 * 60_000 },
+    // A rough span in days, without a log, can't be added to the others.
+    { ...archived(day('12-08', 'note-panel-limits')), created: `${new Date().getFullYear()}-12-01` },
   ]
   const view = await mountWith(active, archive)
   const dashboard = () => text(view, 'changes-dashboard')
-  // Each state of the Active tab sums up the changes it lists, from the newest update among them,
-  // wherever in the list. "Todo" counts their tasks left.
-  assert.equal(dashboard(), 'Updated 6d ago Changes 1 Left 4 Tasks 2/6')
-  // "Done" gives the oldest update among them too: how long the one left longest has waited.
+  // Each state of the Active tab sums up the changes it lists, from the busy times of those with a log
+  // added up. "Todo" counts their tasks left.
+  assert.equal(dashboard(), 'Spent 13m Changes 1 Left 4 Tasks 2/6')
+  assert.deepEqual(
+    view
+      .findAll({ type: 'Text' })
+      .filter((item) => item.path.includes('/changes-dashboard-tasks/'))
+      .map((item) => [item.text, item.props.tone])
+      .at(-1),
+    ['2/6', 'warning'],
+    'orange on "Todo" too'
+  )
+  // "Done" has no cell of its own: every task it lists is checked.
   await showTab(view, 'active')
-  assert.equal(dashboard(), 'Updated 2d ago Changes 2 Oldest 4d ago Tasks 4')
+  assert.equal(dashboard(), 'Spent 1h 13m Changes 2 Tasks 4')
+  assert.deepEqual(
+    view
+      .findAll({ type: 'Text' })
+      .filter((item) => item.path.includes('/changes-dashboard-tasks/'))
+      .map((item) => item.props.tone),
+    [undefined, undefined],
+    'not with every task done'
+  )
   // "Active" counts those done. A change without tasks isn't.
   await showTab(view, 'active')
-  assert.equal(dashboard(), 'Updated 2d ago Changes 4 Done 2 Tasks 6/10')
-  // The archive's last date is the newest one too.
+  assert.equal(dashboard(), 'Spent 1h 26m Changes 4 Done 2 Tasks 6/10')
+  /** The Tasks cell's count, as [its words, its tone]. */
+  const tasksCount = () =>
+    view
+      .findAll({ type: 'Text' })
+      .filter((item) => item.path.includes('/changes-dashboard-tasks/'))
+      .map((item) => [item.text, item.props.tone])
+      .at(-1)
+  // Orange, Orca's warning tone, while tasks are left.
+  assert.deepEqual(tasksCount(), ['6/10', 'warning'])
+  // The archive's time spent: the logged busy times added up, the others left out.
   await showTab(view, 'archived')
-  assert.equal(dashboard(), 'Last archived Dec 17 Changes 4 Tasks 6/8')
+  assert.equal(dashboard(), 'Spent 1h 02m Changes 4 Tasks 6/8')
+  assert.equal(view.find({ testId: 'changes-spent-info' })?.label, 'Show times', 'a times button with a time')
+  /** The tones of the texts in the Tasks cell of the dashboard. */
+  const tasksTones = () =>
+    view
+      .findAll({ type: 'Text' })
+      .filter((item) => item.path.includes('/changes-dashboard-tasks/'))
+      .map((item) => [item.text, item.props.tone])
+  // With tasks left, their count is orange, Orca's warning tone: the work stopped part way.
+  assert.deepEqual(tasksTones().at(-1), ['6/8', 'warning'])
   // With every task done, their number alone, as in a change's row.
   await reload(view, active.slice(1), [finished])
-  assert.equal(dashboard(), 'Last archived Dec 16 Changes 1 Tasks 2')
+  assert.equal(dashboard(), 'Spent 2m 05s Changes 1 Tasks 2')
+  assert.ok(!tasksTones().some(([, tone]) => tone === 'warning'), 'not once every task is done')
   await showTab(view, 'active')
-  assert.equal(dashboard(), 'Updated 2d ago Changes 3 Done 2 Tasks 4')
-  // Folders named by hand may have no date.
+  assert.equal(dashboard(), 'Spent 1h 13m Changes 3 Done 2 Tasks 4')
+  // Without a logged change, a dash.
   await reload(view, active, [undated])
   await showTab(view, 'archived')
-  assert.equal(dashboard(), 'Last archived Unknown Changes 1 Tasks 0/1')
+  assert.equal(dashboard(), 'Spent – Changes 1 Tasks 0/1')
+  // And no times button after "Spent": there is nothing to show at the end of the rows.
+  assert.equal(view.find({ testId: 'changes-spent-info' }) ?? undefined, undefined)
   await done(view)
 })
 
@@ -88,8 +127,8 @@ test('shows zeros under the tabs for an empty list, and no dashboard on Specs', 
   const rows = () => boxes(nodes(view)[0]?.children).map((child) => child.key)
   // Archived first, as a press on the Active tab while it shows would step it to its next state.
   for (const [tab, shown] of [
-    ['archived', 'Last archived – Changes 0 Tasks 0'],
-    ['active', 'Updated – Changes 0 Done 0 Tasks 0'],
+    ['archived', 'Spent – Changes 0 Tasks 0'],
+    ['active', 'Spent – Changes 0 Done 0 Tasks 0'],
   ] as const) {
     await showTab(view, tab)
     assert.deepEqual(
@@ -108,16 +147,21 @@ test("draws the list's dashboard as a change's page draws the change's", async (
   const node = (key: string) => nodes(view).find((item) => item.key === key) as TreeSnapshot
   /**
    * The rows of the dashboard `id` in order, each as its height or, for the cells and the progress, as
-   * its key. A change's page has its progress right under the cells, with no gap between the two, and
-   * the list has none. The same space sets each dashboard apart from the tabs: above the list's, and
+   * its key. A change's page has its progress under the cells, 8px down, and the list has none. The same space sets each dashboard apart from the tabs: above the list's, and
    * below the change's.
    */
   const rows = (id: string) => {
     const { props, children } = node(`${id}-dashboard`)
     return [props?.gap, ...boxes(children).map((item) => item.key ?? item.props?.height)]
   }
-  /** The looks of what both dashboards have: the first and the tasks' cells, and a line between cells. */
-  const shared = (id: string) => ['updated', 'line-tasks', 'tasks'].map((cell) => look(node(`${id}-dashboard-${cell}`)))
+  /**
+   * The looks of what both dashboards have: the line before the tasks' cell, and that cell with its
+   * heading, but not its value, which the list colours orange while tasks are left.
+   */
+  const shared = (id: string) => {
+    const [type, props, children] = look(node(`${id}-dashboard-tasks`)) as [unknown, unknown, unknown[]]
+    return [look(node(`${id}-dashboard-line-tasks`)), [type, props, children[0]]]
+  }
   /**
    * The row of cells of the dashboard `id`: the width of its indent, if it has one, then its cells, the
    * lines before them and the spaces around those, each cell as [its heading, whether it grows, the
@@ -160,15 +204,16 @@ test("draws the list's dashboard as a change's page draws the change's", async (
   // line and 11px, where the rows' names start, right after those buttons.
   assert.deepEqual(start(node('changes-row-add-data-worker')), atEdge)
   // On "Todo", its third cell counts the tasks left (see the dashboard's own test).
-  assert.deepEqual(cells('changes'), [12, ...lined(['Updated', 'Changes', 'Left', 'Tasks'])])
+  assert.deepEqual(cells('changes'), [12, ...lined(['Spent', 'Changes', 'Left', 'Tasks'])])
   await showTab(view, 'archived')
-  assert.deepEqual(cells('changes'), [12, ...lined(['Last archived', 'Changes', 'Tasks'])])
+  assert.deepEqual(cells('changes'), [12, ...lined(['Spent', 'Changes', 'Tasks'])])
   assert.deepEqual(rows('changes'), listRows)
   await showTab(view, 'active')
   await openPage(view, 'add-data-worker')
   assert.deepEqual(rows('change-page'), [
     'none',
     'change-page-dashboard-cells',
+    'change-page-dashboard-before-progress',
     'change-page-progress-add-data-worker',
     8,
   ])
@@ -177,7 +222,7 @@ test("draws the list's dashboard as a change's page draws the change's", async (
   // cell's text is then under the change's name and over the groups' names.
   assert.deepEqual(start(boxes(node('change-page-title').children)[0]), atEdge)
   assert.deepEqual(start(node('change-page-group-add-data-worker:1')), atEdge)
-  assert.deepEqual(cells('change-page'), [12, ...lined(['Updated', 'Tasks', 'Status', 'Next'])])
+  assert.deepEqual(cells('change-page'), [12, ...lined(['Spent', 'Tasks', 'Next'])])
   assert.deepEqual(shared('change-page'), own)
   await done(view)
 })
@@ -258,7 +303,7 @@ test('opens on "Active" while no change has tasks left, and on "Todo" shows an e
     [tabs(view), listed(view), emptyState(view), view.find({ testId: 'changes-toggle' })],
     [tabsOn('active'), [], nothingToDo, null]
   )
-  assert.equal(text(view, 'changes-dashboard'), 'Updated – Changes 0 Left 0 Tasks 0')
+  assert.equal(text(view, 'changes-dashboard'), 'Spent – Changes 0 Left 0 Tasks 0')
   await pressEmptySwitch(view)
   assert.deepEqual([tabs(view), listed(view), emptyState(view)], [tabsOn('active', 'Active'), all, null])
   // Without any change at all, "Todo" shows the empty state that "Active" does.
@@ -303,7 +348,7 @@ test('lists on "Done" only the done changes, and without any shows an empty stat
     [tabs(view), listed(view), emptyState(view), view.find({ testId: 'changes-toggle' })],
     [tabsOn('active', 'Done'), [], nothingDone, null]
   )
-  assert.equal(text(view, 'changes-dashboard'), 'Updated – Changes 0 Oldest – Tasks 0')
+  assert.equal(text(view, 'changes-dashboard'), 'Spent – Changes 0 Tasks 0')
   await pressEmptySwitch(view)
   assert.deepEqual([tabs(view), listed(view)], [tabsOn('active', 'Active'), ['add-data-worker', 'add-view-switcher']])
   // Without any change at all, "Done" shows the empty state that "Active" does.

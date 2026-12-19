@@ -1,5 +1,5 @@
 import type { Change } from '../../shared/openspec'
-import { formatDuration } from '../../shared/openspec'
+import { formatDuration, isCalendarDate, splitArchiveName } from '../../shared/openspec'
 import type { ChangeTime } from './time'
 import { changeTime } from './time'
 
@@ -18,10 +18,29 @@ export function changeTimeText(change: Change, today = new Date()): string | und
   return time ? changeTimeLabel(time) : undefined
 }
 
-/** The start of a change's progress row: its time (see `changeTimeText`) after a label, as "Spent 1h 13m". */
+/**
+ * The start of a change's progress row: its time (see `changeTimeText`) after a label, as "Spent 1h 13m".
+ * An archived change's starts with the date its folder's name starts with, as `archiveDate` writes it,
+ * then a dot: "Dec 17 · Spent 1h 13m", or the date alone without a time.
+ */
 export function progressStartText(change: Change, today = new Date()): string | undefined {
   const text = changeTimeText(change, today)
-  return text === undefined ? undefined : `Spent ${text}`
+  const date = change.archived ? splitArchiveName(change.name).date : undefined
+  const parts = [
+    date === undefined ? undefined : archiveDate(date),
+    text === undefined ? undefined : `Spent ${text}`,
+  ].filter((part) => part !== undefined)
+  return parts.length === 0 ? undefined : parts.join(' · ')
+}
+
+/**
+ * The busy times of `changes` added up, as `npm run timing` writes one (see `formatDuration`), such as
+ * "4h 26m", or "–" when none has a timing log. Only changes with a log count: the rough span in days
+ * that the others show can't be added to a busy time.
+ */
+export function spentTotal(changes: readonly Change[]): string {
+  const logged = changes.flatMap(({ busyMs }) => (busyMs === undefined ? [] : [busyMs]))
+  return logged.length === 0 ? '–' : formatDuration(logged.reduce((sum, ms) => sum + ms, 0))
 }
 
 /**
@@ -38,15 +57,18 @@ export function archiveDate(date: string | undefined): string {
 }
 
 /**
- * A change's status in words, by the CLI's: "Done", "Ongoing" or "No tasks", and "Partial" for an
- * archived change with tasks left, which nobody works on any more. The words are short because every
- * cell of a dashboard is as wide as the others (see `dashboard`).
+ * The month an archived change was archived in, by the date its folder's name starts with, as
+ * `{ key, label }`: `key` its year and month, as "2026-01", and `label` them in words, as "Jan 2026".
+ * A date that isn't a real one, such as "2026-13-01", is labeled by its year and month as they are,
+ * "2026-13", and a name without a date gets `{ key: 'none', label: 'No date' }`. An active change has
+ * no month.
  */
-export function statusLabel({ archived, status }: Change): string {
-  const labels: Readonly<Record<string, string>> = {
-    complete: 'Done',
-    'in-progress': archived ? 'Partial' : 'Ongoing',
-    'no-tasks': 'No tasks',
-  }
-  return labels[status] ?? status
+export function archiveMonth(change: Change): { key: string; label: string } | undefined {
+  if (!change.archived) return undefined
+  const date = splitArchiveName(change.name).date
+  if (date === undefined) return { key: 'none', label: 'No date' }
+  const key = date.slice(0, 7)
+  if (!isCalendarDate(date)) return { key, label: key }
+  const label = new Date(date).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+  return { key, label }
 }
