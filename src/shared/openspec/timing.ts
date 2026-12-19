@@ -96,6 +96,17 @@ export function taskTimes(text: string): Record<string, number> {
 }
 
 /**
+ * When a log's change was archived, in milliseconds: the latest start of its archive phase, so a change
+ * archived again sorts by its last archive. A log with no archive phase gives its last event's time,
+ * and one with no timed event `undefined`.
+ */
+export function archiveTime(text: string): number | undefined {
+  const events = readTimingLog(text)
+  const archived = events.filter((event) => event.e === 'phase' && event.phase === 'archive')
+  return (archived.at(-1) ?? events.at(-1))?.at
+}
+
+/**
  * A time span as `npm run timing` writes it: "37s", "2m 05s" under ten minutes, "13m" under an hour, then
  * "1h 13m". Under an hour the minutes round, but never up to 60: 59m 40s reads "59m", as it is still under
  * an hour, and "60m" would read as neither.

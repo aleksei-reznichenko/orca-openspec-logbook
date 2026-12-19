@@ -48,6 +48,13 @@ export type Change = {
    * `busyTime()` in `timing.ts`): set only when the log holds a turn.
    */
   busyMs?: number
+  /**
+   * When an archived change was archived, ISO 8601, from the `timing.jsonl` in its folder (see
+   * `archiveTime()` in `timing.ts`): the latest start of its archive phase, or, in a log without one,
+   * the log's last event, so only roughly then. Set only on an archived change whose log holds a timed
+   * event.
+   */
+  archivedAt?: string
   /** The planning artifacts in the schema's order. */
   artifacts: readonly { id: string; status: ArtifactStatus }[]
   taskGroups: readonly TaskGroup[]

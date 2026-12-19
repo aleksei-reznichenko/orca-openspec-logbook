@@ -1,4 +1,14 @@
-export { archived, artifacts, change, group, sixArchived, task, worker } from './fixtures'
+export {
+  archived,
+  artifacts,
+  change,
+  group,
+  localTime,
+  pinTimeZone,
+  sixArchived,
+  task,
+  worker,
+} from './fixtures'
 export {
   around,
   bar,

@@ -42,3 +42,8 @@ declare module 'node:test' {
     }
   }
 }
+
+declare module 'node:process' {
+  /** The environment: tests set `TZ` in it to fix the local time zone (see `pinTimeZone()` in `src/testing/`). */
+  export const env: Record<string, string | undefined>
+}

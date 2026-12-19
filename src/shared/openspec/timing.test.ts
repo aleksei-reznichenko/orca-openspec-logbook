@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { busyIntervals, busyTime, formatDuration, readTimingLog, taskTimes } from './timing'
+import { archiveTime, busyIntervals, busyTime, formatDuration, readTimingLog, taskTimes } from './timing'
 
 /** A log of `[time, session, kind]` lines, the times as `HH:MM` on one day. */
 function log(...events: [string, string, string][]): string {
@@ -91,4 +91,34 @@ test('splits the busy time between the tasks ticked done, each getting the time 
   ].join('\n')
   assert.deepEqual(taskTimes(text), { '1.1': minutes(4), '1.2': minutes(5), '1.3': 0, '2.1': minutes(9) })
   assert.deepEqual(taskTimes(''), {}, 'no log, no times')
+})
+
+/** An archive phase's start at `HH:MM`, as the hook logs it. */
+function archivePhase(time: string): string {
+  return JSON.stringify({ t: `2026-12-19T${time}:00.000Z`, s: 'a', e: 'phase', phase: 'archive' })
+}
+
+const at = (time: string) => Date.parse(`2026-12-19T${time}:00.000Z`)
+
+test('gives the start of the archive phase as the archive time, not the events after it', () => {
+  const text = [log(['13:40', 'a', 'prompt']), archivePhase('13:57'), log(['13:58', 'a', 'stop'])].join('\n')
+  assert.equal(archiveTime(text), at('13:57'))
+})
+
+test('gives the latest start of the archive phase of a change archived twice', () => {
+  const text = [archivePhase('13:57'), log(['10:20', 'a', 'stop']), archivePhase('10:15')].join('\n')
+  assert.equal(archiveTime(text), at('13:57'))
+})
+
+test('gives the last event as the archive time of a log without an archive phase', () => {
+  const apply = JSON.stringify({ t: '2026-12-19T15:00:00.000Z', s: 'a', e: 'phase', phase: 'apply' })
+  const text = [apply, log(['16:40', 'a', 'stop'], ['16:00', 'a', 'prompt'])].join('\n')
+  assert.equal(archiveTime(text), at('16:40'))
+})
+
+test('gives no archive time for a log without a timed event, passing over lines that are not one', () => {
+  assert.equal(archiveTime(''), undefined)
+  assert.equal(archiveTime(['not json', JSON.stringify({ t: 'yesterday', s: 'a', e: 'phase' })].join('\n')), undefined)
+  const unreadable = ['not json', archivePhase('09:00'), '42'].join('\n')
+  assert.equal(archiveTime(unreadable), at('09:00'))
 })

@@ -188,9 +188,11 @@ export const sampleChanges: readonly Change[] = [
  * Newest first by the dates in their names, as the worker lists a worktree's. Each one covers a case
  * of an archived change's row:
  * - `pin-header-and-scroll-body`: every task checked, as most changes are when they are archived, and
- *   archived the day it was created, with no timing log;
- * - `try-html-panel`: archived with a task left unchecked, its specs skipped, with a busy time;
- * - `note-panel-limits`: archived without tasks.
+ *   archived the day it was created, with no timing log, so no archive time;
+ * - `try-html-panel`: archived with a task left unchecked, its specs skipped, with a busy time and an
+ *   archive time on the day after its folder's date, at midday UTC so it is that day in every zone from
+ *   UTC−11 to UTC+11: its row and its page show both days;
+ * - `note-panel-limits`: archived without tasks, with no timing log.
  */
 export const sampleArchivedChanges: readonly Change[] = [
   {
@@ -236,6 +238,7 @@ export const sampleArchivedChanges: readonly Change[] = [
     lastModified: ago(10 * 24 * 60),
     created: '2026-12-06',
     busyMs: 2 * minute + 5_000,
+    archivedAt: '2026-12-10T12:00:00.000Z',
     status: 'in-progress',
     artifacts: artifacts({ proposal: 'done', specs: 'skipped', design: 'done', tasks: 'done' }),
     taskGroups: [
