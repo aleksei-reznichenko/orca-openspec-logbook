@@ -1,9 +1,25 @@
 import type { OrcaNode } from 'orca'
-import { Box, IconButton, read, Text } from 'orca'
+import { Box, IconButton, read, Spinner, Text } from 'orca'
 import { readChangeKey } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import { artifactStrip, changeDetails, groupsToggle } from './details'
 import type { ChangeListState } from './state'
+
+/**
+ * What a change's page shows in place of its details while the first read of the worktree's changes,
+ * or of its archive, hasn't answered since the panel showed: a busy indicator labeled "Reading
+ * changes", as the Active tab shows until its first read. Only a page the panel reopened (see
+ * `shownPage`) meets it: a list shows its changes, and so their pages, only once a read answered.
+ *
+ * Key: `<id>-reading`.
+ */
+export function changePageReading(id: string): OrcaNode {
+  return (
+    <Box key={`${id}-reading`} align="center" paddingY="md">
+      <Spinner label="Reading changes" />
+    </Box>
+  )
+}
 
 /**
  * The title row of the page of the change keyed `key` (see `changeKey`), which takes the main title's

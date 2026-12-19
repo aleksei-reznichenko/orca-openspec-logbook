@@ -16,6 +16,7 @@ import {
   openPage,
   readDashboard,
   reload,
+  remount,
   rootKeys,
   showAll,
   task,
@@ -241,5 +242,30 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
     'with or without artifacts'
   )
   assert.deepEqual(checkDashboard(`archive/${name}`), ['Archived', 'Tasks', 'Status'])
+  await done(view)
+})
+
+// The remembered page: a second mount with what the first persisted stands for the panel shown again
+// after being hidden, which Orca unloads, and for Orca restarted (see `remount`).
+
+test('shows the page again when the panel shows again, and goes back to the tab it was opened from', async () => {
+  let view = await mountWith([worker(3), change('add-view-switcher')])
+  await showAll(view)
+  await openPage(view, 'add-view-switcher')
+  view = await remount(view)
+  assert.equal(text(view, 'change-page-title'), 'add-view-switcher')
+  await view.press({ testId: 'change-page-back' })
+  assert.deepEqual(rootKeys(view), ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body'])
+  assert.deepEqual([view.find({ testId: 'tab-active' })?.props.current, text(view, 'tab-active')], [true, 'Todo'])
+  await done(view)
+})
+
+test('shows the list when the panel shows again after the person went back from the page', async () => {
+  let view = await mountWith([worker(3)])
+  await openPage(view, 'add-data-worker')
+  await view.press({ testId: 'change-page-back' })
+  view = await remount(view)
+  assert.equal(view.find({ testId: 'change-page-title' }), null)
+  assert.ok(view.find({ testId: 'changes-row-add-data-worker' }))
   await done(view)
 })

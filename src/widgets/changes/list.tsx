@@ -1,19 +1,18 @@
 import type { IconName, OrcaNode } from 'orca'
-import { Box, Button, Callout, EmptyState, IconButton, read, Separator, Spinner, set, Text } from 'orca'
+import { Box, Button, Callout, EmptyState, IconButton, read, Separator, Spinner, Text } from 'orca'
 import type { ListState } from '../../entities/change'
-import { changeKey, currentChange, currentGroup, readChangeKey, shownGroups } from '../../entities/change'
+import { changeKey, currentChange, currentGroup, isUnread, readChangeKey, shownGroups } from '../../entities/change'
 import type { Change, ChangesAnswer } from '../../shared/openspec'
-import { countBadge, indent, mutedLine, openBranchNodes, slot, treeNode } from '../../shared/ui'
+import { countBadge, mutedLine, openBranchNodes, slot, treeNode } from '../../shared/ui'
 import { changeDetails, chooseGroups, isOpen } from './details'
 import type { ChangeListState } from './state'
+import { chooseDetails } from './state'
 
-/**
- * The space before the open button that ends a change's row: 2px. An `xs` icon button draws its
- * 12px icon 6px in, and the open icon's left stroke starts 1px into that, so a count's progress line
- * ends 9px from the icon, about as far as the count's text ends from the line: 8px, plus the room a
- * digit keeps on its right.
- */
-const openGap = 2
+/** The space between an open change's last detail row and the divider that ends them, and after it: 4px. */
+const endSpace = 4
+
+/** The divider's box at the end of an open change's details: the space above the 1px line, then the line. */
+const endHeight = endSpace + 1
 
 /**
  * Whether a change shows its details: as the person last left them, otherwise only while it is the
@@ -37,16 +36,17 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
  * with how those draw.
  */
 function countThatFit(changes: readonly Change[], groupChoices: Readonly<Record<string, boolean>>): number {
-  // The panel around the rows takes less than 100, and a change's own row 18.
-  let room = 5000 - 500 - 100 - 18 * changes.length
+  // The panel around the rows takes less than 100, and a change's own row 16.
+  let room = 5000 - 500 - 100 - 16 * changes.length
   for (const [index, change] of changes.entries()) {
     const groups = shownGroups(change)
     const openGroups = groups.filter((group) => isOpen(groupChoices, change, group))
     const openTasks = openGroups.flatMap(({ tasks }) => tasks)
-    // 7 for each artifact's tab, 18 for each group and 13 for each task, and 16 for the rest: the
-    // boxes around the tabs, the groups button, the progress line and the divider at the end. Then the
-    // guides: the change's own, and each open group's (see `openBranchNodes`).
-    room -= 16 + 7 * change.artifacts.length + 18 * groups.length + 13 * openTasks.length
+    // 7 for each artifact's tab, 17 for each group and 13 for each task, and 18 for the rest: the
+    // boxes around the tabs, the open and groups buttons, the progress line, and the divider at the end
+    // with the space after it. Then the guides: the change's own, and each open group's (see
+    // `openBranchNodes`).
+    room -= 18 + 7 * change.artifacts.length + 17 * groups.length + 13 * openTasks.length
     room -= openBranchNodes * (1 + openGroups.length)
     if (room < 0) return Math.max(index, 1)
   }
@@ -114,13 +114,10 @@ export function changesToggle({
       size="xs"
       variant="ghost"
       onPress={() => {
-        set(state.detailChoices, {
-          ...read(state.detailChoices),
-          ...Object.fromEntries(changes.map((change) => [changeKey(change), opens(change)])),
-        })
+        chooseDetails(Object.fromEntries(changes.map((change) => [changeKey(change), opens(change)])))
         if (next === 'current' && current) {
           const group = currentGroup(current)
-          chooseGroups(state, current, (item) => item === group)
+          chooseGroups(current, (item) => item === group)
         }
       }}
     />
@@ -153,13 +150,16 @@ function emptyState(id: string, { icon, title, description, button, onPress }: E
  * The active changes or, with `archived`, the archived ones: a list holds one kind, never both. Each
  * is a 24px row, a branch of a tree (see `treeNode`): a details button at the left edge (a chevron
  * like a group's, right while closed and down while open), the change's name in 12px text, shortened
- * with an ellipsis when it is too long, and, at the right end, its task count, a small progress line
- * and, 2px on, an open button (see `openGap`). A change without tasks shows no count, and its name
- * ends 2px before the open button just the same. The details button shows the change's details (see
+ * with an ellipsis when it is too long, and, at the right edge, its task count and a small progress
+ * line. A change without tasks shows no count. The details button shows the change's details (see
  * `changeDetails`) under its row, with a guide, a line down from the middle of the button, beside
- * them; the open button calls `onOpen` with the change's key, to open the change's page. An open
+ * them. Their artifact strip ends with an open button, before the groups button, that calls `onOpen`
+ * with the change's key, to open the change's page; a change without artifacts gets a strip with its
+ * buttons alone, so its page can be opened too. While the details are hidden, so is the button. An open
  * change's details end with a divider, Orca's Separator, with 4px of space above and below it,
- * before the next change's row: the guide ends above it.
+ * before the next change's row. The divider is the last of the rows beside the guide, so the guide
+ * runs down to it and meets its left end: a corner, the divider running from the guide to the right
+ * edge.
  * The first incomplete change (see `currentChange`) starts with its details shown, and in them its
  * current group open, so the list opens on the work to do next. A change whose details the person
  * shows or hides stays that way; the others follow the work, so once a reload finds the current
@@ -178,8 +178,8 @@ function emptyState(id: string, { icon, title, description, button, onPress }: E
  * the rows' box; `<id>-row-<change>`, `<id>-details-<change>` and `<id>-open-<change>` for a change's
  * row, its details button and its open button; `<id>-count-<change>` for its count;
  * `<id>-children-<change>` and `<id>-guide-<change>` for the box under its row while its details
- * show and for the guide in it (see `treeNode`); `<id>-end-<change>` for the divider after its
- * details; the details' own keys, as `changeDetails` gives them; and `<id>-older` for the line about
+ * show and for the guide in it (see `treeNode`); `<id>-end-<change>` for the divider that ends its
+ * details, and `<id>-end-space-<change>` for the space after it; the details' own keys, as `changeDetails` gives them; and `<id>-older` for the line about
  * older archived changes.
  */
 export function changeList({
@@ -205,11 +205,10 @@ export function changeList({
   const openedListed = opened !== '' && readChangeKey(opened).archived === archived
   const choices = read(state.detailChoices)
 
-  // A change's row and, while they show, its details, its children in the tree, and the divider after
-  // them. The button that starts the row shows or hides the details, and the one that ends it, 2px
-  // after the count or the name (see `openGap`), opens the change's page. A change without tasks
-  // shows no count, but keeps the count's place: the count keeps its width before the open button,
-  // and an archived change's date its own at the left, when the name has to shorten.
+  // A change's row and, while they show, its details, its children in the tree, ending with the
+  // divider, and the space after it. The button that starts the row shows or hides the details, and
+  // the open button in the details' strip opens the change's page. A change without tasks shows no
+  // count; an archived change's date keeps its width at the left when the name has to shorten.
   const changeRows = (change: Change): OrcaNode[] => {
     const key = changeKey(change)
     const detailsOpen = showsDetails(choices, changes, change)
@@ -222,38 +221,42 @@ export function changeList({
             key: `${id}-details-${key}`,
             open: detailsOpen,
             label: `${detailsOpen ? 'Hide' : 'Show'} details for ${change.name}`,
-            onToggle: () => set(state.detailChoices, { ...read(state.detailChoices), [key]: !detailsOpen }),
+            onToggle: () => chooseDetails({ [key]: !detailsOpen }),
           },
         },
         prefix: date,
         text: name,
         trailing:
           change.totalTasks === 0 ? null : countBadge(`${id}-count-${key}`, change.completedTasks, change.totalTasks),
-        end: [
-          indent(openGap),
-          <IconButton
-            key={`${id}-open-${key}`}
-            icon="open-external"
-            label={`Open ${change.name}`}
-            tooltip="Open"
-            size="xs"
-            variant="ghost"
-            onPress={() => onOpen(key)}
-          />,
-        ],
         children: {
           key: `${id}-children-${key}`,
           guideKey: `${id}-guide-${key}`,
-          rows: ({ labelStart }) => changeDetails({ id, change, state, labelStart, countInset: openGap + slot }),
-        },
-      }),
-      ...(detailsOpen
-        ? [
-            <Box key={`${id}-end-${key}`} paddingY="xs">
+          // The divider ends the details beside the guide, so the guide runs down to it and turns into it.
+          rows: ({ labelStart }) => [
+            ...changeDetails({
+              id,
+              change,
+              state,
+              labelStart,
+              openButton: (
+                <IconButton
+                  key={`${id}-open-${key}`}
+                  icon="open-external"
+                  label={`Open ${change.name}`}
+                  tooltip="Open"
+                  size="xs"
+                  variant="ghost"
+                  onPress={() => onOpen(key)}
+                />
+              ),
+            }),
+            <Box key={`${id}-end-${key}`} height={endHeight} justify="end" shrink={false}>
               <Separator />
             </Box>,
-          ]
-        : []),
+          ],
+        },
+      }),
+      ...(detailsOpen ? [<Box key={`${id}-end-space-${key}`} height={endSpace} shrink={false} />] : []),
     ]
   }
 
@@ -306,7 +309,7 @@ export function changesContent({
   id,
   changes,
   archived,
-  list: { kind, older, error },
+  list,
   state,
   onOpen,
   reading,
@@ -323,7 +326,8 @@ export function changesContent({
   failed: string
   empty: EmptyList
 }): OrcaNode {
-  if (kind === undefined && error === '') {
+  const { kind, older, error } = list
+  if (isUnread(list)) {
     return (
       <Box key={`${id}-reading`} align="center" paddingY="md">
         <Spinner label={reading} />

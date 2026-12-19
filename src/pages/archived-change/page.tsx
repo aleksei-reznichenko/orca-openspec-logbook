@@ -1,12 +1,12 @@
 import type { OrcaNode } from 'orca'
 import { read } from 'orca'
-import { archiveDate, changeKey, panelData, statusLabel } from '../../entities/change'
+import { archiveDate, archiveListState, changeKey, isUnread, panelData, statusLabel } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import { splitArchiveName } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
 import { countLabel, dashboard, slot } from '../../shared/ui'
 import type { ChangeListState } from '../../widgets/changes'
-import { changePageArtifacts, changePageContent, changePageTitle } from '../../widgets/changes'
+import { changePageArtifacts, changePageContent, changePageReading, changePageTitle } from '../../widgets/changes'
 import { notFound } from './not-found'
 
 /**
@@ -40,7 +40,8 @@ function archivedChangeDashboard(change: Change): OrcaNode {
  * while the change is listed, its dashboard (see `archivedChangeDashboard`) and any artifacts it has (see
  * `changePageArtifacts`); and its content, which starts with its task groups (see
  * `changePageContent`), or a warning in its place while the last reload doesn't find the change (see
- * `notFound`).
+ * `notFound`), or a busy indicator while the worktree's archive hasn't been read yet (see
+ * `changePageReading`).
  */
 export function archivedChangePage({
   key,
@@ -60,6 +61,10 @@ export function archivedChangePage({
           ...(change.artifacts.length > 0 ? [changePageArtifacts({ id: 'change-page', change, state })] : []),
         ]
       : [],
-    body: change ? changePageContent({ id: 'change-page', change, state }) : notFound('change-page'),
+    body: change
+      ? changePageContent({ id: 'change-page', change, state })
+      : isUnread(archiveListState())
+        ? changePageReading('change-page')
+        : notFound('change-page'),
   }
 }

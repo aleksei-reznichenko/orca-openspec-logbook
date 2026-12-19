@@ -1,0 +1,94 @@
+import { read, set } from 'orca'
+import { assert, test } from 'orca/testing'
+import {
+  focusedWorktree,
+  panelMemory,
+  rememberChange,
+  rememberedScopes,
+  rememberOpened,
+  shownMemory,
+  shownScope,
+} from './memory'
+import { dataSource } from './source'
+
+/** Starts from nothing remembered, the sample changes showing and no worktree known. */
+function reset(): void {
+  set(panelMemory, { scopes: {}, recent: [] })
+  set(dataSource, 'sample')
+  set(focusedWorktree, undefined)
+}
+
+test('names the scope of the changes that show: the sample ones, or the focused worktree by its id or branch', () => {
+  reset()
+  assert.equal(read(shownScope), 'sample')
+  set(focusedWorktree, { id: 'wt-1', branch: 'main' })
+  assert.equal(read(shownScope), 'sample', "the worktree doesn't matter while the sample changes show")
+  set(dataSource, 'worktree')
+  assert.equal(read(shownScope), 'worktree:wt-1')
+  set(focusedWorktree, { branch: 'main' })
+  assert.equal(read(shownScope), 'worktree-branch:main', 'no id: its branch')
+  set(focusedWorktree, null)
+  assert.equal(read(shownScope), '', 'no worktree focused')
+  set(focusedWorktree, undefined)
+  assert.equal(read(shownScope), '', 'no context yet')
+})
+
+test("remembers a change's choices under the scope that shows, and forgets a change left with none", () => {
+  reset()
+  rememberChange('add-data-worker', (memory) => ({ ...memory, details: false }))
+  rememberChange('archive/2026-12-17-tidy-up', (memory) => ({ ...memory, groups: { '1. Work\n0': true } }))
+  rememberOpened('add-data-worker/proposal')
+  assert.deepEqual(read(shownMemory), {
+    changes: {
+      'add-data-worker': { details: false },
+      'archive/2026-12-17-tidy-up': { groups: { '1. Work\n0': true } },
+    },
+    opened: 'add-data-worker/proposal',
+  })
+  rememberChange('archive/2026-12-17-tidy-up', (memory) => ({ ...memory, details: undefined, tasks: [] }))
+  assert.deepEqual(
+    read(shownMemory).changes['archive/2026-12-17-tidy-up'],
+    { groups: { '1. Work\n0': true } },
+    'no field undefined or empty'
+  )
+  rememberChange('add-data-worker', (memory) => ({ ...memory, details: undefined }))
+  assert.deepEqual(Object.keys(read(shownMemory).changes), ['archive/2026-12-17-tidy-up'], 'no choice left: gone')
+
+  // Another scope holds its own choices, and the sample changes' stay as they were.
+  set(dataSource, 'worktree')
+  set(focusedWorktree, { id: 'wt-1', branch: 'main' })
+  assert.deepEqual(read(shownMemory), { changes: {}, opened: '' })
+  rememberChange('add-data-worker', () => ({ tasks: ['2:1'] }))
+  assert.deepEqual(read(shownMemory).changes, { 'add-data-worker': { tasks: ['2:1'] } })
+  assert.deepEqual(read(panelMemory).recent, ['worktree:wt-1', 'sample'])
+  set(dataSource, 'sample')
+  assert.deepEqual(Object.keys(read(shownMemory).changes), ['archive/2026-12-17-tidy-up'])
+})
+
+test('drops writes while no scope is known', () => {
+  reset()
+  set(dataSource, 'worktree')
+  rememberChange('add-data-worker', () => ({ details: true }))
+  rememberOpened('add-data-worker/tasks')
+  assert.deepEqual(read(panelMemory), { scopes: {}, recent: [] })
+})
+
+test(`remembers the ${rememberedScopes} scopes written last, and forgets the one written before them`, () => {
+  reset()
+  set(dataSource, 'worktree')
+  const ids = Array.from({ length: rememberedScopes + 1 }, (_, n) => `wt-${n}`)
+  for (const id of ids) {
+    set(focusedWorktree, { id, branch: 'main' })
+    rememberChange('add-data-worker', () => ({ details: true }))
+  }
+  const { scopes, recent } = read(panelMemory)
+  assert.equal(recent.length, rememberedScopes)
+  assert.deepEqual(recent[0], `worktree:wt-${rememberedScopes}`, 'the last written first')
+  assert.ok(!('worktree:wt-0' in scopes), 'the first forgotten')
+  assert.deepEqual(Object.keys(scopes).sort(), [...recent].sort())
+  // Writing an older scope again moves it to the front, and keeps it.
+  set(focusedWorktree, { id: 'wt-1', branch: 'main' })
+  rememberOpened('add-data-worker/tasks')
+  assert.equal(read(panelMemory).recent[0], 'worktree:wt-1')
+  assert.equal(read(panelMemory).recent.length, rememberedScopes)
+})

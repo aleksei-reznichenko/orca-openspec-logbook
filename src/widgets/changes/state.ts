@@ -1,29 +1,80 @@
-import type { Atom } from 'orca'
-import { atom } from 'orca'
+import type { ReadonlyAtom } from 'orca'
+import { derived, read } from 'orca'
+import type { ChangeMemory } from '../../entities/change'
+import { rememberChange, rememberChanges, rememberOpened, shownMemory } from '../../entities/change'
 
 /**
- * What a change list remembers: the artifact opened last, as `<change>/<artifact>`, the changes
- * whose details the person showed (true) or hid (false) themselves, by `<change>`, the task groups
- * the person opened (true) or collapsed (false) themselves, by `groupKey`, and the tasks showing
- * their details, as `<change>:<n>:<i>` for the ith task of the nth shown group. `<change>` is the
- * change's key (see `changeKey`), so an active and an archived change in folders of the same name
- * each keep their own. Changes missing from `detailChoices` follow the current change, and groups
- * missing from `groupChoices` the current group, so a list nobody has touched shows the work to do
- * next.
+ * What a change list remembers, read from the person's choices for the changes that show (see
+ * `shownMemory`), which last across panel runs and Orca restarts: the artifact opened last, as
+ * `<change>/<artifact>`, the changes whose details the person showed (true) or hid (false)
+ * themselves, by `<change>`, the task groups the person opened (true) or collapsed (false)
+ * themselves, by `<change>\n<title>\n<index>` (see `groupKey`), and the tasks showing their details,
+ * as `<change>:<n>:<i>` for the ith task of the nth shown group. `<change>` is the change's key (see
+ * `changeKey`), so an active and an archived change in folders of the same name each keep their own.
+ * Changes missing from `detailChoices` follow the current change, and groups missing from
+ * `groupChoices` the current group, so a list nobody has touched shows the work to do next.
+ *
+ * The list and the change pages share one, so a change shows the same choices in both. They change
+ * only through the functions below, which remember them.
  */
 export type ChangeListState = {
-  opened: Atom<string>
-  detailChoices: Atom<Readonly<Record<string, boolean>>>
-  groupChoices: Atom<Readonly<Record<string, boolean>>>
-  taskDetails: Atom<readonly string[]>
+  opened: ReadonlyAtom<string>
+  detailChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
+  groupChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
+  taskDetails: ReadonlyAtom<readonly string[]>
 }
 
-/** State for one change list, with nothing opened or chosen. Create it once, outside rendering. */
+/** The remembered changes, by key, with their choices. */
+const rememberedChanges = (): [string, ChangeMemory][] => Object.entries(read(shownMemory).changes)
+
+/** A change list's state, read from what the panel remembers. Create it once, outside rendering. */
 export function changeListState(): ChangeListState {
   return {
-    opened: atom(''),
-    detailChoices: atom<Readonly<Record<string, boolean>>>({}),
-    groupChoices: atom<Readonly<Record<string, boolean>>>({}),
-    taskDetails: atom<readonly string[]>([]),
+    opened: derived(() => read(shownMemory).opened),
+    detailChoices: derived(() =>
+      Object.fromEntries(
+        rememberedChanges().flatMap(([key, { details }]) => (details === undefined ? [] : [[key, details]]))
+      )
+    ),
+    groupChoices: derived(() =>
+      Object.fromEntries(
+        rememberedChanges().flatMap(([key, { groups = {} }]) =>
+          Object.entries(groups).map(([group, open]) => [`${key}\n${group}`, open])
+        )
+      )
+    ),
+    taskDetails: derived(() =>
+      rememberedChanges().flatMap(([key, { tasks = [] }]) => tasks.map((task) => `${key}:${task}`))
+    ),
   }
+}
+
+/** Shows (true) or hides (false) the details of each change in `choices`, by its key, as the person chose. */
+export function chooseDetails(choices: Readonly<Record<string, boolean>>): void {
+  rememberChanges(
+    Object.fromEntries(
+      Object.entries(choices).map(([key, details]) => [key, (memory: ChangeMemory) => ({ ...memory, details })])
+    )
+  )
+}
+
+/**
+ * Opens (true) or collapses (false) each group in `groups` of the change keyed `key`, by
+ * `<title>\n<index>`, as the person chose, and keeps its other groups as they were.
+ */
+export function chooseGroupStates(key: string, groups: Readonly<Record<string, boolean>>): void {
+  rememberChange(key, (memory) => ({ ...memory, groups: { ...memory.groups, ...groups } }))
+}
+
+/** Shows the details of the task `task`, as `<n>:<i>`, of the change keyed `key`, or hides them while they show. */
+export function toggleTaskDetails(key: string, task: string): void {
+  rememberChange(key, ({ tasks = [], ...memory }) => ({
+    ...memory,
+    tasks: tasks.includes(task) ? tasks.filter((item) => item !== task) : [...tasks, task],
+  }))
+}
+
+/** Reports the artifact `artifact` of the change keyed `key` as opened (see `opened`). */
+export function openArtifact(key: string, artifact: string): void {
+  rememberOpened(`${key}/${artifact}`)
 }

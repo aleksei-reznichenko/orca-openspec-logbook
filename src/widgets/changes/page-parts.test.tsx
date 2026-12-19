@@ -346,11 +346,11 @@ test('steps the groups from the title row: collapsed, then the first incomplete 
 
 test('goes back to the Changes view with its details as they were', async () => {
   const view = await mountWith([worker(3), change('update-readme', [group('1. Docs', task('1.1', false))])])
-  // The first incomplete change's details show from the start: the person hides them and shows the
-  // other change's.
+  // The first incomplete change's details show from the start: the person hides them, shows the
+  // other change's and opens it from the button in them.
   await view.press({ testId: 'changes-details-add-data-worker' })
   await view.press({ testId: 'changes-details-update-readme' })
-  await openPage(view, 'add-data-worker')
+  await view.press({ testId: 'changes-open-update-readme' })
 
   await view.press({ testId: 'change-page-back' })
   assert.deepEqual(
@@ -358,11 +358,11 @@ test('goes back to the Changes view with its details as they were', async () => 
     ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body'],
     'the title row, the tabs, the dashboard and the list are back'
   )
-  assert.ok(view.find({ testId: 'changes-artifacts-update-readme' }), 'a change whose details showed still shows them')
+  assert.ok(view.find({ testId: 'changes-artifacts-update-readme' }), 'the opened change still shows its details')
   assert.equal(
     view.find({ testId: 'changes-artifacts-add-data-worker' }),
     null,
-    'and the opened one is as it was, hidden'
+    'and the change whose details the person hid still hides them'
   )
   await done(view)
 })

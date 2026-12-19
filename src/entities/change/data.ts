@@ -1,15 +1,9 @@
 import { atom, plugin, read, set } from 'orca'
 import type { ArchiveAnswer, Change, ChangesAnswer } from '../../shared/openspec'
+import { changeKey } from './keys'
+import { forgetGone } from './memory'
 import { sampleArchivedChanges, sampleChanges } from './samples'
-
-/** Which changes the panel shows: the sample changes, or the focused worktree's. */
-export type DataSource = 'sample' | 'worktree'
-
-/**
- * The person's choice on the header's data switch, kept across panel runs and Orca restarts, so the
- * panel opens on the changes chosen last: the sample changes until the switch is first pressed.
- */
-export const dataSource = atom<DataSource>('dataSource', 'sample', { persist: 'plugin' })
+import { dataSource } from './source'
 
 /**
  * The active and archived changes the panel shows: the sample ones, or the focused worktree's while
@@ -57,7 +51,8 @@ const reasonOf = (error: unknown) => (error instanceof Error ? error.message : S
  * `worktreeData` and `panelData`. Each read is numbered, and its answer lands only while it is the
  * newest, so a read begun for a worktree no longer focused, or before a switch to the sample
  * changes, is dropped. A failed read keeps the changes the last read found, and its message shows
- * above them. It never rejects.
+ * above them. A read that finds the changes forgets the choices about active changes it no longer
+ * finds (see `forgetGone`). It never rejects.
  */
 export async function readWorktree(): Promise<void> {
   const number = ++newestRead
@@ -72,6 +67,7 @@ export async function readWorktree(): Promise<void> {
     return
   }
   if (number !== newestRead) return
+  if (answer.kind === 'changes') forgetGone({ found: answer.changes.map(changeKey), archived: false })
   set(panelData, { ...read(panelData), changes: answer.kind === 'changes' ? answer.changes : [] })
   set(worktreeData, { answer, reading: false, error: '', finished: read(worktreeData).finished + 1 })
 }
@@ -91,6 +87,7 @@ export async function readArchived(): Promise<void> {
   }
   if (number !== newestArchiveRead) return
   archiveReading = false
+  if (answer.kind === 'changes') forgetGone({ found: answer.changes.map(changeKey), archived: true })
   set(panelData, { ...read(panelData), archive: answer.kind === 'changes' ? answer.changes : [] })
   set(archiveData, { answer, error: '' })
 }
@@ -115,6 +112,11 @@ export function forgetWorktree(): void {
 
 /** What a list of changes can show: see `activeListState` and `archiveListState`. */
 export type ListState = { kind?: ChangesAnswer['kind']; older: number; error: string }
+
+/** Whether a list's changes haven't been read yet: no read has answered, nor failed. */
+export function isUnread({ kind, error }: ListState): boolean {
+  return kind === undefined && error === ''
+}
 
 /**
  * What is known of the active changes: the kind of answer the last read that worked gave, or undefined

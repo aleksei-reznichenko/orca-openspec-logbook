@@ -1,12 +1,22 @@
 import { mock } from 'node:test'
-import { set } from 'orca'
+import { read, set } from 'orca'
 import type { MockRequests, MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, hostError, mockHost, mount, test } from 'orca/testing'
-import { changeKey, panelData, sampleArchivedChanges } from '../entities/change'
+import type { PanelMemory } from '../entities/change'
+import { changeKey, panelData, sampleArchivedChanges, shownScope } from '../entities/change'
 import * as panel from '../panel'
 import { refreshing } from '../shared/lib'
 import type { ArchiveAnswer, Change, ChangesAnswer } from '../shared/openspec'
-import { sampleTodo } from '../testing'
+import {
+  detailsShown,
+  openGroups,
+  openPage,
+  pressChevron,
+  pressDetails,
+  sampleTodo,
+  scopeMemory,
+  worker,
+} from '../testing'
 
 /** A change with its counts only: no artifacts and no task groups. */
 function summary(name: string, completedTasks: number, totalTasks: number): Change {
@@ -241,9 +251,9 @@ test("draws the component gallery over a change's page and back", async () => {
   await view.unmount()
 })
 
-/** A focused workspace as Orca describes it. */
+/** A focused workspace as Orca describes it, with an id of its own, from its branch. */
 function workspace(displayName: string, branch = `aleksei/${displayName || 'unnamed'}`) {
-  return { context: { workspaceId: 'workspace-1', branch, displayName, terminals: [] } }
+  return { context: { workspaceId: `workspace-${branch}`, branch, displayName, terminals: [] } }
 }
 
 /** The keys of the panel root's children. */
@@ -318,6 +328,27 @@ test('names the focused worktree on the main layout while its changes show: "Wor
   await view.unmount()
 })
 
+test('remembers choices for the focused worktree by its id, following each context from the first', async () => {
+  const host = mockHost({ requests: { 'openspec.changes': changesAnswer('add-view-switcher') } })
+  const view = await mount(panel, { host, persisted: { plugin: { dataSource: 'worktree' } } })
+  assert.equal(read(shownScope), '', 'no context yet: no scope')
+  await view.emit('workspace.changed', workspace('main'))
+  assert.equal(read(shownScope), 'worktree:workspace-aleksei/main', 'the first context')
+  await view.emit('workspace.changed', workspace('show-actual-changes'))
+  assert.equal(read(shownScope), 'worktree:workspace-aleksei/show-actual-changes')
+  // A context without an id, from an Orca older than its host API 1.7: the worktree by its branch.
+  await view.emit('workspace.changed', { context: { branch: 'aleksei/old', displayName: 'old', terminals: [] } })
+  assert.equal(read(shownScope), 'worktree-branch:aleksei/old')
+  await view.emit('workspace.changed', { context: null })
+  assert.equal(read(shownScope), '', 'no worktree focused')
+  // The sample changes have a scope of their own, whatever worktree is focused.
+  await view.emit('workspace.changed', workspace('main'))
+  await view.press({ testId: 'data-switch' })
+  assert.equal(read(shownScope), 'sample')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
 // The data switch, and the focused worktree's changes it shows (the panel-data capability).
 
 /** The worker's answer listing changes of the given names, each with 1 of its 2 tasks checked. */
@@ -359,12 +390,12 @@ async function redrawn(view: TestPanel): Promise<void> {
   await drawn()
 }
 
-/** The changes listed, by key, in order: each row ends with a button that opens its change. */
+/** The changes listed, by key, in order: each row starts with a button that shows its change's details. */
 function listed(view: TestPanel): string[] {
-  const open = 'changes-open-'
+  const details = 'changes-details-'
   return view
     .findAll({ type: 'IconButton' })
-    .flatMap(({ key }) => (key?.startsWith(open) ? [key.slice(open.length)] : []))
+    .flatMap(({ key }) => (key?.startsWith(details) ? [key.slice(details.length)] : []))
 }
 
 /** The spinners drawn, by label: "Reading changes" in the body, "Refreshing" in the header. */
@@ -446,18 +477,29 @@ test('opens on the changes the person chose last, across panel runs', async () =
   await again.unmount()
 })
 
-test("closes a change's page when the data switch is pressed, showing the other changes", async () => {
+test("keeps each set of changes' page through the data switch, showing the other changes' own", async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
   const view = await mount(panel, { host })
+  await view.emit('workspace.changed', workspace('main'))
+  const title = () => view.find({ testId: 'change-page-title' })?.text ?? null
+  const pressSwitch = async () => {
+    await view.press({ testId: 'data-switch' })
+    await view.settled()
+  }
   await view.press({ testId: 'changes-open-add-data-worker' })
-  assert.equal(view.find({ testId: 'change-page-title' })?.text, 'add-data-worker')
-  await view.press({ testId: 'data-switch' })
-  assert.equal(view.find({ testId: 'change-page-title' }), null, 'the page closes')
+  assert.equal(title(), 'add-data-worker')
+  await pressSwitch()
+  assert.equal(title(), null, 'no page left open for them')
   assert.deepEqual(listed(view), ['show-actual-changes'], "the worktree's changes show")
   await view.press({ testId: 'changes-open-show-actual-changes' })
-  await view.press({ testId: 'data-switch' })
-  assert.equal(view.find({ testId: 'change-page-title' }), null)
-  assert.deepEqual(listed(view), sampleTodo)
+  await pressSwitch()
+  assert.equal(title(), 'add-data-worker', "the sample changes' page again")
+  await pressSwitch()
+  assert.equal(title(), 'show-actual-changes', "the worktree's page again")
+  await view.press({ testId: 'change-page-back' })
+  await pressSwitch()
+  await pressSwitch()
+  assert.deepEqual([title(), listed(view)], [null, ['show-actual-changes']], 'closed by going back')
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -652,7 +694,7 @@ function answersInTurn<T = ChangesAnswer>() {
   }
 }
 
-test('reads the newly focused worktree\'s changes at once, closing an open page, with "Reading changes" until they land', async () => {
+test('reads the newly focused worktree\'s changes at once, in place of the last one\'s page, with "Reading changes" until they land', async () => {
   const worker = answersInTurn()
   const mounting = mountOnWorktree(worker.answer)
   await drawn()
@@ -666,7 +708,7 @@ test('reads the newly focused worktree\'s changes at once, closing an open page,
 
   const focusing = view.emit('workspace.changed', workspace('main'))
   await drawn()
-  assert.equal(view.find({ testId: 'change-page-title' }), null, 'the page closes')
+  assert.equal(view.find({ testId: 'change-page-title' }), null, 'no page left open in "main"')
   assert.deepEqual([spinners(view), listed(view), requests(view).length], [['Reading changes'], [], 2])
   worker.land(1, changesAnswer('add-main-only'))
   await focusing
@@ -695,6 +737,123 @@ test('drops a read that lands after another worktree is focused', async () => {
   worker.land(1, changesAnswer('show-actual-changes', 'late-change'))
   await Promise.all([refreshing, focusing])
   assert.deepEqual([listed(view), requests(view).length], [['add-main-only'], 3], 'the late read changes nothing')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test("keeps each worktree's choices apart, by its id, and the sample changes' apart from them", async () => {
+  // Both worktrees hold "add-data-worker", whose current group is the second.
+  const view = await mountOnWorktree({ kind: 'changes', changes: [worker()] })
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [2])
+  await pressChevron(view, 'add-data-worker', 2)
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'collapsed in "main"')
+
+  await view.emit('workspace.changed', workspace('show-actual-changes'))
+  await view.settled()
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [2], 'open in the other, as the current group')
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'collapsed again in "main"')
+
+  // The sample changes' choices are their own: hiding the sample "add-data-worker"'s details leaves the
+  // worktree's change of that name, its current change, showing them.
+  await view.press({ testId: 'data-switch' })
+  assert.equal(detailsShown(view, 'add-data-worker'), true)
+  await pressDetails(view, 'add-data-worker')
+  assert.equal(detailsShown(view, 'add-data-worker'), false)
+  await view.press({ testId: 'data-switch' })
+  await view.settled()
+  assert.equal(detailsShown(view, 'add-data-worker'), true, "the worktree's")
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'with its group as the person left it')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+/** A host whose worker answers with the active change "show-actual-changes" and one archived change. */
+const withArchive = () =>
+  mockHost({
+    requests: {
+      'openspec.changes': changesAnswer('show-actual-changes'),
+      'openspec.archive': archiveAnswer(['2026-12-17-load-changes']),
+    },
+  })
+
+/** Unmounts the panel and mounts it again with what it persisted, on a new host, as after a restart. */
+async function restart(view: TestPanel): Promise<TestPanel> {
+  const { plugin } = view.persisted
+  await view.unmount()
+  return mount(panel, { host: withArchive(), persisted: { plugin } })
+}
+
+test("reopens a worktree's change page after a restart, with that worktree focused or once it is", async () => {
+  const key = 'archive/2026-12-17-load-changes'
+  let view = await mountOnWorktree(changesAnswer(), { host: withArchive() })
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  await showTab(view, 'archived')
+  await view.settled()
+  await openPage(view, key)
+  assert.equal(view.find({ testId: 'change-page-title' })?.text, 'load-changes')
+
+  // The same worktree focused: the page shows again once Orca names it.
+  view = await restart(view)
+  assert.equal(view.find({ testId: 'change-page-title' }), null, 'no worktree known yet')
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  assert.equal(view.find({ testId: 'change-page-title' })?.text, 'load-changes')
+
+  // Another worktree focused: its Changes view, and focusing "main" later brings the page back.
+  view = await restart(view)
+  await view.emit('workspace.changed', workspace('show-actual-changes'))
+  await view.settled()
+  assert.equal(view.find({ testId: 'change-page-title' }), null)
+  assert.equal(
+    view.find({ testId: 'tab-active' })?.props.current,
+    true,
+    'the Changes view, on Active: no tab chosen there'
+  )
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  assert.equal(view.find({ testId: 'change-page-title' })?.text, 'load-changes', 'the page left open there')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test("keeps each worktree's page through focus changes, until the person goes back", async () => {
+  const view = await mountOnWorktree(changesAnswer('show-actual-changes'))
+  const title = () => view.find({ testId: 'change-page-title' })?.text ?? null
+  const focus = async (name: string) => {
+    await view.emit('workspace.changed', workspace(name))
+    await view.settled()
+  }
+  await focus('main')
+  await openPage(view, 'show-actual-changes')
+  await focus('show-actual-changes')
+  assert.deepEqual(
+    [title(), listed(view)],
+    [null, ['show-actual-changes']],
+    'its Changes view: no page left open there'
+  )
+  await focus('main')
+  assert.equal(title(), 'show-actual-changes', 'the page left open in "main"')
+  await view.press({ testId: 'change-page-back' })
+  await focus('show-actual-changes')
+  await focus('main')
+  assert.equal(title(), null, 'closed by going back')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('keeps a page opened before Orca named the worktree once it does', async () => {
+  const view = await mountOnWorktree(changesAnswer('show-actual-changes'))
+  await view.settled()
+  await openPage(view, 'show-actual-changes')
+  await view.emit('workspace.changed', workspace('main'))
+  assert.equal(view.find({ testId: 'change-page-title' })?.text, 'show-actual-changes')
+  const { memory } = view.persisted.plugin as { memory: PanelMemory }
+  assert.equal(memory.scopes['worktree:workspace-aleksei/main']?.page, 'show-actual-changes')
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -761,7 +920,13 @@ async function mountWithArchive(
   const view = await mount(panel, {
     ...options,
     host,
-    persisted: { plugin: { dataSource: 'worktree', shownTab: tab } },
+    persisted: {
+      plugin: {
+        dataSource: 'worktree',
+        shownTab: tab,
+        ...scopeMemory({ tab }, 'worktree:workspace-aleksei/show-actual-changes', 'worktree:workspace-aleksei/main'),
+      },
+    },
   })
   await view.emit('workspace.changed', workspace('show-actual-changes'))
   return view
@@ -960,7 +1125,10 @@ test("shows the worktree's archived changes in place of the sample ones after a 
   const changes = answersInTurn()
   const archive = answersInTurn<ArchiveAnswer>()
   const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
-  const view = await mount(panel, { host, persisted: { plugin: { shownTab: 'archived' } } })
+  const view = await mount(panel, {
+    host,
+    persisted: { plugin: { shownTab: 'archived', ...scopeMemory({ tab: 'archived' }, 'sample') } },
+  })
   const samples = sampleArchivedChanges.map(changeKey)
   assert.deepEqual([bodyLines(view), requests(view)], [samples, []], 'nothing read for the sample changes')
 
@@ -1057,9 +1225,10 @@ test('drops late reads also when no new ones follow them', async () => {
   changes.land(2, changesAnswer('late-change'))
   archive.land(2, archiveAnswer(['2026-12-17-late']))
   await Promise.all([reloading, switching])
-  assert.deepEqual(bodyLines(view), sampleArchivedChanges.map(changeKey))
-  await showTab(view, 'active')
+  // On Active, as no tab was chosen for them.
   assert.deepEqual(bodyLines(view), sampleTodo)
+  await showTab(view, 'archived')
+  assert.deepEqual(bodyLines(view), sampleArchivedChanges.map(changeKey))
   assert.equal(requests(view).length, 6, 'and nothing was read for them')
   assert.deepEqual(view.errors, [])
   await view.unmount()
@@ -1159,7 +1328,10 @@ test('shows what it knows of the archive alone when the first read of the active
   const changes = answersInTurn()
   const archive = answersInTurn<ArchiveAnswer>()
   const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
-  const view = await mount(panel, { host, persisted: { plugin: { shownTab: 'archived' } } })
+  const view = await mount(panel, {
+    host,
+    persisted: { plugin: { shownTab: 'archived', ...scopeMemory({ tab: 'archived' }, 'sample') } },
+  })
   // Each case switches to the worktree's changes, whose first reads start over, and back.
   const cases: [(n: number) => void, string][] = [
     [(n) => archive.fail(n, archiveDenied), "Couldn't read archived changes"],
@@ -1454,4 +1626,252 @@ test('stops the heartbeat when the panel closes', async () => {
     beat(12)
     assert.equal(requests(view).length, 1)
   })
+})
+
+// A reopened change's page waits for the first read of the worktree's changes.
+
+test('shows "Reading changes" on a reopened page until the first read lands, then its details or the warning', async () => {
+  await withHeartbeats(async (beat) => {
+    const scope = 'worktree:workspace-aleksei/main'
+    for (const [found, shows] of [
+      [true, 'details'],
+      [false, 'warning'],
+    ] as const) {
+      const worker = answersInTurn()
+      const host = mockHost({ requests: { 'openspec.changes': worker.answer } })
+      // As after a restart with the page of "show-actual-changes" of "main" open, the panel hidden.
+      const view = await mount(panel, {
+        host,
+        visible: false,
+        persisted: { plugin: { dataSource: 'worktree', ...scopeMemory({ page: 'show-actual-changes' }, scope) } },
+      })
+      await view.emit('workspace.changed', workspace('main'))
+      assert.equal(view.find({ testId: 'change-page-title' })?.text, 'show-actual-changes')
+      assert.deepEqual(spinners(view), ['Reading changes'], 'no warning before the first read')
+      assert.equal(view.find({ testId: 'change-page-gone' }), null)
+      await view.setVisible(true)
+      beat()
+      await drawn()
+      assert.deepEqual([spinners(view), requests(view)], [['Reading changes'], ['openspec.changes']], 'while it reads')
+      worker.land(0, found ? changesAnswer('show-actual-changes') : changesAnswer('add-main-only'))
+      await view.settled()
+      assert.deepEqual(spinners(view), [])
+      if (shows === 'details') assert.ok(view.find({ testId: 'change-page-dashboard' }), 'its dashboard and details')
+      else assert.equal(view.find({ testId: 'change-page-gone' })?.props.title, 'No longer active')
+      assert.deepEqual(view.errors, [])
+      await view.unmount()
+    }
+  })
+})
+
+test('shows "Reading changes" on a reopened archived page until the archive is first read', async () => {
+  await withHeartbeats(async (beat) => {
+    const changes = answersInTurn()
+    const archive = answersInTurn<ArchiveAnswer>()
+    const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
+    const key = 'archive/2026-12-17-tidy-up'
+    const view = await mount(panel, {
+      host,
+      visible: false,
+      persisted: {
+        plugin: {
+          dataSource: 'worktree',
+          shownTab: 'archived',
+          ...scopeMemory({ tab: 'archived', page: key }, 'worktree:workspace-aleksei/main'),
+        },
+      },
+    })
+    await view.emit('workspace.changed', workspace('main'))
+    assert.equal(view.find({ testId: 'change-page-title' })?.text, 'tidy-up')
+    assert.deepEqual(spinners(view), ['Reading changes'])
+    await view.setVisible(true)
+    beat()
+    await drawn()
+    changes.land(0, changesAnswer('show-actual-changes'))
+    await drawn()
+    assert.deepEqual(spinners(view), ['Reading changes'], 'the active changes alone: still reading the archive')
+    archive.land(0, archiveAnswer(['2026-12-17-tidy-up']))
+    await view.settled()
+    assert.deepEqual(spinners(view), [])
+    assert.ok(view.find({ testId: 'change-page-dashboard' }))
+    assert.deepEqual(view.errors, [])
+    await view.unmount()
+  })
+})
+
+// Forgetting the choices about changes a read no longer finds.
+
+/**
+ * Mounts the panel on the focused worktree "main", its worker answering each read with what `answers`
+ * holds then, or failing with its message, for the test to change between reads (see `refresh`).
+ */
+async function mountOnMain(answers: { changes: ChangesAnswer | string; archive?: ArchiveAnswer }) {
+  const host = mockHost({
+    requests: {
+      'openspec.changes': () => {
+        if (typeof answers.changes === 'string') throw hostError('action_failed', answers.changes)
+        return answers.changes
+      },
+      'openspec.archive': () => answers.archive ?? archiveAnswer([]),
+    },
+  })
+  const view = await mount(panel, { host, persisted: { plugin: { dataSource: 'worktree' } } })
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  return view
+}
+
+/** Reads the worktree's changes again, as a press on Refresh does. */
+const refresh = (view: TestPanel) => view.press({ role: 'button', label: 'Refresh' })
+
+test('forgets the choices about a change a read no longer finds, so it follows the current group when it comes back', async () => {
+  const answers: { changes: ChangesAnswer | string } = { changes: { kind: 'changes', changes: [worker()] } }
+  const view = await mountOnMain(answers)
+  await pressChevron(view, 'add-data-worker', 2)
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [])
+  answers.changes = changesAnswer('show-actual-changes')
+  await refresh(view)
+  answers.changes = { kind: 'changes', changes: [worker()] }
+  await refresh(view)
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [2], 'the current group, open')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('forgets nothing on a failed read, or on one that finds nowhere to read from', async () => {
+  const answers: { changes: ChangesAnswer | string } = { changes: { kind: 'changes', changes: [worker()] } }
+  const view = await mountOnMain(answers)
+  await pressChevron(view, 'add-data-worker', 2)
+  for (const missing of ["Couldn't read openspec/changes", { kind: 'no-openspec' } as const]) {
+    answers.changes = missing
+    await refresh(view)
+    answers.changes = { kind: 'changes', changes: [worker()] }
+    await refresh(view)
+    assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'still collapsed')
+  }
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test("forgets an archived change's choices by the archive's reads alone", async () => {
+  const key = 'archive/2026-12-17-tidy-up'
+  const answers = { changes: changesAnswer('show-actual-changes'), archive: archiveAnswer(['2026-12-17-tidy-up']) }
+  const view = await mountOnMain(answers)
+  /** Whether the archived change's details show: its strip, under its row. */
+  const shown = () => view.find({ testId: `changes-artifacts-${key}` }) !== null
+  await showTab(view, 'archived')
+  await view.settled()
+  await pressDetails(view, key)
+  assert.equal(shown(), true)
+  await showTab(view, 'active')
+  // Reads of the active changes alone, which never list an archived change.
+  await refresh(view)
+  await refresh(view)
+  await showTab(view, 'archived')
+  await view.settled()
+  assert.equal(shown(), true, 'still shown')
+  // The archive read without it forgets it.
+  answers.archive = archiveAnswer(['2026-12-16-other'])
+  await refresh(view)
+  answers.archive = archiveAnswer(['2026-12-17-tidy-up'])
+  await refresh(view)
+  assert.equal(shown(), false, 'hidden, as an archived change starts')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test("keeps the choices about the change whose page shows, through a read that doesn't find it", async () => {
+  const answers: { changes: ChangesAnswer | string } = { changes: { kind: 'changes', changes: [worker()] } }
+  const view = await mountOnMain(answers)
+  await openPage(view, 'add-data-worker')
+  await view.press({ testId: 'change-page-chevron-add-data-worker:2' })
+  answers.changes = changesAnswer('show-actual-changes')
+  await refresh(view)
+  assert.equal(view.find({ testId: 'change-page-gone' })?.props.title, 'No longer active')
+  answers.changes = { kind: 'changes', changes: [worker()] }
+  await refresh(view)
+  assert.equal(view.find({ testId: 'change-page-gone' }), null, 'back')
+  await view.press({ testId: 'change-page-back' })
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'its group as the person left it')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+// The tab for each set of changes.
+
+/** The tab that shows. */
+const currentTab = (view: TestPanel) =>
+  (['active', 'archived', 'specs'] as const).find((tab) => view.find({ testId: `tab-${tab}` })?.props.current)
+
+/** How many times the panel asked for the archive. */
+const archiveReads = (view: TestPanel) => requests(view).filter((method) => method === 'openspec.archive').length
+
+test('keeps the tab chosen last for each worktree, Active where none was chosen, and reads its archive on focus', async () => {
+  const view = await mountOnWorktree(changesAnswer('show-actual-changes'), { host: withArchive() })
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  await showTab(view, 'archived')
+  await view.settled()
+  await view.emit('workspace.changed', workspace('show-actual-changes'))
+  await view.settled()
+  assert.equal(currentTab(view), 'active', 'no tab chosen there yet')
+  await showTab(view, 'specs')
+  const reads = archiveReads(view)
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  assert.deepEqual([currentTab(view), archiveReads(view)], ['archived', reads + 1], 'its archive read at once')
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-17-load-changes'])
+  await view.emit('workspace.changed', workspace('show-actual-changes'))
+  await view.settled()
+  assert.equal(currentTab(view), 'specs')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test("keeps the sample changes' tab apart from the worktree's", async () => {
+  const view = await mount(panel, { host: withArchive() })
+  await view.emit('workspace.changed', workspace('main'))
+  await showTab(view, 'archived')
+  await view.press({ testId: 'data-switch' })
+  await view.settled()
+  assert.equal(currentTab(view), 'active', "no tab chosen for the worktree's changes")
+  await view.press({ testId: 'data-switch' })
+  assert.deepEqual([currentTab(view), bodyLines(view)], ['archived', sampleArchivedChanges.map(changeKey)])
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test("opens on the tab chosen last anywhere until Orca names the worktree, then on the worktree's own", async () => {
+  // The tab chosen last was Active, in another worktree; this one's is Archived.
+  const host = withArchive()
+  const view = await mount(panel, {
+    host,
+    persisted: {
+      plugin: {
+        dataSource: 'worktree',
+        shownTab: 'active',
+        ...scopeMemory({ tab: 'archived' }, 'worktree:workspace-aleksei/main'),
+      },
+    },
+  })
+  assert.deepEqual([currentTab(view), requests(view)], ['active', ['openspec.changes']])
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  assert.deepEqual([currentTab(view), archiveReads(view)], ['archived', 1], 'its archive read at once')
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-17-load-changes'])
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('remembers a tab pressed before Orca names the worktree for that worktree', async () => {
+  const view = await mountOnWorktree(changesAnswer('show-actual-changes'), { host: withArchive() })
+  await showTab(view, 'specs')
+  await view.emit('workspace.changed', workspace('main'))
+  assert.equal(currentTab(view), 'specs')
+  await view.emit('workspace.changed', workspace('show-actual-changes'))
+  assert.equal(currentTab(view), 'active')
+  await view.emit('workspace.changed', workspace('main'))
+  assert.equal(currentTab(view), 'specs')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
 })

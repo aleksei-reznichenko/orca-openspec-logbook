@@ -173,7 +173,7 @@ While the worktree's changes show and the panel is visible, the panel SHALL read
 - **THEN** the panel reads nothing from the worktree
 
 ### Requirement: Following the focused worktree
-While the worktree's changes show, when Orca focuses another worktree the panel SHALL close an open change's page and read the newly focused worktree's changes at once, showing the busy indicator of the first read until that read finishes. A read that started before the focus moved SHALL not replace the newly focused worktree's changes.
+While the worktree's changes show, when Orca focuses another worktree the panel SHALL show the change's page left open in the newly focused worktree, or its Changes view when none was (see the `change-page` requirement "Remembered change page"), and read the newly focused worktree's changes at once, showing the busy indicator of the first read until that read finishes. A read that started before the focus moved SHALL not replace the newly focused worktree's changes.
 
 #### Scenario: Another worktree focused
 - **GIVEN** the Active tab lists the changes of the worktree "show-actual-changes"
@@ -187,9 +187,14 @@ While the worktree's changes show, when Orca focuses another worktree the panel 
 - **THEN** the Changes view doesn't show the changes of "show-actual-changes"
 
 #### Scenario: An open page
-- **GIVEN** the page of a change in "show-actual-changes" shows
+- **GIVEN** the page of a change in "show-actual-changes" shows, and no page was left open in "main"
 - **WHEN** Orca focuses "main"
-- **THEN** the page closes and the Changes view shows
+- **THEN** the page no longer shows, and the Changes view of "main" shows
+
+#### Scenario: Back to a worktree with a page left open
+- **GIVEN** the page of a change in "show-actual-changes" showed when Orca focused "main"
+- **WHEN** Orca focuses "show-actual-changes" again
+- **THEN** the page of that change shows
 
 #### Scenario: Sample changes showing
 - **GIVEN** the sample changes show, with a sample change's page open
@@ -210,14 +215,14 @@ When a read of the worktree's active changes fails, the Active tab SHALL show a 
 - **WHEN** the next read works
 - **THEN** the warning goes
 
-### Requirement: Switching closes the change's page
-Pressing the data switch while a change's page shows SHALL close the page and show the Changes view with the other changes.
+### Requirement: Switching keeps each set's page
+Pressing the data switch SHALL show the other changes with the change's page left open for them, if any, and the Changes view otherwise. The page that showed before the switch SHALL show again when the person switches back.
 
 #### Scenario: Switching from a page
-- **GIVEN** the page of the sample change "add-data-worker" shows
+- **GIVEN** the page of the sample change "add-data-worker" shows, and no page was left open for the worktree's changes
 - **WHEN** the person presses the data switch
-- **THEN** the page closes
-- **AND** the Changes view shows the worktree's changes
+- **THEN** the page no longer shows, and the Changes view shows the worktree's changes
+- **AND** pressing the data switch again shows the page of "add-data-worker"
 
 ### Requirement: Reading the archived changes
 While the worktree's changes show, the Archived tab SHALL list one archived change per folder in the focused worktree's `openspec/changes/archive` folder, leaving out folders whose names start with a dot, as `openspec list --archived` does. An archived change's task counts, groups, tasks and artifacts SHALL come from its files, as an active change's do.

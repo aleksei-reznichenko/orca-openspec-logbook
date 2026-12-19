@@ -12,6 +12,11 @@ export type StripTab = {
   onPress: () => void
 }
 
+/** The room the strip keeps at its right end for `buttons` buttons: the divider, 4px from each side, then the buttons, 4px apart. */
+function endWidth(buttons: number): number {
+  return 4 + 1 + 4 + buttons * slot + Math.max(0, buttons - 1) * 4
+}
+
 /**
  * A strip of tabs, `inset` in, with `paddingY` above and below: a pressable list row each, all on one
  * row, each as wide as its name needs plus an equal share of the room left, and its name centred in
@@ -24,10 +29,12 @@ export type StripTab = {
  * name left to itself would shrink to 12px and lose the bottom of its letters. That box is as wide as
  * the name but never wider than the row, so a long name still shortens.
  *
- * `end` is an `xs` icon button for the strip's right end. A vertical divider, a 1px line as tall as
- * the tabs, comes between the last tab and it, 4px from each. While `end` is null, there is no
- * divider either, but their room stays empty, so the tabs keep their places when the button comes or
- * goes.
+ * `end` holds the `xs` icon buttons for the strip's right end, 4px apart, each in a 24px place of its
+ * own. A vertical divider, a 1px line as tall as the tabs, comes between the last tab and them, 4px
+ * from each. A null button leaves its place empty, so the others keep theirs; while all of them are
+ * null, there is no divider either, but their room stays empty, so the tabs keep their places when
+ * the buttons come or go. A strip without tabs draws its buttons alone, at the right end, with no
+ * divider.
  *
  * The panel's own tabs and a change's artifacts (see `artifactStrip`) are both drawn by it, so they
  * look the same. Keys: `key` for the strip, and each tab's own.
@@ -41,7 +48,7 @@ export function tabStrip({
 }: {
   key: string
   tabs: readonly StripTab[]
-  end: OrcaNode
+  end: readonly OrcaNode[]
   inset?: number
   paddingY?: BoxProps['paddingY']
 }): OrcaNode {
@@ -67,9 +74,13 @@ export function tabStrip({
           </Box>
         ))}
       </Box>
-      <Box direction="row" justify="end" gap="xs" width={4 + 1 + 4 + slot} height={slot} shrink={false}>
-        {end ? <Separator orientation="vertical" /> : null}
-        {end}
+      <Box direction="row" justify="end" gap="xs" width={endWidth(end.length)} height={slot} shrink={false}>
+        {end.some(Boolean)
+          ? [
+              ...(tabs.length > 0 ? [<Separator orientation="vertical" />] : []),
+              ...end.map((button) => button ?? <Box width={slot} shrink={false} />),
+            ]
+          : []}
       </Box>
     </Box>
   )

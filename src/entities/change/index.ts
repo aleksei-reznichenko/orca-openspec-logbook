@@ -3,9 +3,9 @@ export {
   activeListState,
   archiveListState,
   archiveReadRunning,
-  dataSource,
   dropReads,
   forgetWorktree,
+  isUnread,
   panelData,
   readArchived,
   readWorktree,
@@ -13,5 +13,21 @@ export {
 } from './data'
 export { changeKey, readChangeKey } from './keys'
 export { archiveDate, statusLabel } from './labels'
+export type { ChangeMemory, FocusedWorktree, PanelMemory, ScopeMemory } from './memory'
+export {
+  focusedWorktree,
+  panelMemory,
+  placeOpenPage,
+  rememberChange,
+  rememberChanges,
+  rememberedScopes,
+  rememberOpened,
+  rememberTab,
+  shownMemory,
+  shownPage,
+  shownScope,
+  showPage,
+} from './memory'
 export { currentChange, currentGroup, hasTasksLeft, isDone, shownGroups, taskCounts } from './progress'
 export { sampleArchivedChanges, sampleChanges } from './samples'
+export { dataSource } from './source'

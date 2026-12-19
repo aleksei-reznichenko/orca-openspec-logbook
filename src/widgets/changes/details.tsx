@@ -1,12 +1,11 @@
-import type { Atom, BoxProps, OrcaNode } from 'orca'
-import { Box, IconButton, read, set } from 'orca'
+import type { BoxProps, OrcaNode } from 'orca'
+import { Box, IconButton, read } from 'orca'
 import { changeKey, currentGroup, shownGroups } from '../../entities/change'
 import type { Change, Task, TaskGroup } from '../../shared/openspec'
 import {
   childInset,
   countBadge,
   expanderTooltip,
-  indent,
   markWidth,
   mutedLine,
   progressRow,
@@ -15,15 +14,21 @@ import {
   treeNode,
 } from '../../shared/ui'
 import type { ChangeListState } from './state'
+import { chooseGroupStates, openArtifact, toggleTaskDetails } from './state'
 
 /**
- * Keys a group by its change and title, so a choice survives groups added or removed above it. A
- * title that several groups share also takes the group's place among them (0 for the first), so
- * each of those groups keeps its own choice.
+ * Names a group among its change's by its title, as `<title>\n<index>`, so a choice survives groups
+ * added or removed above it. A title that several groups share also takes the group's place among
+ * them (0 for the first), so each of those groups keeps its own choice.
  */
-function groupKey(change: Change, group: TaskGroup): string {
+function groupId(change: Change, group: TaskGroup): string {
   const sameTitle = shownGroups(change).filter((other) => other.title === group.title)
-  return `${changeKey(change)}\n${group.title}\n${sameTitle.indexOf(group)}`
+  return `${group.title}\n${sameTitle.indexOf(group)}`
+}
+
+/** Keys a group by its change's key (see `changeKey`) and its name among the change's groups (see `groupId`). */
+function groupKey(change: Change, group: TaskGroup): string {
+  return `${changeKey(change)}\n${groupId(change, group)}`
 }
 
 /** Whether a group is open: as the person last left it, otherwise only while it is the current one. */
@@ -36,11 +41,11 @@ export function isOpen(choices: Readonly<Record<string, boolean>>, change: Chang
  * Records a choice for each of `change`'s groups, as pressing each group's chevron would: open for
  * the groups `opens` accepts and collapsed for the rest. Call it from a press, not while rendering.
  */
-export function chooseGroups(state: ChangeListState, change: Change, opens: (group: TaskGroup) => boolean): void {
-  set(state.groupChoices, {
-    ...read(state.groupChoices),
-    ...Object.fromEntries(shownGroups(change).map((group) => [groupKey(change, group), opens(group)])),
-  })
+export function chooseGroups(change: Change, opens: (group: TaskGroup) => boolean): void {
+  chooseGroupStates(
+    changeKey(change),
+    Object.fromEntries(shownGroups(change).map((group) => [groupId(change, group), opens(group)]))
+  )
 }
 
 /** A task's first line, without Markdown code marks. */
@@ -69,12 +74,6 @@ function stripOrder(artifacts: Change['artifacts']): Change['artifacts'] {
 /** An artifact's name as the strip shows it: its id with a capital first letter, such as "Tasks". */
 export function artifactName(id: string): string {
   return id.charAt(0).toUpperCase() + id.slice(1)
-}
-
-/** Adds `key` to the list in `state` when it is missing, and removes it when it is there. */
-function toggle(state: Atom<readonly string[]>, key: string) {
-  const keys = read(state)
-  set(state, keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key])
 }
 
 /**
@@ -131,7 +130,7 @@ export function groupsToggle({ id, change, state }: { id: string; change: Change
       tooltip={next === 'collapse' ? 'Collapse all' : expandAll ? 'Expand all' : 'Expand first incomplete'}
       size="xs"
       variant="ghost"
-      onPress={() => chooseGroups(state, change, opens)}
+      onPress={() => chooseGroups(change, opens)}
     />
   )
 }
@@ -141,11 +140,13 @@ export function groupsToggle({ id, change, state }: { id: string; change: Change
  * comes first and is the current tab, since the groups below are its content; a blocked or skipped
  * artifact's tab is disabled, as there is nothing to open yet. Pressing one "opens" it, reported by
  * the artifact's id as `state.opened`, which for now is only shown under the list or the page. The
- * strip ends with the button that expands or collapses the change's task groups (see `groupsToggle`).
+ * strip ends with `openButton`, when given, then the button that expands or collapses the change's
+ * task groups (see `groupsToggle`). Without groups, the open button keeps its place, before the
+ * groups button's empty one. A change without artifacts gets a strip without tabs, its buttons alone.
  *
  * Keys: `<id>-artifacts-<change>` for the strip, `<id>-artifact-slot-<change>:<artifact>` and
  * `<id>-artifact-<change>:<artifact>` for each artifact's box and its list row, `<change>` being the
- * change's key (see `changeKey`), and the groups button's own.
+ * change's key (see `changeKey`), and the buttons' own.
  */
 export function artifactStrip({
   id,
@@ -153,17 +154,20 @@ export function artifactStrip({
   state,
   inset,
   paddingY,
+  openButton,
 }: {
   id: string
   change: Change
   state: ChangeListState
   inset: number
   paddingY: BoxProps['paddingY']
+  openButton?: OrcaNode
 }): OrcaNode {
   const key = changeKey(change)
+  const groups = groupsToggle({ id, change, state })
   return tabStrip({
     key: `${id}-artifacts-${key}`,
-    end: groupsToggle({ id, change, state }),
+    end: openButton === undefined ? [groups] : [openButton, groups],
     inset,
     paddingY,
     tabs: stripOrder(change.artifacts).map((artifact) => ({
@@ -172,16 +176,17 @@ export function artifactStrip({
       name: artifactName(artifact.id),
       current: artifact.id === 'tasks',
       disabled: artifact.status === 'blocked' || artifact.status === 'skipped',
-      onPress: () => set(state.opened, `${key}/${artifact.id}`),
+      onPress: () => openArtifact(key, artifact.id),
     })),
   })
 }
 
 /**
  * A change's details, as the rows that show under its row in the list:
- * - its planning artifacts, under the change's name, and after them a button that expands or collapses
- *   its task groups (see `artifactStrip`), with 4px above and below. A change without any, such as one
- *   on a schema other than spec-driven, has no strip;
+ * - its planning artifacts, under the change's name, and after them `openButton`, when given, and a
+ *   button that expands or collapses its task groups (see `artifactStrip`), with 4px above and below.
+ *   A change without any, such as one on a schema other than spec-driven, has no strip, unless there
+ *   is an open button: then the strip holds its buttons alone;
  * - under them and as wide as their strip, a progress line filled to the share of the change's
  *   tasks that are checked, then that share, as "18%". It has no padding: it sits right on the
  *   groups, and 4px under the strip, the strip's own padding; without a strip it comes first, with
@@ -199,9 +204,8 @@ export function artifactStrip({
  * at its left edge. The groups and their tasks are the branches and leaves of a tree (see
  * `treeNode`): a group's chevron sits under that line, and a task's mark under its group's title,
  * its left edge under the title's first letter (see `childInset`). "No tasks yet." starts where a
- * group's title would. The groups' counts end `countInset` in from the right edge: by default at
- * the edge, and 26px in in the list, where a change's own count comes 2px before a 24px button (see
- * `openGap`), so that they stay under it. The rows end with the last task or "No tasks yet.":
+ * group's title would. The groups' counts end at the right edge, under a change's own count in the
+ * list. The rows end with the last task or "No tasks yet.":
  * whoever draws them adds any divider after them.
  *
  * Keys start with `id`, and `<change>` in them is the change's key (see `changeKey`): the strip's own
@@ -221,15 +225,15 @@ export function changeDetails({
   change,
   state,
   labelStart,
-  countInset = 0,
   head = true,
+  openButton,
 }: {
   id: string
   change: Change
   state: ChangeListState
   labelStart: number
-  countInset?: number
   head?: boolean
+  openButton?: OrcaNode
 }): OrcaNode[] {
   const key = changeKey(change)
   const choices = read(state.groupChoices)
@@ -260,7 +264,7 @@ export function changeDetails({
             tooltip={expanderTooltip(open)}
             size="xs"
             variant="ghost"
-            onPress={() => toggle(state.taskDetails, taskKey)}
+            onPress={() => toggleTaskDetails(key, taskKey.slice(key.length + 1))}
           />,
         ],
       }),
@@ -282,7 +286,7 @@ export function changeDetails({
           key: `${id}-chevron-${key}:${n}`,
           open,
           label: `${open ? 'Collapse' : 'Expand'} ${group.title}`,
-          onToggle: () => set(state.groupChoices, { ...read(state.groupChoices), [groupKey(change, group)]: !open }),
+          onToggle: () => chooseGroupStates(key, { [groupId(change, group)]: !open }),
         },
       },
       prefix: title.number,
@@ -292,7 +296,6 @@ export function changeDetails({
         group.tasks.filter((task) => task.done).length,
         group.tasks.length
       ),
-      end: countInset > 0 ? [indent(countInset)] : [],
       children: {
         key: `${id}-children-${key}:${n}`,
         guideKey: `${id}-guide-${key}:${n}`,
@@ -308,7 +311,7 @@ export function changeDetails({
   // strip, and only for a change with tasks, as only those show a count. The row has no padding: it
   // sits right on the groups, and 4px under the artifacts, the strip's own padding. Without a strip
   // it comes first, and keeps 4px over the groups (see `topLineSpace`).
-  const withStrip = change.artifacts.length > 0
+  const withStrip = change.artifacts.length > 0 || openButton !== undefined
   const progress =
     change.totalTasks > 0
       ? [
@@ -323,7 +326,10 @@ export function changeDetails({
         ]
       : []
   const above = head
-    ? [...(withStrip ? [artifactStrip({ id, change, state, inset: labelStart, paddingY: 'xs' })] : []), ...progress]
+    ? [
+        ...(withStrip ? [artifactStrip({ id, change, state, inset: labelStart, paddingY: 'xs', openButton })] : []),
+        ...progress,
+      ]
     : []
   const groups = shownGroups(change)
   // "No tasks yet." starts where a group's title would.

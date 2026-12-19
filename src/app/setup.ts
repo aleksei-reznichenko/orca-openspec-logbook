@@ -1,15 +1,19 @@
 import type { PanelContext } from 'orca'
 import { atom, on, read, set } from 'orca'
 import {
+  archiveListState,
   archiveReadRunning,
   dataSource,
   dropReads,
+  focusedWorktree,
   forgetWorktree,
+  isUnread,
+  placeOpenPage,
   readArchived,
   readWorktree,
   worktreeData,
 } from '../entities/change'
-import { openChange, readShown, shownTab } from './navigation'
+import { placeTab, readShown, shownTab } from './navigation'
 
 /**
  * The name of the workspace focused in Orca, as Orca's sidebar names it, or '' while none is
@@ -20,10 +24,12 @@ export const worktreeName = atom('')
 /**
  * Follows the workspace focused in Orca, which needs the manifest's `workspace:read` capability:
  * Orca sends a new subscriber the current context first, then a new one each time another workspace
- * is focused or its terminals change. A workspace without a name of its own shows its branch.
+ * is focused or its terminals change. A workspace without a name of its own shows its branch. Each
+ * newly focused worktree, the first one too, becomes `focusedWorktree`, which says whose choices the
+ * panel remembers (see `shownScope`).
  *
- * While the worktree's changes show, it reads them when the panel opens, and again, closing a
- * change's page first, when Orca focuses another worktree. Between those, a heartbeat each second
+ * While the worktree's changes show, it reads them when the panel opens, and again when Orca focuses
+ * another worktree, whose own page, if one was left open there, then shows (see `shownPage`). Between those, a heartbeat each second
  * keeps them current: it reads them five heartbeats after the last read finished, and on the first
  * heartbeat after the panel was hidden. It reads nothing while the panel is hidden, while a read
  * runs, or while the sample changes show.
@@ -54,8 +60,20 @@ export function setup(ctx: PanelContext): void {
       // The same worktree, whose terminals opened, closed or were renamed.
       if (identity === focused) return
       focused = identity
+      set(
+        focusedWorktree,
+        context ? { ...(context.workspaceId ? { id: context.workspaceId } : {}), branch: context.branch } : null
+      )
+      if (first) {
+        placeOpenPage()
+        placeTab()
+        // The panel opened on the tab chosen last for any changes; the worktree's own may be Archived.
+        if (read(dataSource) === 'worktree' && read(shownTab) === 'archived' && isUnread(archiveListState())) {
+          if (!read(ctx.visible)) missed = true
+          else if (!archiveReadRunning()) void readArchived()
+        }
+      }
       if (first || read(dataSource) !== 'worktree') return
-      set(openChange, '')
       forgetWorktree()
       readWhenVisible()
     })

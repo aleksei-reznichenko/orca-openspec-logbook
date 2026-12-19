@@ -1,0 +1,192 @@
+import { atom, derived, read, set } from 'orca'
+import { readChangeKey } from './keys'
+import { dataSource } from './source'
+
+/**
+ * What the panel remembers of one change, from the person's own presses alone: whether they showed
+ * (true) or hid (false) its details, the groups they opened (true) or collapsed (false), by
+ * `<title>\n<index>` (the index among the groups of that title, from 0), and the tasks showing their
+ * details, by `<n>:<i>`, the ith task of the nth shown group, from 1. A choice the person never made
+ * has no entry, so the change and its groups follow the current change and the current group.
+ */
+export type ChangeMemory = {
+  details?: boolean
+  groups?: Readonly<Record<string, boolean>>
+  tasks?: readonly string[]
+}
+
+/**
+ * What the panel remembers for the changes of one scope (see `shownScope`): each change's choices, by
+ * its key (see `changeKey`), the artifact opened last, as `<change>/<artifact>` ('' for none), the tab
+ * the person chose last, by its id, none until they press one, and the key of the change whose page was
+ * left open, none while the Changes view shows.
+ */
+export type ScopeMemory = {
+  changes: Readonly<Record<string, ChangeMemory>>
+  opened: string
+  tab?: string
+  page?: string
+}
+
+/** What the panel remembers: each scope's memory, and the scopes from the one written last on. */
+export type PanelMemory = { scopes: Readonly<Record<string, ScopeMemory>>; recent: readonly string[] }
+
+/** The most scopes the panel remembers: a scope written after that many others is forgotten. */
+export const rememberedScopes = 20
+
+/**
+ * The person's choices about the changes, kept across panel runs and Orca restarts. Orca unloads a
+ * hidden panel, so without it every change would show as it starts again each time the panel shows.
+ */
+export const panelMemory = atom<PanelMemory>('memory', { scopes: {}, recent: [] }, { persist: 'plugin', version: 1 })
+
+/**
+ * The worktree focused in Orca, as its last context named it: Orca's id for it, when the context
+ * gives one, and its branch; null while no worktree is focused, and undefined until the first context
+ * arrives. `setup` keeps it current.
+ */
+export type FocusedWorktree = { id?: string; branch: string } | null
+export const focusedWorktree = atom<FocusedWorktree | undefined>(undefined)
+
+/**
+ * Which changes show, as the panel remembers choices for them: `sample` for the sample changes,
+ * `worktree:<id>` for a worktree's changes, by Orca's id for it, or `worktree-branch:<branch>` when its
+ * context has no id; '' while the worktree's changes show but no worktree is known.
+ */
+export const shownScope = derived((): string => {
+  if (read(dataSource) === 'sample') return 'sample'
+  const focused = read(focusedWorktree)
+  if (!focused) return ''
+  return focused.id ? `worktree:${focused.id}` : `worktree-branch:${focused.branch}`
+})
+
+const emptyScope: ScopeMemory = { changes: {}, opened: '' }
+
+/** What the panel remembers for the changes that show: nothing while no scope is known. */
+export const shownMemory = derived((): ScopeMemory => {
+  const scope = read(shownScope)
+  return (scope && read(panelMemory).scopes[scope]) || emptyScope
+})
+
+/**
+ * A change's memory with only the choices it holds, as plain JSON for Orca to store: no field left
+ * undefined or empty. Null when it holds none, so it can go.
+ */
+function compact({ details, groups, tasks }: ChangeMemory): ChangeMemory | null {
+  const memory: ChangeMemory = {
+    ...(details === undefined ? {} : { details }),
+    ...(groups && Object.keys(groups).length > 0 ? { groups } : {}),
+    ...(tasks && tasks.length > 0 ? { tasks } : {}),
+  }
+  return Object.keys(memory).length > 0 ? memory : null
+}
+
+/**
+ * Replaces the shown scope's memory with what `update` makes of it, and moves the scope to the front
+ * of the recent ones, forgetting those past `rememberedScopes`. Does nothing while no scope is known.
+ */
+function writeScope(update: (memory: ScopeMemory) => ScopeMemory): void {
+  const scope = read(shownScope)
+  if (scope === '') return
+  const { scopes, recent } = read(panelMemory)
+  const kept = [scope, ...recent.filter((item) => item !== scope)].slice(0, rememberedScopes)
+  set(panelMemory, {
+    scopes: {
+      ...Object.fromEntries(kept.filter((item) => item !== scope && scopes[item]).map((item) => [item, scopes[item]])),
+      [scope]: update(scopes[scope] ?? emptyScope),
+    },
+    recent: kept,
+  })
+}
+
+/**
+ * Remembers, in one write, the choices each of `updates` makes of the change it is keyed by (see
+ * `changeKey`), among the changes that show. A change left with no choice is forgotten. Call it from a
+ * press, not while rendering.
+ */
+export function rememberChanges(updates: Readonly<Record<string, (memory: ChangeMemory) => ChangeMemory>>): void {
+  writeScope((memory) => {
+    const changes = { ...memory.changes }
+    for (const [key, update] of Object.entries(updates)) {
+      const after = compact(update(changes[key] ?? {}))
+      if (after) changes[key] = after
+      else delete changes[key]
+    }
+    return { ...memory, changes }
+  })
+}
+
+/** Remembers the choices `update` makes of the change keyed `key`, as `rememberChanges` does. */
+export function rememberChange(key: string, update: (memory: ChangeMemory) => ChangeMemory): void {
+  rememberChanges({ [key]: update })
+}
+
+/**
+ * Forgets the choices about the active changes or, with `archived`, the archived ones, among the
+ * changes that show, that a read that worked no longer `found`, by key (see `changeKey`): all but the
+ * change whose page shows, so its page shows them again if the change comes back. Writes only when it
+ * forgets something, as each read calls it.
+ */
+export function forgetGone({ found, archived }: { found: readonly string[]; archived: boolean }): void {
+  const kept = new Set([...found, read(shownPage)])
+  const gone = Object.keys(read(shownMemory).changes).filter(
+    (key) => readChangeKey(key).archived === archived && !kept.has(key)
+  )
+  if (gone.length === 0) return
+  writeScope((memory) => ({
+    ...memory,
+    changes: Object.fromEntries(Object.entries(memory.changes).filter(([key]) => !gone.includes(key))),
+  }))
+}
+
+/**
+ * Remembers the tab the person chose last for the changes that show, by its id, which the panel's
+ * navigation checks as it reads it back (see `shownTab`).
+ */
+export function rememberTab(tab: string): void {
+  writeScope((memory) => ({ ...memory, tab }))
+}
+
+/** Remembers the artifact opened last, as `<change>/<artifact>`, among the changes that show. */
+export function rememberOpened(opened: string): void {
+  writeScope((memory) => ({ ...memory, opened }))
+}
+
+/**
+ * The key of the change whose page was opened while no scope was known (see `shownScope`), before
+ * Orca's first context named the worktree, for that context to place (see `placeOpenPage`); '' for none.
+ */
+const pageBeforeScope = atom('')
+
+/**
+ * The key (see `changeKey`) of the change whose page shows: the page left open among the changes that
+ * show, kept for each scope across panel runs, Orca restarts, focus changes and data switches, so
+ * each set of changes shows its own page again when it shows again. '' while the Changes view shows.
+ */
+export const shownPage = derived((): string =>
+  read(shownScope) === '' ? read(pageBeforeScope) : (read(shownMemory).page ?? '')
+)
+
+/** Remembers `key` as the page left open in the shown scope; '' for none. */
+function writePage(key: string): void {
+  writeScope(({ page: _, ...memory }) => (key === '' ? memory : { ...memory, page: key }))
+}
+
+/**
+ * Shows the page of the change keyed `key`, among the changes that show, in place of the list; ''
+ * closes the page. Call it from a press, not while rendering.
+ */
+export function showPage(key: string): void {
+  if (read(shownScope) === '') set(pageBeforeScope, key)
+  else writePage(key)
+}
+
+/**
+ * Puts a page opened before any worktree was known (scope '') in the worktree now known, so the
+ * first context, which names the worktree the panel opened on, doesn't close it.
+ */
+export function placeOpenPage(): void {
+  const key = read(pageBeforeScope)
+  set(pageBeforeScope, '')
+  if (key !== '' && read(shownScope) !== '') writePage(key)
+}
