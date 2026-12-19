@@ -62,11 +62,15 @@ export function busyTime(text: string): number | undefined {
   return turns.length === 0 ? undefined : turns.reduce((sum, [start, end]) => sum + end - start, 0)
 }
 
-/** A time span as `npm run timing` writes it: "37s", "2m 05s" under ten minutes, "13m" under an hour, then "1h 13m". */
+/**
+ * A time span as `npm run timing` writes it: "37s", "2m 05s" under ten minutes, "13m" under an hour, then
+ * "1h 13m". Under an hour the minutes round, but never up to 60: 59m 40s reads "59m", as it is still under
+ * an hour, and "60m" would read as neither.
+ */
 export function formatDuration(ms: number): string {
   const seconds = Math.round(ms / 1000)
   if (seconds < 60) return `${seconds}s`
   if (seconds < 600) return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m`
+  if (seconds < 3600) return `${Math.min(59, Math.round(seconds / 60))}m`
   return `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}m`
 }

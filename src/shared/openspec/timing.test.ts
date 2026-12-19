@@ -61,4 +61,8 @@ test('writes a time as the report does', () => {
   assert.equal(formatDuration(minutes(13)), '13m')
   assert.equal(formatDuration(minutes(73)), '1h 13m')
   assert.equal(formatDuration(0), '0s')
+  // Under an hour, the minutes never round up to 60.
+  assert.equal(formatDuration(59 * 60_000 + 40_000), '59m')
+  assert.equal(formatDuration(3_599_000), '59m')
+  assert.equal(formatDuration(3_600_000), '1h 00m')
 })
