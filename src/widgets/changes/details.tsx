@@ -1,7 +1,8 @@
 import type { BoxProps, OrcaNode } from 'orca'
 import { Box, IconButton, read } from 'orca'
-import { changeKey, changeTimeText, currentGroup, shownGroups } from '../../entities/change'
+import { changeKey, currentGroup, progressStartText, shownGroups } from '../../entities/change'
 import type { Change, Task, TaskGroup } from '../../shared/openspec'
+import type { ProgressInfo } from '../../shared/ui'
 import {
   childInset,
   countBadge,
@@ -14,6 +15,14 @@ import {
 } from '../../shared/ui'
 import type { ChangeListState } from './state'
 import { chooseGroupStates, openArtifact, toggleTaskDetails } from './state'
+
+/**
+ * The info button after a change's time in its progress row (see `progressRow`), keyed
+ * `<id>-time-info-<change>` and named "Time details". A placeholder: pressing it does nothing yet.
+ */
+export function timeInfo({ id, change }: { id: string; change: Change }): ProgressInfo {
+  return { key: `${id}-time-info-${changeKey(change)}`, label: 'Time details', onPress: () => undefined }
+}
 
 /**
  * Names a group among its change's by its title, as `<title>\n<index>`, so a choice survives groups
@@ -312,7 +321,7 @@ export function changeDetails({
   }
 
   // The artifacts, of a change that has some, then its progress (see `progressRow`), as wide as their
-  // strip, starting with the change's time (see `changeTimeText`), and only for a change with tasks,
+  // strip, starting with the change's time (see `progressStartText`), and only for a change with tasks,
   // as only those show a count. The row has no padding: it
   // sits right on the groups, and 4px under the artifacts, the strip's own padding. Without a strip
   // it comes first, and keeps 4px over the groups (see `topLineSpace`).
@@ -326,7 +335,8 @@ export function changeDetails({
             total: change.totalTasks,
             inset: labelStart,
             paddingY: 'none',
-            start: changeTimeText(change),
+            start: progressStartText(change),
+            info: timeInfo({ id, change }),
           }),
           ...(withStrip ? [] : [topLineSpace(`${id}-space-${key}`)]),
         ]

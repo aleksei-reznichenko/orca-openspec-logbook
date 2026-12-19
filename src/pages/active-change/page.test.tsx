@@ -138,7 +138,7 @@ test("shows an active change's last update, number of tasks, status, next task a
   // starts with the busy time.
   assert.equal(
     await readDashboard(view, 'add-data-worker'),
-    'Updated 3d ago Tasks 2/5 Status Ongoing Next 2.2 1h 13m 2/5 · 40%'
+    'Updated 3d ago Tasks 2/5 Status Ongoing Next 2.2 Spent 1h 13m 2/5 · 40%'
   )
   // With none left, or none at all, the status says so, and there is no next one.
   assert.equal(await readDashboard(view, 'tidy-up'), 'Updated 8d ago Tasks 2 Status Done 2 · 100%')

@@ -100,7 +100,10 @@ test("shows an archived change's date, number of tasks, status and progress in i
   const dashboard = (name: string) => readDashboard(view, `archive/${name}`)
   // The date as Orca writes its own, without the year while it is the current one.
   // Under the cells, the progress row starts with the rough span from its creation to its archive date.
-  assert.equal(await dashboard(`${year}-12-17-show-actual-changes`), 'Archived Dec 17 Tasks 2 Status Done ~1d 2 · 100%')
+  assert.equal(
+    await dashboard(`${year}-12-17-show-actual-changes`),
+    'Archived Dec 17 Tasks 2 Status Done Spent ~1d 2 · 100%'
+  )
   // Archived with tasks left: the number says how many were done, as in the change's row in the list,
   // and the status that the work stopped part way, not that it goes on.
   assert.equal(await dashboard(`${year}-03-09-try-html-panel`), 'Archived Mar 9 Tasks 1/3 Status Partial 1/3 · 33%')

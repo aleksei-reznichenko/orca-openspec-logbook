@@ -18,6 +18,12 @@ export function changeTimeText(change: Change, today = new Date()): string | und
   return time ? changeTimeLabel(time) : undefined
 }
 
+/** The start of a change's progress row: its time (see `changeTimeText`) after a label, as "Spent 1h 13m". */
+export function progressStartText(change: Change, today = new Date()): string | undefined {
+  const text = changeTimeText(change, today)
+  return text === undefined ? undefined : `Spent ${text}`
+}
+
 /**
  * An archive date as Orca writes its own: "2026-12-17" as "Dec 17", with the year when it isn't the
  * current one, as in "Dec 17, 2025". "Unknown" without a date, and a folder's date that isn't a real

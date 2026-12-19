@@ -4,9 +4,9 @@ import {
   archiveDate,
   archiveListState,
   changeKey,
-  changeTimeText,
   isUnread,
   panelData,
+  progressStartText,
   statusLabel,
 } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
@@ -14,7 +14,13 @@ import { splitArchiveName } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
 import { countLabel, dashboard, slot } from '../../shared/ui'
 import type { ChangeListState } from '../../widgets/changes'
-import { changePageArtifacts, changePageContent, changePageReading, changePageTitle } from '../../widgets/changes'
+import {
+  changePageArtifacts,
+  changePageContent,
+  changePageReading,
+  changePageTitle,
+  timeInfo,
+} from '../../widgets/changes'
 import { notFound } from './not-found'
 
 /**
@@ -24,7 +30,8 @@ import { notFound } from './not-found'
  * - "Status": "Done", "No tasks" or, with tasks left, "Partial" (see `statusLabel`).
  *
  * Its progress, keyed `change-page-progress-<change>` after the change's key (see `changeKey`), is the
- * change's, starting with its time (see `changeTimeText`). A change without tasks shows none.
+ * change's, starting with its time (see `progressStartText`) and a placeholder info button (see
+ * `timeInfo`). A change without tasks shows none.
  *
  * Its cells start half a `slot` in, as the lists' do: a line before "Archived" under the middle of the
  * title row's back button and over the middle of the chevrons that start the groups' rows, and the
@@ -40,7 +47,13 @@ function archivedChangeDashboard(change: Change): OrcaNode {
   ]
   const progress =
     total > 0
-      ? { key: `change-page-progress-${changeKey(change)}`, checked, total, start: changeTimeText(change) }
+      ? {
+          key: `change-page-progress-${changeKey(change)}`,
+          checked,
+          total,
+          start: progressStartText(change),
+          info: timeInfo({ id: 'change-page', change }),
+        }
       : null
   return dashboard({ id: 'change-page', cells, progress, tabs: 'below', inset: slot / 2 })
 }
