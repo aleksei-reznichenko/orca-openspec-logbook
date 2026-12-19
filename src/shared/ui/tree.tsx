@@ -87,17 +87,36 @@ export function childInset(labelStart: number, lead: 'chevron' | 'mark'): number
 }
 
 /**
- * One line of 12px text: `line`, after `prefix`, muted, and a space, when there is one. Orca draws a
- * Text inside a Text inline, so the prefix flows with the line: what wraps starts under it, and with
- * `truncate` the line is shortened at its end. The space, 3.12px in Geist at 12px, is the same
- * whether the line is shortened or wraps.
+ * One line of 12px text: `line`, after `prefix`, muted, and a space, when there is one, and before
+ * `after`, muted, after a dot, when there is one, as in "… panel. · 1m 25s". Orca draws a Text inside a
+ * Text inline, so the prefix and `after` flow with the line: what wraps starts under the prefix, and with
+ * no-break spaces around the dot and in `after`, the dot and `after` wrap with the line's last word. With
+ * `truncate` the line is shortened at its end. The space, 3.12px in Geist at 12px, is the same whether
+ * the line is shortened or wraps.
  */
-function inlineLine(prefix: string | undefined, line: string, truncate = false): OrcaNode {
+function inlineLine({
+  prefix,
+  line,
+  truncate = false,
+  after,
+}: {
+  prefix?: string
+  line: string
+  truncate?: boolean
+  after?: string
+}): OrcaNode {
   const shortened = truncate ? ({ truncate: true } as const) : {}
+  const end =
+    after === undefined ? null : (
+      <Text size="xs" muted>
+        {`\u00a0·\u00a0${after.replaceAll(' ', '\u00a0')}`}
+      </Text>
+    )
   if (prefix === undefined) {
     return (
       <Text size="xs" {...shortened}>
         {line}
+        {end}
       </Text>
     )
   }
@@ -107,6 +126,7 @@ function inlineLine(prefix: string | undefined, line: string, truncate = false):
         {prefix}
       </Text>
       {` ${line}`}
+      {end}
     </Text>
   )
 }
@@ -128,13 +148,31 @@ export const wrappedLineNodes = 2
 
 /**
  * `text` whole, in a column keyed `key` that takes the room its row has left: each of its lines in an
- * untruncated 12px Text (see `wrappedLines`), the first starting with `prefix` (see `inlineLine`), so
- * what wraps starts under it. 4px above and below make one line as tall as a row (see `slot`).
+ * untruncated 12px Text (see `wrappedLines`), the first starting with `prefix` and the last ending with
+ * `after` (see `inlineLine`), so what wraps starts under the prefix. 4px above and below make one line as
+ * tall as a row (see `slot`).
  */
-function wrappedText({ key, prefix, text }: { key: string; prefix?: string; text: string }): OrcaNode {
+function wrappedText({
+  key,
+  prefix,
+  text,
+  after,
+}: {
+  key: string
+  prefix?: string
+  text: string
+  after?: string
+}): OrcaNode {
+  const lines = wrappedLines(text)
   return (
     <Box key={key} grow width={0} gap="none" paddingY="xs">
-      {wrappedLines(text).map((line, index) => inlineLine(index === 0 ? prefix : undefined, line))}
+      {lines.map((line, index) =>
+        inlineLine({
+          ...(index === 0 && prefix !== undefined ? { prefix } : {}),
+          line,
+          ...(index === lines.length - 1 && after !== undefined ? { after } : {}),
+        })
+      )}
     </Box>
   )
 }
@@ -154,7 +192,8 @@ function wrappedText({ key, prefix, text }: { key: string; prefix?: string; text
  *   instead, in one block with `prefix`: each of its lines in a Text of its own, as Orca's Text draws
  *   a line break as a space, wrapping onto the next line where it doesn't fit, the first starting
  *   with `prefix`, muted, and a space, so the lines after it start under `prefix`. They sit in a column
- *   keyed `wrap.key`, padded 4px above and below, so one line is as tall as a row. A blank line is
+ *   keyed `wrap.key`, padded 4px above and below, so one line is as tall as a row, the last ending with
+ *   `wrap.after`, muted, after a dot, when given. A blank line is
  *   left out, but a text with none still gets one line, so `prefix` shows (see `wrappedLines`). The row then aligns its parts to the top, so the lead and `end` stay level with the
  *   first line while the text grows down;
  * - `trailing`, such as a count, at the right end of the room the label leaves. Left out, the label
@@ -194,15 +233,15 @@ export function treeNode({
   prefix?: string
   text: string
   inlinePrefix?: boolean
-  wrap?: { key: string }
+  wrap?: { key: string; after?: string }
   trailing?: OrcaNode
   end?: readonly OrcaNode[]
   children?: { key: string; guideKey: string; rows: (at: { labelStart: number }) => OrcaNode[] }
 }): OrcaNode[] {
   const label = wrap
-    ? wrappedText({ key: wrap.key, prefix, text })
+    ? wrappedText({ key: wrap.key, prefix, text, ...(wrap.after === undefined ? {} : { after: wrap.after }) })
     : inlinePrefix
-      ? prefixedText(undefined, inlineLine(prefix, text, true))
+      ? prefixedText(undefined, inlineLine({ ...(prefix === undefined ? {} : { prefix }), line: text, truncate: true }))
       : prefixedText(
           prefix,
           <Text size="xs" truncate>

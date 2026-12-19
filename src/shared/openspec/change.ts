@@ -16,6 +16,11 @@ export type Task = {
   /** The task's full text after its number, with its continuation lines joined by line breaks. The list shows its first line. */
   text: string
   done: boolean
+  /**
+   * The agent's busy time on the task in milliseconds, from the change's `timing.jsonl` (see `taskTimes()`
+   * in `timing.ts`): set only when the log holds a tick of the task done.
+   */
+  busyMs?: number
 }
 
 /** One `## …` section of `tasks.md`; a section of plain notes has no tasks. */

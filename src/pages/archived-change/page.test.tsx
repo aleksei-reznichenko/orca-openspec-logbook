@@ -3,6 +3,7 @@
 
 import type { TestPanel } from 'orca/testing'
 import { assert, test } from 'orca/testing'
+import { archiveDate } from '../../entities/change'
 import {
   archived,
   boxes,
@@ -63,7 +64,11 @@ test("opens an archived change's page from its row, with its name alone in the t
     `group-archive/${name}:1`,
     `group-archive/${name}:2`,
   ])
-  assert.equal(text(view, `change-page-progress-archive/${name}`), '3 · 100%')
+  assert.equal(
+    text(view, `change-page-progress-archive/${name}`),
+    `${archiveDate('2026-12-17')} 3 · 100%`,
+    'the date from its name'
+  )
   assert.ok(view.find({ testId: `change-page-groups-archive/${name}` }), 'its groups button')
   assert.equal(view.find({ testId: 'title' })?.text, 'OpenSpec · Changes')
   // Back to the list, with the archived changes still there.
@@ -75,7 +80,7 @@ test("opens an archived change's page from its row, with its name alone in the t
   await done(view)
 })
 
-test("shows an archived change's date, number of tasks, status and progress in its dashboard", async () => {
+test("shows an archived change's time spent, archive date, number of tasks and progress in its dashboard", async () => {
   const year = new Date().getFullYear()
   const view = await mountWith(
     [],
@@ -88,9 +93,14 @@ test("shows an archived change's date, number of tasks, status and progress in i
         ]),
         created: `${year}-12-16`,
       },
-      archived(`${year}-03-09-try-html-panel`, [
-        group('1. Trial', task('1.1', true), task('1.2', false), task('1.3', false)),
-      ]),
+      // With a timing log.
+      {
+        ...archived(`${year}-03-09-try-html-panel`, [
+          group('1. Trial', task('1.1', true), task('1.2', false), task('1.3', false)),
+        ]),
+        created: `${year - 1}-12-30`,
+        busyMs: 125_000,
+      },
       archived('2019-01-01-note-panel-limits'),
       archived(`${year}-13-01-slip-of-the-pen`),
       archived('old-experiment', [group('1. Trial', task('1.1', false))]),
@@ -98,19 +108,42 @@ test("shows an archived change's date, number of tasks, status and progress in i
   )
   await view.press({ testId: 'tab-archived' })
   const dashboard = (name: string) => readDashboard(view, `archive/${name}`)
-  // The date as Orca writes its own, without the year while it is the current one.
-  // Under the cells, the progress row starts with the rough span from its creation to its archive date.
+  // The rough span from its creation to its archive date, which the progress row under the cells starts
+  // with too, and the date as Orca writes its own, without the year while it is the current one.
   assert.equal(
     await dashboard(`${year}-12-17-show-actual-changes`),
-    'Archived Dec 17 Tasks 2 Status Done Spent ~1d 2 · 100%'
+    `Spent ~1d Archived Dec 17 Tasks 2 Dec 17 · Spent ~1d 2 · 100%`
   )
-  // Archived with tasks left: the number says how many were done, as in the change's row in the list,
-  // and the status that the work stopped part way, not that it goes on.
-  assert.equal(await dashboard(`${year}-03-09-try-html-panel`), 'Archived Mar 9 Tasks 1/3 Status Partial 1/3 · 33%')
-  assert.equal(await dashboard('2019-01-01-note-panel-limits'), 'Archived Jan 1, 2019 Tasks 0 Status No tasks')
+  // Archived with tasks left: the number says how many were done, as in the change's row in the list.
+  // The busy time from its log.
+  assert.equal(
+    await dashboard(`${year}-03-09-try-html-panel`),
+    `Spent 2m 05s Archived Mar 9 Tasks 1/3 Mar 9 · Spent 2m 05s 1/3 · 33%`
+  )
+  // Its tasks left in orange, Orca's warning tone, as its row's count.
+  await openPage(view, `archive/${year}-03-09-try-html-panel`)
+  const tasksTone = view
+    .findAll({ type: 'Text' })
+    .filter((item) => item.path.includes('/change-page-dashboard-tasks/'))
+    .map((item) => [item.text, item.props.tone])
+    .at(-1)
+  assert.deepEqual(tasksTone, ['1/3', 'warning'])
+  await view.press({ testId: 'change-page-back' })
+  assert.equal(await dashboard('2019-01-01-note-panel-limits'), 'Spent – Archived Jan 1, 2019 Tasks 0')
   // A folder named by hand may have a date that isn't one, shown as it is, or none.
-  assert.equal(await dashboard(`${year}-13-01-slip-of-the-pen`), `Archived ${year}-13-01 Tasks 0 Status No tasks`)
-  assert.equal(await dashboard('old-experiment'), 'Archived Unknown Tasks 0/1 Status Partial 0/1 · 0%')
+  assert.equal(await dashboard(`${year}-13-01-slip-of-the-pen`), `Spent – Archived ${year}-13-01 Tasks 0`)
+  assert.equal(await dashboard('old-experiment'), 'Spent – Archived Unknown Tasks 0/1 0/1 · 0%')
+  // None checked: unlike an active change's, the count stays orange, as the work stopped before it began.
+  await openPage(view, 'archive/old-experiment')
+  assert.deepEqual(
+    view
+      .findAll({ type: 'Text' })
+      .filter((item) => item.path.includes('/change-page-dashboard-tasks/'))
+      .map((item) => [item.text, item.props.tone])
+      .at(-1),
+    ['0/1', 'warning']
+  )
+  await view.press({ testId: 'change-page-back' })
   await done(view)
 })
 
@@ -130,7 +163,7 @@ test('opens the archived change, not the active one in a folder of the same name
   // The active one, from its own list. Its name is shown whole: the date in it is no archive date.
   await view.press({ testId: 'tab-active' })
   await openPage(view, name)
-  assert.equal(text(view, `change-page-group-${name}:1`), '1. Still to do 0/1')
+  assert.equal(text(view, `change-page-group-${name}:1`), '1. Still to do 1')
   assert.deepEqual(
     titleTexts(view).map(([words]) => words),
     [name]

@@ -9,17 +9,30 @@ import { indent, slot } from './layout'
 const progressHeight = 8
 
 /**
- * The 12px text of a count: muted until every task is checked, then
- * green, Orca's success tone, so a finished change or group stands out from the rest.
+ * The 12px text of a count of `checked` of `total` tasks (see `countLabel`): green, Orca's success tone,
+ * once every task is checked, so a finished change or group stands out from the rest; orange, its
+ * warning tone, while some are checked and some left, as work under way or stopped part way; and
+ * before any is checked only the total, muted, as "4" for none of 4: nothing is under way yet, and the
+ * empty line beside it says so.
  */
-function countText(text: string, done: boolean): OrcaNode {
-  return done ? (
-    <Text size="xs" tone="success">
-      {text}
-    </Text>
-  ) : (
-    <Text size="xs" muted>
-      {text}
+function countText(checked: number, total: number): OrcaNode {
+  if (checked === total) {
+    return (
+      <Text size="xs" tone="success">
+        {`${total}`}
+      </Text>
+    )
+  }
+  if (checked === 0) {
+    return (
+      <Text size="xs" muted>
+        {`${total}`}
+      </Text>
+    )
+  }
+  return (
+    <Text size="xs" tone="warning">
+      {countLabel(checked, total)}
     </Text>
   )
 }
@@ -30,15 +43,16 @@ export function countLabel(checked: number, total: number): string {
 }
 
 /**
- * A count keyed `key` (see `countLabel`): 12px text, muted until every task is checked and then green, then,
- * 8px on, a small progress line as wide as a task's details expander and ending at the right edge
- * as the expanders do, so every count's text ends at the same place and its line spans the
- * expanders' column. No border or fill. A change without tasks shows no count at all.
+ * A count keyed `key` of `checked` of `total` tasks, as 12px text: green once all are checked, orange
+ * while some are, and only the total, muted, before any is (see `countText`). Then, 8px on, a small
+ * progress line as wide as a task's details expander and ending at the right edge as the expanders
+ * do, so every count's text ends at the same place and its line spans the expanders' column. No border
+ * or fill. A change without tasks shows no count at all.
  */
-export function countBadge(key: string, checked: number, total: number): OrcaNode {
+export function countBadge({ key, checked, total }: { key: string; checked: number; total: number }): OrcaNode {
   return (
     <Box key={key} direction="row" align="center" gap="sm" shrink={false}>
-      {countText(countLabel(checked, total), checked === total)}
+      {countText(checked, total)}
       {progressLine(checked, total, { width: slot })}
     </Box>
   )
@@ -85,8 +99,8 @@ function progressLine(checked: number, total: number, size: Pick<BoxProps, 'widt
   )
 }
 
-/** The info button after a progress row's start (see `progressRow`). */
-export type ProgressInfo = { key: string; label: string; onPress: () => void }
+/** The info button after a progress row's start (see `progressRow`), outlined while `on`. */
+export type ProgressInfo = { key: string; label: string; onPress: () => void; on?: boolean }
 
 /** A progress row's start, in muted 12px text, before its info button when it has one (see `progressRow`). */
 function startNode(start: string, info: ProgressInfo | undefined): OrcaNode {
@@ -99,7 +113,14 @@ function startNode(start: string, info: ProgressInfo | undefined): OrcaNode {
   return (
     <Box direction="row" align="center" gap="xs">
       {text}
-      <IconButton key={info.key} icon="info" label={info.label} size="xs" variant="ghost" onPress={info.onPress} />
+      <IconButton
+        key={info.key}
+        icon="info"
+        label={info.label}
+        size="xs"
+        variant={info.on ? 'outline' : 'ghost'}
+        onPress={info.onPress}
+      />
     </Box>
   )
 }
@@ -112,7 +133,8 @@ function startNode(start: string, info: ProgressInfo | undefined): OrcaNode {
  * also once every task is checked: unlike a count, the row doesn't turn green. With no tasks, the
  * line is empty and the count reads "0 · 0%", as 0 of 0 would otherwise count as full.
  *
- * With `info` and `start`, `start` is followed, 4px on, by an `xs` ghost icon button keyed `info.key`
+ * With `info` and `start`, `start` is followed, 4px on, by an `xs` icon button keyed `info.key`, ghost,
+ * or outlined while `info.on`,
  * showing Orca's info icon, named `info.label`, which Orca also shows as its tooltip, that calls
  * `info.onPress` when pressed. That costs the row 2 more layout nodes: the button and its box with
  * the text.

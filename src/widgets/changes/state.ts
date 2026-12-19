@@ -1,7 +1,7 @@
 import type { ReadonlyAtom } from 'orca'
 import { derived, read } from 'orca'
 import type { ChangeMemory } from '../../entities/change'
-import { rememberChange, rememberChanges, rememberOpened, shownMemory } from '../../entities/change'
+import { rememberChange, rememberChanges, rememberOpened, rememberRowTimes, shownMemory } from '../../entities/change'
 
 /**
  * What a change list remembers, read from the person's choices for the changes that show (see
@@ -9,7 +9,8 @@ import { rememberChange, rememberChanges, rememberOpened, shownMemory } from '..
  * `<change>/<artifact>`, the changes whose details the person showed (true) or hid (false)
  * themselves, by `<change>`, the task groups the person opened (true) or collapsed (false)
  * themselves, by `<change>\n<title>\n<index>` (see `groupKey`), and the tasks showing their details,
- * as `<change>:<n>:<i>` for the ith task of the nth shown group. `<change>` is the change's key (see
+ * as `<change>:<n>:<i>` for the ith task of the nth shown group, and whether rows show their busy times
+ * (see `toggleRowTimes`). `<change>` is the change's key (see
  * `changeKey`), so an active and an archived change in folders of the same name each keep their own.
  * Changes missing from `detailChoices` follow the current change, and groups missing from
  * `groupChoices` the current group, so a list nobody has touched shows the work to do next.
@@ -22,6 +23,7 @@ export type ChangeListState = {
   detailChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
   groupChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
   taskDetails: ReadonlyAtom<readonly string[]>
+  rowTimes: ReadonlyAtom<boolean>
 }
 
 /** The remembered changes, by key, with their choices. */
@@ -46,6 +48,7 @@ export function changeListState(): ChangeListState {
     taskDetails: derived(() =>
       rememberedChanges().flatMap(([key, { tasks = [] }]) => tasks.map((task) => `${key}:${task}`))
     ),
+    rowTimes: derived(() => read(shownMemory).rowTimes === true),
   }
 }
 
@@ -72,6 +75,15 @@ export function toggleTaskDetails(key: string, task: string): void {
     ...memory,
     tasks: tasks.includes(task) ? tasks.filter((item) => item !== task) : [...tasks, task],
   }))
+}
+
+/**
+ * Shows the busy times at the end of rows, or hides them while they show: the changes', their groups'
+ * and their tasks', in the lists and on the changes' pages. One choice for them all, from any Spent
+ * cell's info button.
+ */
+export function toggleRowTimes(): void {
+  rememberRowTimes(!read(shownMemory).rowTimes)
 }
 
 /** Reports the artifact `artifact` of the change keyed `key` as opened (see `opened`). */

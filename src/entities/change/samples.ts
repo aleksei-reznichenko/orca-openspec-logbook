@@ -13,6 +13,15 @@ function daysBefore(days: number): string {
   return localDate(day)
 }
 
+/** `groups` with a busy time for each of their tasks in order, from `seconds`, as a timing log gives them. */
+function withTaskTimes(groups: Change['taskGroups'], seconds: readonly number[]): Change['taskGroups'] {
+  let next = 0
+  return groups.map((group) => ({
+    ...group,
+    tasks: group.tasks.map((task) => ({ ...task, busyMs: (seconds[next++] ?? 0) * 1000 })),
+  }))
+}
+
 /** The spec-driven schema's artifacts, in its order, with the given states. */
 function artifacts({
   proposal,
@@ -34,7 +43,8 @@ function artifacts({
  * `openspec list` sorts them. Each one covers a case of the change list:
  * - `add-view-switcher`: still planning, with no tasks yet;
  * - `add-openspec-panel`: complete, with the groups and tasks of this repository's archived change
- *   of that name, including its notes-only "Workflow follow-up" section, and a busy time;
+ *   of that name, including its notes-only "Workflow follow-up" section, and a busy time, its tasks'
+ *   own included;
  * - `add-data-worker`: being applied, with its current group second, and no timing log, so a rough
  *   span from its creation date;
  * - `update-readme`: specs skipped, with a single group, and neither a busy time nor a creation date.
@@ -60,11 +70,14 @@ export const sampleChanges: readonly Change[] = [
     created: daysBefore(1),
     busyMs: 73 * minute,
     artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
-    taskGroups: addOpenspecPanelGroups(),
+    taskGroups: withTaskTimes(
+      addOpenspecPanelGroups(),
+      [95, 40, 210, 125, 300, 65, 180, 45, 240, 90, 150, 30, 270, 60, 120, 35]
+    ),
   },
   {
     name: 'add-data-worker',
-    completedTasks: 2,
+    completedTasks: 4,
     totalTasks: 11,
     lastModified: ago(3 * 24 * 60),
     status: 'in-progress',
@@ -91,12 +104,12 @@ export const sampleChanges: readonly Change[] = [
         tasks: [
           {
             id: '2.1',
-            done: false,
+            done: true,
             text: 'Run `openspec list --json` from the worker and parse its `changes` into `Change` values. Verify with a worker test that feeds it recorded CLI output.',
           },
           {
             id: '2.2',
-            done: false,
+            done: true,
             text: "Parse each change's `tasks.md` into task groups:\n- `## ` headings start a group;\n- `- [ ] X.Y` and `- [x] X.Y` lines are its tasks.\n\nVerify with fixtures that include a notes-only group.",
           },
           {
@@ -229,8 +242,18 @@ export const sampleArchivedChanges: readonly Change[] = [
       {
         title: '1. Trial',
         tasks: [
-          { id: '1.1', done: true, text: 'Draw the change list as an `html` panel. Verify that it shows in Orca.' },
-          { id: '1.2', done: true, text: 'Compare it with the components panel in light and dark themes.' },
+          {
+            id: '1.1',
+            done: true,
+            text: 'Draw the change list as an `html` panel. Verify that it shows in Orca.',
+            busyMs: 85_000,
+          },
+          {
+            id: '1.2',
+            done: true,
+            text: 'Compare it with the components panel in light and dark themes.',
+            busyMs: 40_000,
+          },
           {
             id: '1.3',
             done: false,

@@ -2,7 +2,7 @@
 // Only src/worker.ts imports this file: the panel can't read files.
 import { lstat, readdir, readFile, type Stats } from 'node:fs/promises'
 import type { ArtifactStatus, Change, Task, TaskGroup } from '../shared/openspec'
-import { busyTime, isCalendarDate, splitArchiveName } from '../shared/openspec'
+import { busyTime, isCalendarDate, splitArchiveName, taskTimes } from '../shared/openspec'
 
 /**
  * A task line, copied from OpenSpec CLI 2.4.1 (`dist/utils/task-progress.js`, `TASK_LINE_PATTERN`):
@@ -239,6 +239,12 @@ async function readChange(changesDir: string, name: string): Promise<Change | un
     // The hook's log of the agent's turns: a change worked on without it has none.
     const log = await readOptional(`${dir}/timing.jsonl`)
     const busyMs = log === undefined ? undefined : busyTime(log)
+    const times = log === undefined ? {} : taskTimes(log)
+    // Each task with its busy time, when the log holds a tick of it.
+    const taskGroups = tasks.taskGroups.map((group) => ({
+      ...group,
+      tasks: group.tasks.map((task) => (Object.hasOwn(times, task.id) ? { ...task, busyMs: times[task.id] } : task)),
+    }))
     return {
       name,
       completedTasks: tasks.completedTasks,
@@ -246,7 +252,7 @@ async function readChange(changesDir: string, name: string): Promise<Change | un
       lastModified: new Date(lastModified).toISOString(),
       status: tasks.status,
       artifacts: artifactStates(files, metadata),
-      taskGroups: tasks.taskGroups,
+      taskGroups,
       ...(metadata.created ? { created: metadata.created } : {}),
       ...(busyMs === undefined ? {} : { busyMs }),
     }

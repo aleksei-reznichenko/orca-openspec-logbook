@@ -1,32 +1,42 @@
 import type { OrcaNode } from 'orca'
 import { read } from 'orca'
-import { archiveDate, archiveListState, panelData, taskCounts } from '../../entities/change'
+import { archiveListState, panelData, spentTotal, taskCounts } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
-import { splitArchiveName } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
-import { countLabel, dashboard, slot } from '../../shared/ui'
+import { countLabel, dashboard, slot, tonedValue } from '../../shared/ui'
 import type { ChangeListState } from '../../widgets/changes'
-import { changesContent, changesToggle } from '../../widgets/changes'
+import { changesContent, changesToggle, spentInfo } from '../../widgets/changes'
 
 /**
  * The archived changes' dashboard (see `dashboard`), under the tabs that switch the lists:
- * - "Last archived": the newest date their folders' names start with (see `archiveDate`);
+ * - "Spent": the busy times of the listed ones with a timing log added up (see `spentTotal`). With a time,
+ *   an info button after its heading, keyed `changes-spent-info`, shows the busy time at the end of each
+ *   archived change's, group's and task's row that has one, or hides them (see `spentInfo`);
  * - "Changes": their number, with the `older` ones the worker left out of the list;
  * - "Tasks": the number of the listed ones' tasks, as a change's row counts its own (see
  *   `countLabel`).
  *
- * Unlike a change's dashboard, it has no progress line. An empty list shows a dash for the date. It
- * starts half a `slot` in, with a line before "Last archived" over the middle of the chevrons that start
+ * Unlike a change's dashboard, it has no progress line. A list without a logged change shows a dash for
+ * the time. It starts half a `slot` in, with a line before "Spent" over the middle of the chevrons that start
  * the list's rows below it, and the text of its first cell over the rows' names (see `changesContent`).
  */
-function archivedDashboard(changes: readonly Change[], older: number): OrcaNode {
+function archivedDashboard(changes: readonly Change[], older: number, state: ChangeListState): OrcaNode {
   const { checked, total } = taskCounts(changes)
-  const dates = changes.flatMap(({ name }) => splitArchiveName(name).date ?? []).sort()
-  const none = changes.length === 0 ? '–' : undefined
+  const spent = spentTotal(changes)
   const cells: DashboardCell[] = [
-    { cell: 'archived', heading: 'Last archived', value: none ?? archiveDate(dates[dates.length - 1]) },
+    {
+      cell: 'spent',
+      heading: 'Spent',
+      value: spent,
+      ...(spent === '–' ? {} : { info: spentInfo('changes-spent-info', state) }),
+    },
     { cell: 'changes', heading: 'Changes', value: `${changes.length + older}` },
-    { cell: 'tasks', heading: 'Tasks', value: countLabel(checked, total) },
+    // Orange while tasks are left: the work stopped part way.
+    {
+      cell: 'tasks',
+      heading: 'Tasks',
+      value: tonedValue(countLabel(checked, total), checked < total ? 'warning' : undefined),
+    },
   ]
   return dashboard({ id: 'changes', cells, progress: null, tabs: 'above', inset: slot / 2 })
 }
@@ -50,7 +60,7 @@ export function archivedPage({
   const list = archiveListState()
   return {
     end: changesToggle({ id: 'changes', changes: archive, state }),
-    dashboard: list.kind === 'changes' ? [archivedDashboard(archive, list.older)] : [],
+    dashboard: list.kind === 'changes' ? [archivedDashboard(archive, list.older, state)] : [],
     body: changesContent({
       id: 'changes',
       changes: archive,
