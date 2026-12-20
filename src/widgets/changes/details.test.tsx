@@ -42,19 +42,43 @@ import { artifactName, splitGroupTitle, taskLine, taskText } from './details'
 // Archive times are read in a known zone (see `pinTimeZone`).
 pinTimeZone()
 
-/** Each artifact of a change's strip, as its list row: [name, current, disabled]. */
-function strip(view: TestPanel, name: string) {
+/** Each entry of a change's strip, as its list row: [name, current, disabled]. */
+function strip(view: TestPanel, name: string, prefix = 'changes') {
   return view
     .findAll({ type: 'ListItem' })
-    .filter((item) => item.path.includes(`/changes-artifacts-${name}/`))
+    .filter((item) => item.path.includes(`/${prefix}-artifacts-${name}/`))
     .map((item) => [item.text, item.props.current, item.props.disabled ?? false])
 }
 
-/** The Time button in the strip of the change `name`, as [its name, its variant, whether it is disabled]. */
-function timeButton(view: TestPanel, name: string, prefix = 'changes') {
-  const button = view.find({ testId: `${prefix}-time-view-${name}` })
-  return [button?.props.label, button?.props.variant, button?.props.disabled ?? false]
+/** Each entry of a change's Artifacts row, as its list row: [name, current, disabled]. */
+function artifactRow(view: TestPanel, name: string, prefix = 'changes') {
+  return view
+    .findAll({ type: 'ListItem' })
+    .filter((item) => item.path.includes(`/${prefix}-artifact-row-${name}/`))
+    .map((item) => [item.text, item.props.current, item.props.disabled ?? false])
 }
+
+/** The names of the current entries of a change's strip and of its Artifacts row, the strip's first. */
+function currentEntries(view: TestPanel, name: string, prefix = 'changes') {
+  const current = (entries: unknown[][]) => entries.flatMap(([entry, isCurrent]) => (isCurrent ? [entry] : []))
+  return [...current(strip(view, name, prefix)), ...current(artifactRow(view, name, prefix))]
+}
+
+/** How the boxes around a strip's entries size them: [grow, width, minWidth, shrink, maxWidth]. */
+function entryWidths(view: TestPanel, key: string) {
+  const line = boxes(nodes(view).find((node) => node.key === key)?.children)[1]
+  return boxes(line?.children).map(({ props }) => [
+    props?.grow,
+    props?.width,
+    props?.minWidth,
+    props?.shrink,
+    props?.maxWidth,
+  ])
+}
+
+/** An entry that keeps its width, in a strip of `count`, and one that is shortened first (see `tabStrip`). */
+const keepsWidth = (count: number) => [true, undefined, 0, false, `${Math.floor(100 / count)}%`]
+const shortens = [true, undefined, 0, undefined, undefined]
 
 /**
  * The one line of text in the row keyed `key`, its prefix drawn inside it (see `inlineLine` in
@@ -79,11 +103,12 @@ function line(view: TestPanel, key: string) {
   ]
 }
 
-// The artifact strip.
+// The artifact strip: change-list's "Artifact strip".
 
-test('shows the artifacts after the progress row, tasks first and capitalized, as list rows on one row, then the Time button', async () => {
+test('shows Tasks, Artifacts and Spent after the progress row, as list rows on one row, then the open and groups buttons', async () => {
+  // "Artifacts in progress".
   const states = artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'ready' })
-  // With a timing log, so Time is enabled too.
+  // With a timing log, so Spent is enabled too.
   const view = await mountWith([
     { ...change('add-data-worker', [group('1. Work', task('1.1', false))], states), busyMs: 60_000 },
   ])
@@ -96,42 +121,38 @@ test('shows the artifacts after the progress row, tasks first and capitalized, a
       'changes-artifacts-add-data-worker',
       'changes-group-add-data-worker:1',
     ],
-    'the progress line, then the artifacts, then the groups'
+    'the progress line, then the strip, then the groups'
   )
   assert.deepEqual(
     strip(view, 'add-data-worker'),
     [
       ['Tasks', true, false],
-      ['Proposal', false, false],
-      ['Specs', false, false],
-      ['Design', false, false],
+      ['Artifacts', false, false],
+      ['Spent', false, false],
     ],
-    'tasks comes first and is the current row, as nobody chose a view'
+    'Tasks comes first and is the current entry, as nobody chose a view'
   )
-  assert.equal(text(view, 'changes-artifacts-add-data-worker'), 'Tasks Proposal Specs Design')
-  // After the divider, the Time button comes first, before the open and groups buttons.
+  assert.equal(text(view, 'changes-artifacts-add-data-worker'), 'Tasks Artifacts Spent')
+  // After the divider, the open and groups buttons, and no zap button any more.
   assert.deepEqual(stripEnd(view, 'changes-artifacts-add-data-worker'), [
-    89,
+    61,
     false,
-    [
-      'Separator',
-      'changes-time-view-add-data-worker',
-      'changes-open-add-data-worker',
-      'changes-groups-add-data-worker',
-    ],
+    ['Separator', 'changes-open-add-data-worker', 'changes-groups-add-data-worker'],
   ])
-  assert.deepEqual(timeButton(view, 'add-data-worker'), ['Show time', 'ghost', false])
-  assert.equal(view.find({ testId: 'changes-time-view-add-data-worker' })?.props.icon, 'zap')
-  // Each row's list is named as its row reads, while keys keep the artifact's id.
+  assert.equal(
+    view.findAll({ type: 'IconButton' }).some((button) => button.props.icon === 'zap'),
+    false,
+    'no zap button'
+  )
+  // Each row's list is named as its row reads, while keys keep the entry's id.
   assert.deepEqual(
     nodes(view)
       .filter((node) => node.key?.startsWith('changes-artifact-slot-add-data-worker:'))
       .map((slot) => [slot.key, (slot.children?.[0] as TreeSnapshot | undefined)?.props?.label]),
     [
       ['changes-artifact-slot-add-data-worker:tasks', 'Tasks'],
-      ['changes-artifact-slot-add-data-worker:proposal', 'Proposal'],
-      ['changes-artifact-slot-add-data-worker:specs', 'Specs'],
-      ['changes-artifact-slot-add-data-worker:design', 'Design'],
+      ['changes-artifact-slot-add-data-worker:artifacts', 'Artifacts'],
+      ['changes-artifact-slot-add-data-worker:spent', 'Spent'],
     ]
   )
 
@@ -140,32 +161,20 @@ test('shows the artifacts after the progress row, tasks first and capitalized, a
   // edges line up with the name.
   const row = nodes(view).find((node) => node.key === 'changes-artifacts-add-data-worker')
   assert.equal(startOf(view, 'changes-artifacts-add-data-worker'), 24, 'indented 24px')
-  const line = row?.children?.[1] as TreeSnapshot | undefined
-  assert.equal(line?.props?.wrap, undefined, 'no wrapping')
-  // Once the names don't fit, the longest, Proposal, is shortened first: the others keep their width,
-  // until that is more than a quarter of the row.
-  const keepsWidth = [true, undefined, 0, false, '25%']
-  const shortens = [true, undefined, 0, undefined, undefined]
-  assert.deepEqual(
-    boxes(line?.children).map(({ props }) => [
-      props?.grow,
-      props?.width,
-      props?.minWidth,
-      props?.shrink,
-      props?.maxWidth,
-    ]),
-    [keepsWidth, shortens, keepsWidth, keepsWidth]
-  )
+  const entries = row?.children?.[1] as TreeSnapshot | undefined
+  assert.equal(entries?.props?.wrap, undefined, 'no wrapping')
+  // "A narrow panel": once the names don't fit, the longest, Artifacts, is shortened first: the others
+  // keep their width, until that is more than a third of the row.
+  assert.deepEqual(entryWidths(view, 'changes-artifacts-add-data-worker'), [keepsWidth(3), shortens, keepsWidth(3)])
   const names = view.findAll({ type: 'Text' }).filter((item) => item.path.includes('/changes-artifacts-'))
   assert.deepEqual(
     names.map((item) => [item.text, item.props.size, item.props.truncate, item.props.muted]),
     [
       ['Tasks', 'xs', true, false],
-      ['Proposal', 'xs', true, true],
-      ['Specs', 'xs', true, true],
-      ['Design', 'xs', true, true],
+      ['Artifacts', 'xs', true, true],
+      ['Spent', 'xs', true, true],
     ],
-    "muted, except the current row's"
+    "muted, except the current entry's"
   )
   // 24px tall, as other rows: 12px of content between the list row's 6px paddings. The name keeps
   // its 16px line in a box that can't shrink, centred in its row and no wider than it.
@@ -184,25 +193,50 @@ test('shows the artifacts after the progress row, tasks first and capitalized, a
         inner?.props?.maxWidth,
       ]
     }),
-    Array(4).fill([12, 0, 'center', 16, false, '100%'])
+    Array(3).fill([12, 0, 'center', 16, false, '100%'])
   )
   await done(view)
 })
 
-test('disables the rows of blocked and skipped artifacts', async () => {
-  const states = artifacts({ proposal: 'done', specs: 'skipped', design: 'ready', tasks: 'blocked' })
-  const view = await mountWith([change('update-readme', [], states)])
-  await showDetails(view, 'update-readme')
+test('disables Tasks while its artifact is blocked or skipped, and Artifacts while all of its own are', async () => {
+  const view = await mountWith([
+    // "Blocked and skipped artifacts".
+    change('update-readme', [], artifacts({ proposal: 'done', specs: 'skipped', design: 'ready', tasks: 'blocked' })),
+    // "Every planning artifact blocked", on another schema.
+    change(
+      'all-blocked',
+      [],
+      [
+        { id: 'tasks', status: 'ready' },
+        { id: 'brief', status: 'blocked' },
+        { id: 'plan', status: 'skipped' },
+      ]
+    ),
+    // "Tasks as the only artifact".
+    { ...change('only-tasks', [], [{ id: 'tasks', status: 'ready' }]), busyMs: 60_000 },
+  ])
+  for (const name of ['update-readme', 'all-blocked', 'only-tasks']) await showDetails(view, name)
   assert.deepEqual(strip(view, 'update-readme'), [
     ['Tasks', true, true],
-    ['Proposal', false, false],
-    ['Specs', false, true],
-    ['Design', false, false],
+    ['Artifacts', false, false],
+    ['Spent', false, true],
+  ])
+  assert.deepEqual(strip(view, 'all-blocked'), [
+    ['Tasks', true, false],
+    ['Artifacts', false, true],
+    ['Spent', false, true],
+  ])
+  assert.deepEqual(strip(view, 'only-tasks'), [
+    ['Tasks', true, false],
+    ['Spent', false, false],
   ])
   await done(view)
 })
 
-test('enables the Time button only for a change with a timing log', async () => {
+// change-list's "Spent entry".
+
+test('enables Spent only for a change with a timing log', async () => {
+  // "A change with a timing log", "A rough span only" and "No time at all".
   const work = [group('1. Work', task('1.1', false))]
   const view = await mountWith([
     { ...change('logged', work), busyMs: 13 * 60_000 },
@@ -211,11 +245,11 @@ test('enables the Time button only for a change with a timing log', async () => 
   ])
   for (const name of ['logged', 'span-only', 'no-time']) await showDetails(view, name)
   assert.deepEqual(
-    [timeButton(view, 'logged'), timeButton(view, 'span-only'), timeButton(view, 'no-time')],
+    ['logged', 'span-only', 'no-time'].map((name) => strip(view, name)[2]),
     [
-      ['Show time', 'ghost', false],
-      ['Show time', 'ghost', true],
-      ['Show time', 'ghost', true],
+      ['Spent', false, false],
+      ['Spent', false, true],
+      ['Spent', false, true],
     ]
   )
   await done(view)
@@ -223,57 +257,50 @@ test('enables the Time button only for a change with a timing log', async () => 
 
 test('keeps the task groups and Tasks current when a disabled entry is pressed', async () => {
   // "A disabled entry", in "Change views".
-  const skipsSpecs = artifacts({ proposal: 'done', specs: 'skipped', design: 'done', tasks: 'done' })
   const work = [group('1. Plan', task('1.1', true)), group('2. Build', task('2.1', false))]
-  const view = await mountWith([change('skips-specs', work, skipsSpecs)])
-  await showDetails(view, 'skips-specs')
+  const view = await mountWith([change('no-log', work)])
+  await showDetails(view, 'no-log')
   const shown = () => [
-    strip(view, 'skips-specs').flatMap(([name, isCurrent]) => (isCurrent ? [name] : [])),
-    rowKeys(view).filter((key) => /^changes-(group|task|view)-skips-specs/.test(key)),
+    currentEntries(view, 'no-log'),
+    rowKeys(view).filter((key) => /^changes-(group|task|view|time)-no-log/.test(key)),
   ]
   const before = shown()
-  assert.deepEqual(before, [
-    ['Tasks'],
-    ['changes-group-skips-specs:1', 'changes-group-skips-specs:2', 'changes-task-skips-specs:2:1'],
-  ])
-  await assert.rejects(view.press({ testId: 'changes-artifact-skips-specs:specs' }), /disabled/)
+  assert.deepEqual(before, [['Tasks'], ['changes-group-no-log:1', 'changes-group-no-log:2', 'changes-task-no-log:2:1']])
+  await assert.rejects(view.press({ testId: 'changes-artifact-no-log:spent' }), /disabled/)
   assert.deepEqual(shown(), before)
   await done(view)
 })
 
-test('marks the chosen entry or the Time button, and Tasks while the chosen one is disabled', async () => {
+test('marks the chosen entry, keeps Spent on a second press, and shows Tasks while the chosen one is disabled', async () => {
+  // "Showing the time" and "Back to Tasks from the time", and "An entry disabled since" in "Remembered view".
   const work = [group('1. Work', task('1.1', false))]
-  const skipsSpecs = artifacts({ proposal: 'done', specs: 'skipped', design: 'done', tasks: 'done' })
-  const logged = { ...change('logged', work, skipsSpecs), busyMs: 13 * 60_000 }
+  const logged = { ...change('logged', work), busyMs: 13 * 60_000 }
   const view = await mountWith([logged])
   await showDetails(view, 'logged')
-  const current = () => strip(view, 'logged').flatMap(([name, isCurrent]) => (isCurrent ? [name] : []))
-  assert.deepEqual(current(), ['Tasks'])
-  // The Time button: outlined and named to hide the time, and no entry current.
-  await view.press({ testId: 'changes-time-view-logged' })
-  assert.deepEqual([current(), timeButton(view, 'logged')], [[], ['Hide time', 'outline', false]])
-  // Its Time view: no sample breakdown is kept for this change (see `sampleTimings`).
+  assert.deepEqual(currentEntries(view, 'logged'), ['Tasks'])
+  await view.press({ testId: 'changes-artifact-logged:spent' })
+  assert.deepEqual(currentEntries(view, 'logged'), ['Spent'])
+  // Its Spent view: no sample breakdown is kept for this change (see `sampleTimings`).
   assert.equal(text(view, 'changes-time-none-logged'), 'No timing log.')
-  // A disabled entry can't be pressed.
-  await assert.rejects(view.press({ testId: 'changes-artifact-logged:specs' }), /disabled/)
-  assert.deepEqual(current(), [])
-  // Its timing log goes: the button is disabled, so Tasks shows; once the log is back, Time shows again.
+  // A second press changes nothing, as for any tab.
+  await view.press({ testId: 'changes-artifact-logged:spent' })
+  assert.deepEqual(currentEntries(view, 'logged'), ['Spent'])
+  assert.equal(text(view, 'changes-time-none-logged'), 'No timing log.')
+  // Its timing log goes: Spent is disabled, so Tasks shows; once the log is back, Spent shows again.
   await reload(view, [{ ...logged, busyMs: undefined }])
-  assert.deepEqual([current(), timeButton(view, 'logged')], [['Tasks'], ['Show time', 'ghost', true]])
+  assert.deepEqual(currentEntries(view, 'logged'), ['Tasks'])
   await reload(view, [logged])
-  assert.deepEqual(current(), [])
-  // A second press goes back to Tasks.
-  await view.press({ testId: 'changes-time-view-logged' })
-  assert.deepEqual([current(), timeButton(view, 'logged')], [['Tasks'], ['Show time', 'ghost', false]])
+  assert.deepEqual(currentEntries(view, 'logged'), ['Spent'])
+  // Tasks goes back to the groups.
+  await view.press({ testId: 'changes-artifact-logged:tasks' })
+  assert.deepEqual(currentEntries(view, 'logged'), ['Tasks'])
   assert.deepEqual(openGroups(view, 'logged'), [1], 'the groups again')
-  // Pressing an entry while Time shows shows that entry's view.
-  await view.press({ testId: 'changes-time-view-logged' })
-  await view.press({ testId: 'changes-artifact-logged:design' })
-  assert.deepEqual([current(), timeButton(view, 'logged')], [['Design'], ['Show time', 'ghost', false]])
   await done(view)
 })
 
-test("shows the view of the entry pressed in a change's strip, for that change alone", async () => {
+// change-list's "Change views" and "Artifacts row".
+
+test("shows the view of the entry pressed in a change's strip, and of the artifact pressed in its row, for that change alone", async () => {
   const work = () => [group('1. Plan', task('1.1', true)), group('2. Build', task('2.1', false))]
   const view = await mountWith([change('first', work()), change('second', work()), change('empty', [])])
   // "Active", as "Todo" lists only the changes with tasks left.
@@ -283,46 +310,86 @@ test("shows the view of the entry pressed in a change's strip, for that change a
   const under = (name: string) =>
     rowKeys(view).filter(
       (key) =>
-        /^changes-(group|task|no-tasks|view)-/.test(key) && (key.endsWith(`-${name}`) || key.includes(`-${name}:`))
+        /^changes-(group|task|no-tasks|view|artifact-row)-/.test(key)
+        && (key.endsWith(`-${name}`) || key.includes(`-${name}:`))
     )
   assert.deepEqual(under('first'), ['changes-group-first:1', 'changes-group-first:2', 'changes-task-first:2:1'])
   await pressChevron(view, 'first', 1)
 
-  // Design: a muted line in place of the groups, and Design the current entry.
-  await view.press({ testId: 'changes-artifact-first:design' })
-  assert.deepEqual(under('first'), ['changes-view-first'])
+  // "Choosing Proposal": Artifacts shows its row, then the first artifact's line, in place of the groups.
+  await view.press({ testId: 'changes-artifact-first:artifacts' })
+  assert.deepEqual(under('first'), ['changes-artifact-row-first', 'changes-view-first'])
+  assert.deepEqual(artifactRow(view, 'first'), [
+    ['Proposal', true, false],
+    ['Specs', false, false],
+    ['Design', false, false],
+  ])
+  assert.equal(text(view, 'changes-view-first'), 'Proposal will show here.')
+  // The row starts where the strip does, and spans the row's width, keeping only the 9px every strip
+  // keeps at its end, as the Spent view's measure row.
+  assert.equal(startOf(view, 'changes-artifact-row-first'), 24)
+  assert.deepEqual(stripEnd(view, 'changes-artifact-row-first'), [9, false, []])
+  // "A narrow row": Proposal, the longest name, is shortened first.
+  assert.deepEqual(entryWidths(view, 'changes-artifact-row-first'), [shortens, keepsWidth(3), keepsWidth(3)])
+
+  // "Choosing Design": its muted line, and Design current in the row while Artifacts is in the strip.
+  await view.press({ testId: 'changes-artifact-choice-first:design' })
   const placeholder = view.findAll({ type: 'Text' }).find((item) => item.path.includes('/changes-view-first/'))
   assert.deepEqual(
     [placeholder?.text, placeholder?.props.size, placeholder?.props.muted],
     ['Design will show here.', 'xs', true]
   )
-  assert.deepEqual(
-    strip(view, 'first').map(([name, current]) => [name, current]),
-    [
-      ['Tasks', false],
-      ['Proposal', false],
-      ['Specs', false],
-      ['Design', true],
-    ]
-  )
+  assert.deepEqual(currentEntries(view, 'first'), ['Artifacts', 'Design'])
   assert.equal(
     startOf(view, 'changes-view-first'),
     startOf(view, 'changes-no-tasks-empty'),
     'where "No tasks yet." starts'
   )
-  // The other change still shows its groups.
+  // "One change's view": the other change still shows its groups, and no row.
   assert.deepEqual(under('second'), ['changes-group-second:1', 'changes-group-second:2', 'changes-task-second:2:1'])
 
-  // Specs, then Proposal: each its own line.
-  await view.press({ testId: 'changes-artifact-first:specs' })
+  // Specs: its own line.
+  await view.press({ testId: 'changes-artifact-choice-first:specs' })
   assert.equal(text(view, 'changes-view-first'), 'Specs will show here.')
-  await view.press({ testId: 'changes-artifact-first:proposal' })
-  assert.deepEqual(under('first'), ['changes-view-first'])
-  assert.equal(text(view, 'changes-view-first'), 'Proposal will show here.')
 
-  // Tasks again: the groups as the person left them, the first open too.
+  // "Back to Tasks": the groups as the person left them, the first open too, and no row.
   await view.press({ testId: 'changes-artifact-first:tasks' })
   assert.deepEqual(openGroups(view, 'first'), [1, 2])
+  assert.equal(view.find({ testId: 'changes-artifact-row-first' }), null)
+  // "The last choice comes back": Artifacts shows Specs again.
+  await view.press({ testId: 'changes-artifact-first:artifacts' })
+  assert.deepEqual(currentEntries(view, 'first'), ['Artifacts', 'Specs'])
+  await done(view)
+})
+
+test('disables blocked and skipped artifacts in the row, and shows the first enabled one once the chosen one is', async () => {
+  // "Blocked and skipped artifacts in the row" and "A choice disabled since".
+  const work = [group('1. Work', task('1.1', false))]
+  const view = await mountWith([
+    change('blocked', work, artifacts({ proposal: 'done', specs: 'skipped', design: 'blocked', tasks: 'ready' })),
+    change('later', work),
+  ])
+  await showDetails(view, 'blocked')
+  await view.press({ testId: 'changes-artifact-blocked:artifacts' })
+  assert.deepEqual(artifactRow(view, 'blocked'), [
+    ['Proposal', true, false],
+    ['Specs', false, true],
+    ['Design', false, true],
+  ])
+  await assert.rejects(view.press({ testId: 'changes-artifact-choice-blocked:specs' }), /disabled/)
+  await assert.rejects(view.press({ testId: 'changes-artifact-choice-blocked:design' }), /disabled/)
+  assert.equal(text(view, 'changes-view-blocked'), 'Proposal will show here.')
+
+  await showDetails(view, 'later')
+  await view.press({ testId: 'changes-artifact-later:artifacts' })
+  await view.press({ testId: 'changes-artifact-choice-later:specs' })
+  const skipsSpecs = artifacts({ proposal: 'done', specs: 'skipped', design: 'done', tasks: 'ready' })
+  await reload(view, [change('blocked', work), change('later', work, skipsSpecs)])
+  assert.deepEqual(currentEntries(view, 'later'), ['Artifacts', 'Proposal'])
+  assert.equal(text(view, 'changes-view-later'), 'Proposal will show here.')
+  // Once Specs is back, the remembered choice shows again.
+  await reload(view, [change('blocked', work), change('later', work)])
+  assert.deepEqual(currentEntries(view, 'later'), ['Artifacts', 'Specs'])
   await done(view)
 })
 
@@ -330,71 +397,88 @@ test("shows a change's view on its page too, and the view chosen on one on the o
   const work = [group('1. Plan', task('1.1', true)), group('2. Build', task('2.1', false))]
   const view = await mountWith([{ ...change('logged', work), busyMs: 13 * 60_000 }])
   await openPage(view, 'logged')
-  await view.press({ testId: 'change-page-artifact-logged:specs' })
+  await view.press({ testId: 'change-page-artifact-logged:artifacts' })
+  await view.press({ testId: 'change-page-artifact-choice-logged:specs' })
   assert.equal(text(view, 'change-page-view-logged'), 'Specs will show here.')
   assert.equal(view.find({ testId: 'change-page-group-logged:1' }), null, 'in place of the groups')
   assert.ok(view.find({ testId: 'change-page-progress-logged' }), 'the dashboard keeps its progress row')
-  await view.press({ testId: 'change-page-time-view-logged' })
-  assert.equal(text(view, 'change-page-time-none-logged'), 'No timing log.', 'its Time view')
-  assert.deepEqual(timeButton(view, 'logged', 'change-page'), ['Hide time', 'outline', false])
+  await view.press({ testId: 'change-page-artifact-logged:spent' })
+  assert.equal(text(view, 'change-page-time-none-logged'), 'No timing log.', 'its Spent view')
+  assert.deepEqual(currentEntries(view, 'logged', 'change-page'), ['Spent'])
   await goBack(view)
   await showDetails(view, 'logged')
   assert.equal(text(view, 'changes-time-none-logged'), 'No timing log.', 'the same view in the list')
+  // "The chosen view carries over": the artifact chosen on the page shows in the list's Artifacts row.
+  await view.press({ testId: 'changes-artifact-logged:artifacts' })
+  assert.deepEqual(currentEntries(view, 'logged'), ['Artifacts', 'Specs'])
+  assert.equal(text(view, 'changes-view-logged'), 'Specs will show here.')
   await done(view)
 })
 
 test('shows the groups button only with the Tasks view, keeping the tabs in place', async () => {
   const view = await mountWith([worker()])
   await showDetails(view, 'add-data-worker')
-  /** The widths of the strip's tabs, as their boxes size them. */
-  const widths = (key: string) =>
-    boxes(boxes(nodes(view).find((node) => node.key === key)?.children)[1]?.children).map(({ props }) => [
-      props?.grow,
-      props?.shrink,
-      props?.maxWidth,
-    ])
-  const before = widths('changes-artifacts-add-data-worker')
-  await view.press({ testId: 'changes-artifact-add-data-worker:design' })
-  // The Time and open buttons keep their places, and the divider before them, while the groups
-  // button's room stays empty.
+  const before = entryWidths(view, 'changes-artifacts-add-data-worker')
+  await view.press({ testId: 'changes-artifact-add-data-worker:artifacts' })
+  // The open button keeps its place, and the divider before it, while the groups button's room stays empty.
   assert.deepEqual(stripEnd(view, 'changes-artifacts-add-data-worker'), [
-    89,
-    false,
-    ['Separator', 'changes-time-view-add-data-worker', 'changes-open-add-data-worker', 'Box'],
-  ])
-  assert.deepEqual(widths('changes-artifacts-add-data-worker'), before, 'the tabs keep their places')
-  // On the page, the Time button keeps its place as well, in the same room.
-  await openPage(view, 'add-data-worker')
-  assert.deepEqual(stripEnd(view, 'change-page-artifacts-add-data-worker'), [
     61,
     false,
-    ['Separator', 'change-page-time-view-add-data-worker', 'Box'],
+    ['Separator', 'changes-open-add-data-worker', 'Box'],
   ])
+  assert.deepEqual(entryWidths(view, 'changes-artifacts-add-data-worker'), before, 'the tabs keep their places')
+  // On the page, the groups button's room stays empty, with no divider while it holds nothing.
+  await openPage(view, 'add-data-worker')
+  assert.deepEqual(stripEnd(view, 'change-page-artifacts-add-data-worker'), [33, false, []])
   await view.press({ testId: 'change-page-artifact-add-data-worker:tasks' })
   assert.deepEqual(stripEnd(view, 'change-page-artifacts-add-data-worker'), [
-    61,
+    33,
     false,
-    ['Separator', 'change-page-time-view-add-data-worker', 'change-page-groups-add-data-worker'],
+    ['Separator', 'change-page-groups-add-data-worker'],
   ])
   await done(view)
 })
 
+// change-list's "Remembered view".
+
 test("shows a change's chosen view again when its details show again and when the panel shows again", async () => {
-  // "Hidden and shown again" and "Details hidden and shown", in "Remembered view".
+  // "Hidden and shown again" and "Details hidden and shown".
   let view = await mountWith([worker()])
   await showDetails(view, 'add-data-worker')
-  await view.press({ testId: 'changes-artifact-add-data-worker:specs' })
+  await view.press({ testId: 'changes-artifact-add-data-worker:artifacts' })
+  await view.press({ testId: 'changes-artifact-choice-add-data-worker:specs' })
   await pressDetails(view, 'add-data-worker')
   await showDetails(view, 'add-data-worker')
   assert.equal(text(view, 'changes-view-add-data-worker'), 'Specs will show here.')
-  await view.press({ testId: 'changes-artifact-add-data-worker:design' })
+  await view.press({ testId: 'changes-artifact-choice-add-data-worker:design' })
   view = await remount(view)
   await showDetails(view, 'add-data-worker')
+  assert.deepEqual(currentEntries(view, 'add-data-worker'), ['Artifacts', 'Design'])
   assert.equal(text(view, 'changes-view-add-data-worker'), 'Design will show here.')
+  // The artifact stays through Tasks and another panel run.
+  await view.press({ testId: 'changes-artifact-add-data-worker:tasks' })
+  view = await remount(view)
+  await showDetails(view, 'add-data-worker')
+  await view.press({ testId: 'changes-artifact-add-data-worker:artifacts' })
+  assert.deepEqual(currentEntries(view, 'add-data-worker'), ['Artifacts', 'Design'])
   await done(view)
 })
 
-test('keeps the given order of artifacts other than tasks, and of artifacts without tasks', async () => {
+test('shows a view saved before the Artifacts entry as Artifacts with that artifact, and a saved Time view as Spent', async () => {
+  // "A view saved before the Artifacts entry".
+  const memory = { 'add-data-worker': { details: true, view: 'design' }, logged: { details: true, view: 'time' } }
+  const view = await mountWith(
+    [worker(), { ...change('logged', [group('1. Work', task('1.1', false))]), busyMs: 60_000 }],
+    [],
+    { persisted: { plugin: { memory: { scopes: { sample: { changes: memory } }, recent: ['sample'] } } } }
+  )
+  assert.deepEqual(currentEntries(view, 'add-data-worker'), ['Artifacts', 'Design'])
+  assert.equal(text(view, 'changes-view-add-data-worker'), 'Design will show here.')
+  assert.deepEqual(currentEntries(view, 'logged'), ['Spent'])
+  await done(view)
+})
+
+test('keeps the given order of artifacts other than tasks in the row, and a strip without Tasks for a change without it', async () => {
   const view = await mountWith([
     change(
       'with-tasks',
@@ -418,11 +502,21 @@ test('keeps the given order of artifacts other than tasks, and of artifacts with
   await showDetails(view, 'without-tasks')
   assert.deepEqual(strip(view, 'with-tasks'), [
     ['Tasks', true, false],
-    ['Design', false, false],
-    ['Proposal', false, false],
+    ['Artifacts', false, false],
+    ['Spent', false, true],
   ])
   assert.deepEqual(strip(view, 'without-tasks'), [
-    ['Specs', false, false],
+    ['Artifacts', false, false],
+    ['Spent', false, true],
+  ])
+  await view.press({ testId: 'changes-artifact-with-tasks:artifacts' })
+  await view.press({ testId: 'changes-artifact-without-tasks:artifacts' })
+  assert.deepEqual(artifactRow(view, 'with-tasks'), [
+    ['Design', true, false],
+    ['Proposal', false, false],
+  ])
+  assert.deepEqual(artifactRow(view, 'without-tasks'), [
+    ['Specs', true, false],
     ['Proposal', false, false],
   ])
   await done(view)
@@ -527,26 +621,21 @@ test("steps a change's task groups from the end of its artifacts in the list too
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
   for (const name of ['update-readme', 'add-view-switcher']) await showDetails(view, name)
-  // After Design and a divider, as on the change's page, but after the Time and open buttons: the
-  // divider, 4px on each side, then three 24px buttons 4px apart. Without groups, the other buttons
-  // keep their places before their empty room.
+  // After Spent and a divider, as on the change's page, but after the open button: the divider, 4px on
+  // each side, then two 24px buttons 4px apart. Without groups, the open button keeps its place before
+  // their empty room.
   assert.deepEqual(stripEnd(view, 'changes-artifacts-add-data-worker'), [
-    89,
+    61,
     false,
-    [
-      'Separator',
-      'changes-time-view-add-data-worker',
-      'changes-open-add-data-worker',
-      'changes-groups-add-data-worker',
-    ],
+    ['Separator', 'changes-open-add-data-worker', 'changes-groups-add-data-worker'],
   ])
   assert.deepEqual(stripEnd(view, 'changes-artifacts-add-view-switcher'), [
-    89,
+    61,
     false,
-    ['Separator', 'changes-time-view-add-view-switcher', 'changes-open-add-view-switcher', 'Box'],
+    ['Separator', 'changes-open-add-view-switcher', 'Box'],
   ])
   const room = nodes(view).find((node) => node.key === 'changes-artifacts-add-view-switcher')
-  const empty = boxes(boxes(room?.children)[2]?.children)[3]
+  const empty = boxes(boxes(room?.children)[2]?.children)[2]
   assert.deepEqual([empty?.props?.width, empty?.props?.shrink, boxes(empty?.children).length], [24, false, 0])
 
   /** The button's tooltip, then the open groups of its change and of the other. */
@@ -588,10 +677,7 @@ test('gives every chevron and expander the same tooltip, Expand or Collapse, and
   const buttons = () =>
     view
       .findAll({ type: 'IconButton' })
-      .filter(
-        (button) =>
-          button.path.includes('/changes-list/') && !/^changes-(open|groups|time-view)-/.test(button.key ?? '')
-      )
+      .filter((button) => button.path.includes('/changes-list/') && !/^changes-(open|groups)-/.test(button.key ?? ''))
       .map((button) => [button.key?.replace(/-add-data-worker.*$/, ''), button.label, button.props.tooltip])
   assert.deepEqual(buttons(), [
     ['changes-details', 'Hide details for add-data-worker', 'Collapse'],
@@ -1379,11 +1465,16 @@ test("shows the sample changes' details as the spec's cases", async () => {
   assert.ok(!(text(view, 'changes-list') ?? '').includes('Workflow follow-up'), 'its notes-only section hidden')
   assert.deepEqual(openGroups(view, 'add-data-worker'), [2])
   assert.deepEqual(openGroups(view, 'update-readme'), [1])
+  assert.deepEqual(strip(view, 'update-readme'), [
+    ['Tasks', true, false],
+    ['Artifacts', false, false],
+    ['Spent', false, true],
+  ])
+  await view.press({ testId: 'changes-artifact-update-readme:artifacts' })
   assert.deepEqual(
-    strip(view, 'update-readme'),
+    artifactRow(view, 'update-readme'),
     [
-      ['Tasks', true, false],
-      ['Proposal', false, false],
+      ['Proposal', true, false],
       ['Specs', false, true],
       ['Design', false, false],
     ],

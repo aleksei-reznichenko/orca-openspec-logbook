@@ -14,9 +14,9 @@ import {
   tabStrip,
   treeNode,
 } from '../../shared/ui'
+import { spentView } from './spent-view'
 import type { ChangeListState } from './state'
-import { chooseGroupStates, chooseView, toggleRowTimes, toggleTaskDetails } from './state'
-import { timeView } from './time-view'
+import { chooseArtifact, chooseGroupStates, chooseView, toggleRowTimes, toggleTaskDetails } from './state'
 
 /** Whether any of a change's tasks has a busy time, from its timing log. */
 export function hasTaskTimes(change: Change): boolean {
@@ -96,39 +96,47 @@ export function splitGroupTitle(title: string): { number?: string; name: string 
   return match ? { number: match[1], name: match[2] } : { name: title }
 }
 
-/**
- * The artifacts in the order the strip draws them: tasks first, since the groups below are its
- * content, then the others in the order the change gives them.
- */
-function stripOrder(artifacts: Change['artifacts']): Change['artifacts'] {
-  return [...artifacts.filter((item) => item.id === 'tasks'), ...artifacts.filter((item) => item.id !== 'tasks')]
+/** Whether an artifact has nothing to show yet: blocked or skipped. */
+function unavailable(artifact: Change['artifacts'][number]): boolean {
+  return artifact.status === 'blocked' || artifact.status === 'skipped'
 }
 
-/** An entry of a change's artifact strip: an artifact's id, or `time`, and whether it is disabled. */
-type StripEntry = { id: string; disabled: boolean }
+/** An entry of a change's artifact strip or of its Artifacts row: its id, its name and whether it is disabled. */
+type StripEntry = { id: string; name: string; disabled: boolean }
 
 /**
- * The views a change's artifact strip can show, in its order: its artifacts' (see `stripOrder`),
- * those blocked or skipped disabled, as there is nothing to show yet, then Time's, from the strip's
- * zap button (see `timeButton`), enabled only for a change with a busy time, which only a timing log
- * gives (not `changeTimeText`, which also gives a rough span). A change without artifacts has no strip
- * to choose from, so no views, not even Time.
+ * The entries of a change's artifact strip, in its order: Tasks, for its tasks artifact, disabled while
+ * that is blocked or skipped; Artifacts, for a change with artifacts other than tasks, disabled while
+ * all of them are (see `artifactViews`); and Spent, for its Spent view, enabled only for a change with a
+ * busy time, which only a timing log gives (not `changeTimeText`, which also gives a rough span). A
+ * change without artifacts has no strip to choose from, so no entries, not even Spent.
  */
-function stripViews(change: Change): StripEntry[] {
+export function stripViews(change: Change): StripEntry[] {
   if (change.artifacts.length === 0) return []
+  const tasks = change.artifacts.find((artifact) => artifact.id === 'tasks')
+  const others = artifactViews(change)
   return [
-    ...stripOrder(change.artifacts).map((artifact) => ({
-      id: artifact.id,
-      disabled: artifact.status === 'blocked' || artifact.status === 'skipped',
-    })),
-    { id: 'time', disabled: change.busyMs === undefined },
+    ...(tasks ? [{ id: 'tasks', name: 'Tasks', disabled: unavailable(tasks) }] : []),
+    ...(others.length > 0 ? [{ id: 'artifacts', name: 'Artifacts', disabled: others.every((it) => it.disabled) }] : []),
+    { id: 'spent', name: 'Spent', disabled: change.busyMs === undefined },
   ]
 }
 
 /**
- * The view a change shows under its artifact strip, by its id: the view `chosen` for it, while its
- * strip offers it enabled, otherwise `tasks`. A fallback leaves what was chosen remembered, so the view
- * comes back once its entry, or the zap button, is enabled again.
+ * The entries of a change's Artifacts row: its artifacts other than tasks, in the order the change
+ * gives them, named after them (see `artifactName`), those blocked or skipped disabled, as there is
+ * nothing to show yet.
+ */
+export function artifactViews(change: Change): StripEntry[] {
+  return change.artifacts
+    .filter((artifact) => artifact.id !== 'tasks')
+    .map((artifact) => ({ id: artifact.id, name: artifactName(artifact.id), disabled: unavailable(artifact) }))
+}
+
+/**
+ * The view a change shows under its artifact strip, by its entry's id: the view `chosen` for it, while
+ * its strip offers it enabled, otherwise `tasks`. A fallback leaves what was chosen remembered, so the
+ * view comes back once its entry is enabled again.
  */
 export function shownView(change: Change, chosen: string | undefined): string {
   const entry = stripViews(change).find((item) => item.id === chosen)
@@ -136,25 +144,14 @@ export function shownView(change: Change, chosen: string | undefined): string {
 }
 
 /**
- * The strip's Time button, keyed `<id>-time-view-<change>`: an `xs` icon button showing Orca's zap icon,
- * ghost, or outlined while the Time view shows, named, and so tooltipped, "Show time" or "Hide time".
- * A press shows the change's Time view, or Tasks while Time shows (see `chooseView`). Disabled for a
- * change without a timing log (see `stripViews`).
+ * The artifact a change's Artifacts view shows, by its id: the one `chosen` in its Artifacts row while
+ * that is enabled, otherwise the first enabled one, so the row never shows without a current entry; ''
+ * for a change with none, whose Artifacts entry is disabled. A fallback leaves what was chosen
+ * remembered, so it comes back once it is enabled again.
  */
-function timeButton({ id, change, view }: { id: string; change: Change; view: string }): OrcaNode {
-  const key = changeKey(change)
-  const on = view === 'time'
-  return (
-    <IconButton
-      key={`${id}-time-view-${key}`}
-      icon="zap"
-      label={on ? 'Hide time' : 'Show time'}
-      size="xs"
-      variant={on ? 'outline' : 'ghost'}
-      disabled={change.busyMs === undefined}
-      onPress={() => chooseView(key, on ? 'tasks' : 'time')}
-    />
-  )
+export function shownArtifact(change: Change, chosen: string | undefined): string {
+  const entries = artifactViews(change).filter((entry) => !entry.disabled)
+  return (entries.find((entry) => entry.id === chosen) ?? entries[0])?.id ?? ''
 }
 
 /** An artifact's name as the strip shows it: its id with a capital first letter, such as "Tasks". */
@@ -222,19 +219,18 @@ export function groupsToggle({ id, change, state }: { id: string; change: Change
 }
 
 /**
- * A change's planning artifacts, as a strip of tabs (see `tabStrip` and `stripViews`), their names
- * capitalized, Tasks first. The tab of the view the change shows (see `shownView`) is the current one,
- * and none while Time shows; pressing an enabled tab shows its view, for this change alone, in the list
- * and on its page (see `chooseView`), and pressing a disabled one does nothing. The strip ends with the
- * Time button (see `timeButton`), then `openButton`, when given, then the button that expands or
- * collapses the change's task groups (see `groupsToggle`) while the Tasks view shows. Without groups, or
- * in another view, the other buttons keep their places, before the groups button's empty one, and the
- * tabs keep theirs. A change without artifacts gets a strip without tabs and without the Time button,
- * its other buttons alone.
+ * A change's artifact strip, as a strip of tabs (see `tabStrip` and `stripViews`): Tasks, Artifacts and
+ * Spent. The tab of the view the change shows (see `shownView`) is the current one; pressing an enabled
+ * tab shows its view, for this change alone, in the list and on its page (see `chooseView`), and
+ * pressing a disabled one does nothing. The strip ends with `openButton`, when given, then the button
+ * that expands or collapses the change's task groups (see `groupsToggle`) while the Tasks view shows.
+ * Without groups, or in another view, the other buttons keep their places, before the groups button's
+ * empty one, and the tabs keep theirs. A change without artifacts gets a strip without tabs, its
+ * buttons alone.
  *
- * Keys: `<id>-artifacts-<change>` for the strip, `<id>-artifact-slot-<change>:<artifact>` and
- * `<id>-artifact-<change>:<artifact>` for each tab's box and its list row, `<change>` being the
- * change's key (see `changeKey`), and the buttons' own.
+ * Keys: `<id>-artifacts-<change>` for the strip, `<id>-artifact-slot-<change>:<entry>` and
+ * `<id>-artifact-<change>:<entry>` for each tab's box and its list row, `<entry>` being `tasks`,
+ * `artifacts` or `spent` and `<change>` the change's key (see `changeKey`), and the buttons' own.
  */
 export function artifactStrip({
   id,
@@ -255,24 +251,60 @@ export function artifactStrip({
   const view = shownView(change, read(state.views)[key])
   // The groups button steps the groups, which only the Tasks view shows.
   const groups = view === 'tasks' ? groupsToggle({ id, change, state }) : null
-  const time = change.artifacts.length > 0 ? [timeButton({ id, change, view })] : []
   return tabStrip({
     key: `${id}-artifacts-${key}`,
-    end: [...time, ...(openButton === undefined ? [] : [openButton]), groups],
+    end: [...(openButton === undefined ? [] : [openButton]), groups],
     inset,
     paddingY,
-    tabs: stripViews(change)
-      .filter((entry) => entry.id !== 'time')
-      .map((entry) => ({
-        rowKey: `${id}-artifact-${key}:${entry.id}`,
-        slotKey: `${id}-artifact-slot-${key}:${entry.id}`,
-        name: artifactName(entry.id),
-        current: entry.id === view,
-        disabled: entry.disabled,
-        onPress: () => {
-          if (!entry.disabled) chooseView(key, entry.id)
-        },
-      })),
+    tabs: stripViews(change).map((entry) => ({
+      rowKey: `${id}-artifact-${key}:${entry.id}`,
+      slotKey: `${id}-artifact-slot-${key}:${entry.id}`,
+      name: entry.name,
+      current: entry.id === view,
+      disabled: entry.disabled,
+      onPress: () => {
+        if (!entry.disabled) chooseView(key, entry.id)
+      },
+    })),
+  })
+}
+
+/**
+ * A change's Artifacts row, `inset` in, under its strip while its Artifacts view shows: its artifacts
+ * other than tasks (see `artifactViews`), drawn as the strip's tabs are (see `tabStrip`) across the
+ * row's width, with no buttons at the end, as the Spent view's measure row. `artifact`, the one shown
+ * (see `shownArtifact`), is the current one; pressing an enabled one shows it, for this change alone,
+ * in the list and on its page (see `chooseArtifact`), and pressing a disabled one does nothing.
+ *
+ * Keys: `<id>-artifact-row-<change>` for the row, `<id>-artifact-choice-slot-<change>:<artifact>` and
+ * `<id>-artifact-choice-<change>:<artifact>` for each entry's box and its list row.
+ */
+function artifactsRow({
+  id,
+  change,
+  artifact,
+  inset,
+}: {
+  id: string
+  change: Change
+  artifact: string
+  inset: number
+}): OrcaNode {
+  const key = changeKey(change)
+  return tabStrip({
+    key: `${id}-artifact-row-${key}`,
+    end: [],
+    inset,
+    tabs: artifactViews(change).map((entry) => ({
+      rowKey: `${id}-artifact-choice-${key}:${entry.id}`,
+      slotKey: `${id}-artifact-choice-slot-${key}:${entry.id}`,
+      name: entry.name,
+      current: entry.id === artifact,
+      disabled: entry.disabled,
+      onPress: () => {
+        if (!entry.disabled) chooseArtifact(key, entry.id)
+      },
+    })),
   })
 }
 
@@ -287,15 +319,18 @@ export function artifactStrip({
  *   than spec-driven, has no strip, unless there is an open button: then the strip holds its buttons
  *   alone, and without a strip, the line keeps 4px over the groups instead;
  * - then the view chosen in the strip (see `shownView`), Tasks unless the person chose another: for
- *   Proposal, Specs, Design and Time a muted line, keyed `<id>-view-<change>`, such as "Design will
- *   show here.", where a group's title would start. Tasks shows the rest:
+ *   Spent, the change's time tree (see `spentView`); for Artifacts, its Artifacts row (see
+ *   `artifactsRow`), then a muted line for the artifact shown in it (see `shownArtifact`), keyed
+ *   `<id>-view-<change>`, such as "Design will show here.", where a group's title would start. Tasks
+ *   shows the rest:
  * - its task groups, each with a chevron that opens or collapses it, its title (its number muted)
  *   and its count with its small progress line;
  * - under an open group, its tasks, with a guide, a line down from the middle of the group's chevron,
  *   beside them: each a mark, the number, the first line of the text and a details expander, which
  *   shows the task's full text in its row while its details show. The expander is the only control:
  *   the mark and the text don't react to the pointer, so nothing can check or uncheck a task.
- * Without `head`, as the change's page asks, the first two are left out: the page pins them above.
+ * Without `head`, as the change's page asks, the first two are left out: the page pins them above, and
+ * the Artifacts row, part of the view, scrolls with the rest.
  * The group with the first unchecked task starts open and the others collapsed; a group the person
  * opens or collapses stays that way. The artifact strip and the progress line start on `labelStart`:
  * 24px in, in the list, where the change's name starts, and 0 on the change's page, so they start
@@ -463,19 +498,25 @@ export function changeDetails({
         ...(withStrip ? [artifactStrip({ id, change, state, inset: labelStart, paddingY: 'xs', openButton })] : []),
       ]
     : []
-  // Under them, the view chosen in the strip (see `shownView`): the time tree for Time (see `timeView`), a
-  // muted line for Proposal, Specs and Design, where a group's title would start, and the groups for Tasks.
+  // Under them, the view chosen in the strip (see `shownView`): the time tree for Spent (see `spentView`),
+  // the Artifacts row and a muted line for the artifact shown in it, where a group's title would start,
+  // and the groups for Tasks.
   const view = shownView(change, read(state.views)[key])
-  if (view === 'time') {
+  if (view === 'spent') {
     const tasks = new Map(change.taskGroups.flatMap((group) => group.tasks.map((task) => [task.id, task])))
     const taskTitle = (taskId: string) => {
       const task = tasks.get(taskId)
       return task ? taskLine(task) : ''
     }
-    return [...above, ...timeView({ id, change, state, labelStart, taskTitle })]
+    return [...above, ...spentView({ id, change, state, labelStart, taskTitle })]
   }
-  if (view !== 'tasks') {
-    return [...above, mutedLine(`${id}-view-${key}`, groupInset + slot, `${artifactName(view)} will show here.`)]
+  if (view === 'artifacts') {
+    const artifact = shownArtifact(change, read(state.artifacts)[key])
+    return [
+      ...above,
+      artifactsRow({ id, change, artifact, inset: labelStart }),
+      mutedLine(`${id}-view-${key}`, groupInset + slot, `${artifactName(artifact)} will show here.`),
+    ]
   }
   const groups = shownGroups(change)
   // "No tasks yet." starts where a group's title would.

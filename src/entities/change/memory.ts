@@ -6,25 +6,39 @@ import { dataSource } from './source'
  * What the panel remembers of one change, from the person's own presses alone: whether they showed
  * (true) or hid (false) its details, the groups they opened (true) or collapsed (false), by
  * `<title>\n<index>` (the index among the groups of that title, from 0), the tasks showing their
- * details, by `<n>:<i>`, the ith task of the nth shown group, from 1, and the view chosen in its
- * artifact strip, by the entry's id: an artifact's, such as `design`, or `time`, and the phases of its
- * Time view they opened (true) or collapsed (false), by name, '' for the lines before its first phase.
- * A choice the person never made has no entry, so the change and its groups follow the current change
- * and the current group, its view is Tasks and its phases follow the phase that started last.
+ * details, by `<n>:<i>`, the ith task of the nth shown group, from 1, the view chosen in its artifact
+ * strip, by the entry's id (`tasks`, `artifacts` or `spent`), the artifact chosen in its Artifacts row,
+ * by its id, such as `design`, and the phases of its Spent view they opened (true) or collapsed
+ * (false), by name, '' for the lines before its first phase. A choice the person never made has no
+ * entry, so the change and its groups follow the current change and the current group, its view is
+ * Tasks, its artifact the first it can show, and its phases follow the phase that started last. A
+ * memory saved before the strip had two levels can hold another view: read it with `changeView`.
  */
 export type ChangeMemory = {
   details?: boolean
   groups?: Readonly<Record<string, boolean>>
   tasks?: readonly string[]
   view?: string
+  artifact?: string
   phases?: Readonly<Record<string, boolean>>
+}
+
+/**
+ * The view and the artifact a change's memory holds, as the strip shows them (see `ChangeMemory`). A
+ * view saved before the strip had two levels reads as it shows now: `time` as `spent`, and an
+ * artifact's id, such as `design`, as `artifacts` with that artifact, unless one is stored already.
+ */
+export function changeView({ view, artifact }: ChangeMemory): Pick<ChangeMemory, 'view' | 'artifact'> {
+  if (view === undefined || view === 'tasks' || view === 'artifacts' || view === 'spent') return { view, artifact }
+  if (view === 'time') return { view: 'spent', artifact }
+  return { view: 'artifacts', artifact: artifact ?? view }
 }
 
 /**
  * What the panel remembers for the changes of one scope (see `shownScope`): each change's choices, by
  * its key (see `changeKey`), the tab the person chose last, by its id, none until they press one, the key of the change whose page was
  * left open, none while the Changes view shows, whether rows show their busy times, from a Spent
- * cell's info button, none until one is first pressed, and the measure the Time views show, none until
+ * cell's info button, none until one is first pressed, and the measure the Spent views show, none until
  * the person chooses one, which reads as `busy`.
  */
 export type ScopeMemory = {
@@ -35,7 +49,7 @@ export type ScopeMemory = {
   measure?: TimeMeasure
 }
 
-/** What a Time view's rows show: busy time or cost. */
+/** What a Spent view's rows show: busy time or cost. */
 export type TimeMeasure = 'busy' | 'cost'
 
 /** What the panel remembers: each scope's memory, and the scopes from the one written last on. */
@@ -82,12 +96,13 @@ export const shownMemory = derived((): ScopeMemory => {
  * A change's memory with only the choices it holds, as plain JSON for Orca to store: no field left
  * undefined or empty. Null when it holds none, so it can go.
  */
-function compact({ details, groups, tasks, view, phases }: ChangeMemory): ChangeMemory | null {
+function compact({ details, groups, tasks, view, artifact, phases }: ChangeMemory): ChangeMemory | null {
   const memory: ChangeMemory = {
     ...(details === undefined ? {} : { details }),
     ...(groups && Object.keys(groups).length > 0 ? { groups } : {}),
     ...(tasks && tasks.length > 0 ? { tasks } : {}),
     ...(view ? { view } : {}),
+    ...(artifact ? { artifact } : {}),
     ...(phases && Object.keys(phases).length > 0 ? { phases } : {}),
   }
   return Object.keys(memory).length > 0 ? memory : null
@@ -164,7 +179,7 @@ export function rememberRowTimes(rowTimes: boolean): void {
   writeScope((memory) => ({ ...memory, rowTimes }))
 }
 
-/** Remembers the measure the Time views show (see `chooseMeasure`), among the changes that show. */
+/** Remembers the measure the Spent views show (see `chooseMeasure`), among the changes that show. */
 export function rememberMeasure(measure: TimeMeasure): void {
   writeScope((memory) => ({ ...memory, measure }))
 }

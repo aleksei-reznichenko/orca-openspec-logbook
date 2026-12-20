@@ -106,7 +106,7 @@ export const showGallery = atom(false)
 /**
  * Reads the focused worktree's changes: its archived ones while the Archived tab shows, and its
  * active ones whichever tab does, so a press on Active shows them at once, as they are now, and then
- * the time of each change whose Time view shows (see `refreshTimes`), all of them read again. It ends
+ * the time of each change whose Spent view shows (see `refreshTimes`), all of them read again. It ends
  * once both reads of the changes have.
  */
 export async function readShown(): Promise<void> {

@@ -186,23 +186,23 @@ export async function readChangeTime(key: string, busyMs: number | undefined): P
 }
 
 /**
- * The Time views drawn by the panel's last pass, by their change's key, with the change's busy time:
- * `noteTimeView` fills it as they draw. A plain map, not an atom, as drawing can't set atoms.
+ * The Spent views drawn by the panel's last pass, by their change's key, with the change's busy time:
+ * `noteSpentView` fills it as they draw. A plain map, not an atom, as drawing can't set atoms.
  */
-let drawnTimeViews = new Map<string, number | undefined>()
+let drawnSpentViews = new Map<string, number | undefined>()
 
-/** Starts a new drawing pass: the Time views it draws note themselves again (see `noteTimeView`). */
+/** Starts a new drawing pass: the Spent views it draws note themselves again (see `noteSpentView`). */
 export function startDrawing(): void {
-  drawnTimeViews = new Map()
+  drawnSpentViews = new Map()
 }
 
-/** Notes, while drawing, that the Time view of the change keyed `key`, whose busy time is `busyMs`, shows. */
-export function noteTimeView(key: string, busyMs: number | undefined): void {
-  drawnTimeViews.set(key, busyMs)
+/** Notes, while drawing, that the Spent view of the change keyed `key`, whose busy time is `busyMs`, shows. */
+export function noteSpentView(key: string, busyMs: number | undefined): void {
+  drawnSpentViews.set(key, busyMs)
 }
 
 /**
- * Reads the time of each change whose Time view the last pass drew (see `noteTimeView`) and that needs
+ * Reads the time of each change whose Spent view the last pass drew (see `noteSpentView`) and that needs
  * it: one never read, one whose busy time changed since its last read, or one asked to be read again
  * (see `staleTimes`), unless a read of it runs. Nothing while the sample changes show, whose time comes
  * with them (see `timingOf`).
@@ -210,14 +210,14 @@ export function noteTimeView(key: string, busyMs: number | undefined): void {
 export function refreshTimes(): void {
   if (read(dataSource) === 'sample') return
   const known = read(timingData)
-  for (const [key, busyMs] of drawnTimeViews) {
+  for (const [key, busyMs] of drawnSpentViews) {
     const data = known[key]
     if (data?.reading || (data && data.readAt === busyMs)) continue
     void readChangeTime(key, busyMs)
   }
 }
 
-/** Asks for every change's time read before to be read again while its Time view shows, keeping what shows meanwhile. */
+/** Asks for every change's time read before to be read again while its Spent view shows, keeping what shows meanwhile. */
 export function staleTimes(): void {
   set(
     timingData,
@@ -226,7 +226,7 @@ export function staleTimes(): void {
 }
 
 /**
- * What is known of the time of the change keyed `key`, for its Time view: the sample changes' own
+ * What is known of the time of the change keyed `key`, for its Spent view: the sample changes' own
  * breakdowns while they show (see `sampleTimings`), else what reading it found (see `timingData`), or
  * undefined before any read began.
  */

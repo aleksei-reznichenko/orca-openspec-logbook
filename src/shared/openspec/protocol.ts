@@ -40,7 +40,7 @@ declare module 'orca' {
     'openspec.archive': { output: ArchiveAnswer }
     /**
      * Reads one change's time, by its key: its folder's name, or `archive/` and its folder's name for an
-     * archived change. A request of its own, as only the Time views that show need it.
+     * archived change. A request of its own, as only the Spent views that show need it.
      */
     'openspec.timing': { input: { key: string }; output: TimingAnswer }
   }

@@ -166,7 +166,7 @@ export const pressEmptySwitch = (view: TestPanel) => view.press({ testId: 'chang
 export function rowKeys(view: TestPanel): string[] {
   return nodes(view)
     .map((node) => node.key ?? '')
-    .filter((key) => /^changes-(row|artifacts|progress|group|task|no-tasks|view)-/.test(key))
+    .filter((key) => /^changes-(row|artifacts|artifact-row|progress|group|task|no-tasks|view)-/.test(key))
 }
 
 /** The changes listed, by key, in order. */

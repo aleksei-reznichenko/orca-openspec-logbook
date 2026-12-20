@@ -927,7 +927,8 @@ test('expands only the first changes that fit in what Orca accepts, and says how
     await done(view)
   }
 
-  // On Design, a change draws no groups, so more of the same changes fit than on Tasks.
+  // On Artifacts, with Design chosen (here saved as the view before the strip had two levels), a change
+  // draws its Artifacts row and no groups, so more of the same changes fit than on Tasks with 8 groups.
   const onTasks = await mountHundred(many)
   const onTasksCount = await expandFirst(onTasks.view, onTasks.keys)
   await done(onTasks.view)
@@ -936,6 +937,19 @@ test('expands only the first changes that fit in what Orca accepts, and says how
   assert.equal(text(onDesign.view, `changes-view-${onDesign.keys[0]}`), 'Design will show here.')
   assert.ok(onDesignCount > onTasksCount, `${onDesignCount} on Design, ${onTasksCount} on Tasks`)
   await done(onDesign.view)
+  // Without groups to show, the row costs more than Tasks' "No tasks yet.", so fewer fit on Artifacts.
+  const bare = archived('')
+  const bareOnTasks = await mountHundred(bare)
+  const bareOnTasksCount = await expandFirst(bareOnTasks.view, bareOnTasks.keys)
+  await done(bareOnTasks.view)
+  const bareOnArtifacts = await mountHundred(bare, 'artifacts')
+  const bareOnArtifactsCount = await expandFirst(bareOnArtifacts.view, bareOnArtifacts.keys)
+  assert.equal(text(bareOnArtifacts.view, `changes-view-${bareOnArtifacts.keys[0]}`), 'Proposal will show here.')
+  assert.ok(
+    bareOnArtifactsCount < bareOnTasksCount,
+    `${bareOnArtifactsCount} on Artifacts, ${bareOnTasksCount} on Tasks`
+  )
+  await done(bareOnArtifacts.view)
 
   // Opening every group of one of them still works, and the next press still hides them all.
   const { view, keys } = await mountHundred(many)
@@ -1016,8 +1030,8 @@ test('counts the busy times of rows whether or not they show, so showing them af
   await done(shownFirst)
 })
 
-test('counts the Time views of changes whose time is not read yet as large as they could draw, so expanding them still fits once it lands', async () => {
-  // 100 changes, each with 24 checked tasks and a busy time, all on their Time view in worktree "main".
+test('counts the Spent views of changes whose time is not read yet as large as they could draw, so expanding them still fits once it lands', async () => {
+  // 100 changes, each with 24 checked tasks and a busy time, all on their Spent view in worktree "main".
   const groups = Array.from({ length: 8 }, (_, n) =>
     group(`${n + 1}. Group`, ...[1, 2, 3].map((i) => task(`${n + 1}.${i}`, true)))
   )
@@ -1042,7 +1056,7 @@ test('counts the Time views of changes whose time is not read yet as large as th
     ],
   }
   const scope = 'worktree:workspace-main'
-  const views = Object.fromEntries(hundred.map(({ name }) => [name, { view: 'time' }]))
+  const views = Object.fromEntries(hundred.map(({ name }) => [name, { view: 'spent' }]))
   const host = mockHost({
     requests: {
       'openspec.changes': { kind: 'changes', changes: hundred },

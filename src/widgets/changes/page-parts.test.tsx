@@ -76,7 +76,7 @@ test("shows a change's time tree on its page under the strip, in place of its gr
   ])
   await openPage(view, key)
   const progress = text(view, `change-page-progress-${key}`)
-  await view.press({ testId: `change-page-time-view-${key}` })
+  await view.press({ testId: `change-page-artifact-${key}:spent` })
   const rows = nodes(view)
     .map((node) => node.key ?? '')
     .filter((nodeKey) =>
@@ -93,6 +93,27 @@ test("shows a change's time tree on its page under the strip, in place of its gr
     view.find({ testId: `change-page-measure-${key}` })?.path.includes('/change-page-body/'),
     true,
     'it scrolls'
+  )
+  await done(view)
+})
+
+test("shows a change's Artifacts row on its page under the pinned strip, from the left edge, scrolling with its view", async () => {
+  // "Artifacts on the page", in change-page's "Change page content".
+  const key = 'add-data-worker'
+  const view = await mountWith([worker()])
+  await openPage(view, key)
+  await view.press({ testId: `change-page-artifact-${key}:artifacts` })
+  const rows = nodes(view)
+    .map((node) => node.key ?? '')
+    .filter((nodeKey) => new RegExp(`^change-page-(artifacts|artifact-row|view|group)-${key}(:\\d|$)`).test(nodeKey))
+  assert.deepEqual(rows, [`change-page-artifacts-${key}`, `change-page-artifact-row-${key}`, `change-page-view-${key}`])
+  assert.equal(text(view, `change-page-view-${key}`), 'Proposal will show here.')
+  assert.equal(startOf(view, `change-page-artifact-row-${key}`), 0, 'from the left edge')
+  const inBody = (testId: string) => view.find({ testId })?.path.includes('/change-page-body/')
+  assert.deepEqual(
+    [inBody(`change-page-artifact-${key}:artifacts`), inBody(`change-page-artifact-choice-${key}:proposal`)],
+    [false, true],
+    'the strip stays in place, and the row scrolls with the view'
   )
   await done(view)
 })
@@ -308,12 +329,12 @@ test('steps the groups from the title row: collapsed, then the first incomplete 
   // with only group 2 open: the middle mode.
   await openPage(view, 'add-data-worker')
   assert.deepEqual([open('change-page'), describe()], [['2'], expandAll])
-  // At the right end of the artifacts' row, after Design, a divider and the Time button: an `xs` ghost
-  // icon button, 24px.
+  // "At the end of the artifacts": at the right end of the strip, after Spent, a divider and the groups
+  // button: an `xs` ghost icon button, 24px.
   assert.deepEqual(stripEnd(view, 'change-page-artifacts-add-data-worker'), [
-    61,
+    33,
     false,
-    ['Separator', 'change-page-time-view-add-data-worker', 'change-page-groups-add-data-worker'],
+    ['Separator', 'change-page-groups-add-data-worker'],
   ])
   assert.deepEqual([toggle('add-data-worker')?.props.size, toggle('add-data-worker')?.props.variant], ['xs', 'ghost'])
   await press()
@@ -362,14 +383,11 @@ test('steps the groups from the title row: collapsed, then the first incomplete 
   assert.deepEqual(open('change-page', 'one-group'), ['1'])
   await view.press({ testId: 'change-page-back' })
 
-  // A change without groups has no groups button, but its room stays empty after the Time button: the
-  // tabs are where every change's are. The title row holds only the back button and the name.
+  // "No groups": a change without groups has no groups button, but its room stays empty, with no divider
+  // while it holds nothing: the tabs are where every change's are. The title row holds only the back
+  // button and the name.
   await openPage(view, 'add-view-switcher')
-  assert.deepEqual(stripEnd(view, 'change-page-artifacts-add-view-switcher'), [
-    61,
-    false,
-    ['Separator', 'change-page-time-view-add-view-switcher', 'Box'],
-  ])
+  assert.deepEqual(stripEnd(view, 'change-page-artifacts-add-view-switcher'), [33, false, []])
   const row = boxes(nodes(view).find((node) => node.key === 'change-page-title')?.children)
   assert.deepEqual(
     row.map((child) => child.type),

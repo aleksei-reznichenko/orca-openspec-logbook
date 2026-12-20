@@ -5,7 +5,7 @@ import type { TimingAnswer, TimingBreakdown } from '../../shared/openspec'
 import { deferred } from '../../testing'
 import {
   forgetWorktree,
-  noteTimeView,
+  noteSpentView,
   readChangeTime,
   refreshTimes,
   staleTimes,
@@ -94,12 +94,12 @@ test('forgets the time of every change with the worktree', async () => {
   await view.unmount()
 })
 
-test('reads the Time views drawn: those never read, those whose busy time changed and those asked again', async () => {
+test('reads the Spent views drawn: those never read, those whose busy time changed and those asked again', async () => {
   const { view, asked } = await mountTiming(() => timing(1000))
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
   startDrawing()
-  noteTimeView('a', 1000)
-  noteTimeView('b', 5000)
+  noteSpentView('a', 1000)
+  noteSpentView('b', 5000)
   refreshTimes()
   await settle()
   assert.deepEqual(asked.sort(), ['a', 'b'], 'never read')
@@ -107,19 +107,19 @@ test('reads the Time views drawn: those never read, those whose busy time change
   await settle()
   assert.equal(asked.length, 2, 'nothing new')
   startDrawing()
-  noteTimeView('a', 1500)
-  noteTimeView('b', 5000)
+  noteSpentView('a', 1500)
+  noteSpentView('b', 5000)
   refreshTimes()
   await settle()
   assert.deepEqual(asked.slice(2), ['a'], "a's busy time grew")
   startDrawing()
-  noteTimeView('b', 5000)
+  noteSpentView('b', 5000)
   staleTimes()
   refreshTimes()
   await settle()
   assert.deepEqual(asked.slice(3), ['b'], 'asked again, and a no longer drawn')
   set(dataSource, 'sample')
-  noteTimeView('c', 1)
+  noteSpentView('c', 1)
   refreshTimes()
   await settle()
   assert.equal(asked.length, 4, 'nothing read for the sample changes')

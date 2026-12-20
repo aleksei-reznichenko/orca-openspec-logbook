@@ -767,7 +767,8 @@ test("keeps each worktree's view of a change apart", async () => {
   const view = await mountOnWorktree({ kind: 'changes', changes: [worker()] })
   await view.emit('workspace.changed', workspace('main'))
   await view.settled()
-  await view.press({ testId: 'changes-artifact-add-data-worker:design' })
+  await view.press({ testId: 'changes-artifact-add-data-worker:artifacts' })
+  await view.press({ testId: 'changes-artifact-choice-add-data-worker:design' })
   assert.equal(text(view, 'changes-view-add-data-worker'), 'Design will show here.')
   await view.emit('workspace.changed', workspace('show-actual-changes'))
   await view.settled()
@@ -1742,7 +1743,8 @@ test("forgets a change's view with its other choices, so it shows Tasks when it 
   // "A change removed and added again", in "Remembered view".
   const answers: { changes: ChangesAnswer | string } = { changes: { kind: 'changes', changes: [worker()] } }
   const view = await mountOnMain(answers)
-  await view.press({ testId: 'changes-artifact-add-data-worker:design' })
+  await view.press({ testId: 'changes-artifact-add-data-worker:artifacts' })
+  await view.press({ testId: 'changes-artifact-choice-add-data-worker:design' })
   assert.equal(text(view, 'changes-view-add-data-worker'), 'Design will show here.')
   answers.changes = changesAnswer('show-actual-changes')
   await refresh(view)

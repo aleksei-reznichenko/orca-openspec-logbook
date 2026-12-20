@@ -1,7 +1,14 @@
 import type { ReadonlyAtom } from 'orca'
 import { derived, read } from 'orca'
 import type { ChangeMemory, TimeMeasure } from '../../entities/change'
-import { rememberChange, rememberChanges, rememberMeasure, rememberRowTimes, shownMemory } from '../../entities/change'
+import {
+  changeView,
+  rememberChange,
+  rememberChanges,
+  rememberMeasure,
+  rememberRowTimes,
+  shownMemory,
+} from '../../entities/change'
 
 /**
  * What a change list remembers, read from the person's choices for the changes that show (see
@@ -9,13 +16,14 @@ import { rememberChange, rememberChanges, rememberMeasure, rememberRowTimes, sho
  * showed (true) or hid (false) themselves, by `<change>`, the task groups the person opened (true) or collapsed (false)
  * themselves, by `<change>\n<title>\n<index>` (see `groupKey`), and the tasks showing their details,
  * as `<change>:<n>:<i>` for the ith task of the nth shown group, the view the person chose for each
- * change in its artifact strip, by `<change>` (see `chooseView`), whether rows show their busy
- * times (see `toggleRowTimes`), the measure the Time views show (see `chooseMeasure`), and the phases of
- * Time views the person opened (true) or collapsed (false), by `<change>\n<phase>` (see `choosePhase`). `<change>` is the change's key (see
+ * change in its artifact strip and the artifact chosen in its Artifacts row, both by `<change>` (see
+ * `chooseView` and `chooseArtifact`), whether rows show their busy
+ * times (see `toggleRowTimes`), the measure the Spent views show (see `chooseMeasure`), and the phases of
+ * Spent views the person opened (true) or collapsed (false), by `<change>\n<phase>` (see `choosePhase`). `<change>` is the change's key (see
  * `changeKey`), so an active and an archived change in folders of the same name each keep their own.
  * Changes missing from `detailChoices` follow the current change, and groups missing from
  * `groupChoices` the current group, so a list nobody has touched shows the work to do next, and
- * changes missing from `views` show Tasks.
+ * changes missing from `views` show Tasks, and those missing from `artifacts` their first artifact.
  *
  * The list and the change pages share one, so a change shows the same choices in both. They change
  * only through the functions below, which remember them.
@@ -25,6 +33,7 @@ export type ChangeListState = {
   groupChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
   taskDetails: ReadonlyAtom<readonly string[]>
   views: ReadonlyAtom<Readonly<Record<string, string>>>
+  artifacts: ReadonlyAtom<Readonly<Record<string, string>>>
   rowTimes: ReadonlyAtom<boolean>
   measure: ReadonlyAtom<TimeMeasure>
   phaseChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
@@ -52,7 +61,20 @@ export function changeListState(): ChangeListState {
       rememberedChanges().flatMap(([key, { tasks = [] }]) => tasks.map((task) => `${key}:${task}`))
     ),
     views: derived(() =>
-      Object.fromEntries(rememberedChanges().flatMap(([key, { view }]) => (view ? [[key, view]] : [])))
+      Object.fromEntries(
+        rememberedChanges().flatMap(([key, memory]) => {
+          const { view } = changeView(memory)
+          return view ? [[key, view]] : []
+        })
+      )
+    ),
+    artifacts: derived(() =>
+      Object.fromEntries(
+        rememberedChanges().flatMap(([key, memory]) => {
+          const { artifact } = changeView(memory)
+          return artifact ? [[key, artifact]] : []
+        })
+      )
     ),
     rowTimes: derived(() => read(shownMemory).rowTimes === true),
     measure: derived(() => read(shownMemory).measure ?? 'busy'),
@@ -102,19 +124,29 @@ export function toggleRowTimes(): void {
 
 /**
  * Shows the view `view` of the change keyed `key`, by its entry's id in the change's artifact strip,
- * such as `design` or `time`, as the person chose, in the list and on the change's page alike.
+ * `tasks`, `artifacts` or `spent`, as the person chose, in the list and on the change's page alike. The
+ * artifact chosen in its Artifacts row stays, so Artifacts shows it again, even one saved as the view
+ * before the strip had two levels (see `changeView`).
  */
 export function chooseView(key: string, view: string): void {
-  rememberChange(key, (memory) => ({ ...memory, view }))
+  rememberChange(key, (memory) => ({ ...memory, ...changeView(memory), view }))
 }
 
-/** Makes every Time view show `measure`, busy time or cost, as the person chose: one choice for them all. */
+/**
+ * Shows the artifact `artifact` of the change keyed `key`, by its id, such as `design`, in its
+ * Artifacts row, and so its Artifacts view, as the person chose, in the list and on its page alike.
+ */
+export function chooseArtifact(key: string, artifact: string): void {
+  rememberChange(key, (memory) => ({ ...memory, view: 'artifacts', artifact }))
+}
+
+/** Makes every Spent view show `measure`, busy time or cost, as the person chose: one choice for them all. */
 export function chooseMeasure(measure: TimeMeasure): void {
   rememberMeasure(measure)
 }
 
 /**
- * Opens (true) or collapses (false) the phase `phase` of the Time view of the change keyed `key`, by its
+ * Opens (true) or collapses (false) the phase `phase` of the Spent view of the change keyed `key`, by its
  * name, '' for the lines before its first phase, as the person chose, and keeps its other phases as they
  * were.
  */

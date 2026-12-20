@@ -6,7 +6,7 @@ import { route, routeTable } from './routes'
 
 /**
  * The panel: the route's page, drawn in its layout (see `routeTable`). Each pass starts afresh the
- * note of the Time views it draws, whose times are read for them (see `refreshTimes`).
+ * note of the Spent views it draws, whose times are read for them (see `refreshTimes`).
  */
 export default function Panel(): OrcaNode {
   startDrawing()
