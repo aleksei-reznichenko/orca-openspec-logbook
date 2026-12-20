@@ -1,1 +1,1 @@
-export { readArchive, readChanges } from './scan'
+export { readArchive, readChanges, readTiming } from './scan'

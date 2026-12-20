@@ -276,7 +276,7 @@ Below its dashboard, which ends with its progress row, a change's page SHALL sho
 #### Scenario: Another view on the page
 - **GIVEN** the page for a change with tasks and a timing log
 - **WHEN** the person presses its zap button
-- **THEN** "Time will show here." shows under the strip, muted, in place of the task groups
+- **THEN** its time tree shows under the strip, starting with its measure row, in place of the task groups
 - **AND** the dashboard and its progress row stay as they were
 
 ### Requirement: Choices shared with the Changes view
@@ -457,3 +457,16 @@ While the panel reopens a change's page of a worktree and the first read of that
 - **GIVEN** the panel reopens the page for "add-data-worker" of the focused worktree, which has since been archived
 - **WHEN** the first read of the worktree's changes finishes
 - **THEN** the page shows the "No longer active" warning in place of the details
+
+### Requirement: Time view on a change's page
+A change's page SHALL show its Time view as the Changes view does (see change-list's "Time view"), from the page's left edge: the measure row, phase chevrons and their guides start there. The measure, the open phases and the reading of the change's time SHALL be shared with the Changes view.
+
+#### Scenario: From the left edge
+- **GIVEN** the page for a change with a timing log, showing its Time view
+- **WHEN** the page shows
+- **THEN** its measure row and its phases' chevrons start at the page's left edge
+
+#### Scenario: The measure carries over
+- **GIVEN** the person chose Cost on the page of "add-data-worker"
+- **WHEN** the person goes back and another change's Time view shows in the Changes view
+- **THEN** it shows costs

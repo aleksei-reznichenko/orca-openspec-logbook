@@ -1,4 +1,3 @@
-import { mock } from 'node:test'
 import { read, set } from 'orca'
 import type { MockRequests, MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, hostError, mockHost, mount, test } from 'orca/testing'
@@ -8,6 +7,7 @@ import * as panel from '../panel'
 import { refreshing } from '../shared/lib'
 import type { ArchiveAnswer, Change, ChangesAnswer } from '../shared/openspec'
 import {
+  deferred,
   detailsShown,
   openGroups,
   openPage,
@@ -16,6 +16,7 @@ import {
   sampleTodo,
   scopeMemory,
   text,
+  withHeartbeats,
   worker,
 } from '../testing'
 
@@ -361,17 +362,6 @@ function changesAnswer(...names: string[]): ChangesAnswer {
 function mountOnWorktree(answer: MockRequests['openspec.changes'], options: MountOptions = {}) {
   const host = options.host ?? mockHost({ requests: { 'openspec.changes': answer } })
   return mount(panel, { ...options, host, persisted: { plugin: { dataSource: 'worktree' } } })
-}
-
-/** An answer the test lets land, or fail, when it chooses. */
-function deferred<T>() {
-  let resolve: (value: T) => void = () => {}
-  let reject: (error: Error) => void = () => {}
-  const promise = new Promise<T>((settle, refuse) => {
-    resolve = settle
-    reject = refuse
-  })
-  return { promise, resolve, reject }
 }
 
 /**
@@ -1377,18 +1367,6 @@ test('shows what it knows of the archive alone when the first read of the active
 })
 
 // The heartbeat: Node's fake timers stand in for the panel's `setInterval`.
-
-/** Runs `use` with `setInterval` faked: `beat(n)` passes n seconds, a heartbeat each. */
-async function withHeartbeats(use: (beat: (seconds?: number) => void) => Promise<void>): Promise<void> {
-  mock.timers.enable({ apis: ['setInterval'] })
-  try {
-    await use((seconds = 1) => {
-      for (let i = 0; i < seconds; i++) mock.timers.tick(1000)
-    })
-  } finally {
-    mock.timers.reset()
-  }
-}
 
 test("reads the worktree's changes again five heartbeats after the last read, with no busy indicator", async () => {
   await withHeartbeats(async (beat) => {

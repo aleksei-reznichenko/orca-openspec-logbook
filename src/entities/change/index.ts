@@ -1,4 +1,4 @@
-export type { ListState } from './data'
+export type { ListState, TimingRead } from './data'
 export {
   activeListState,
   archiveListState,
@@ -6,9 +6,16 @@ export {
   dropReads,
   forgetWorktree,
   isUnread,
+  noteTimeView,
   panelData,
   readArchived,
+  readChangeTime,
   readWorktree,
+  refreshTimes,
+  staleTimes,
+  startDrawing,
+  timingData,
+  timingOf,
   worktreeData,
 } from './data'
 export { changeKey, readChangeKey } from './keys'
@@ -20,7 +27,7 @@ export {
   progressStartText,
   spentTotal,
 } from './labels'
-export type { ChangeMemory, FocusedWorktree, PanelMemory, ScopeMemory } from './memory'
+export type { ChangeMemory, FocusedWorktree, PanelMemory, ScopeMemory, TimeMeasure } from './memory'
 export {
   focusedWorktree,
   panelMemory,
@@ -28,6 +35,7 @@ export {
   rememberChange,
   rememberChanges,
   rememberedScopes,
+  rememberMeasure,
   rememberRowTimes,
   rememberTab,
   shownMemory,
@@ -36,7 +44,7 @@ export {
   showPage,
 } from './memory'
 export { currentChange, currentGroup, hasTasksLeft, isDone, shownGroups, taskCounts } from './progress'
-export { sampleArchivedChanges, sampleChanges } from './samples'
+export { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
 export { dataSource } from './source'
 export type { ChangeTime } from './time'
 export { changeTime } from './time'

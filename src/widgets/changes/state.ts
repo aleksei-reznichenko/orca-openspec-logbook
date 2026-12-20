@@ -1,7 +1,7 @@
 import type { ReadonlyAtom } from 'orca'
 import { derived, read } from 'orca'
-import type { ChangeMemory } from '../../entities/change'
-import { rememberChange, rememberChanges, rememberRowTimes, shownMemory } from '../../entities/change'
+import type { ChangeMemory, TimeMeasure } from '../../entities/change'
+import { rememberChange, rememberChanges, rememberMeasure, rememberRowTimes, shownMemory } from '../../entities/change'
 
 /**
  * What a change list remembers, read from the person's choices for the changes that show (see
@@ -9,8 +9,9 @@ import { rememberChange, rememberChanges, rememberRowTimes, shownMemory } from '
  * showed (true) or hid (false) themselves, by `<change>`, the task groups the person opened (true) or collapsed (false)
  * themselves, by `<change>\n<title>\n<index>` (see `groupKey`), and the tasks showing their details,
  * as `<change>:<n>:<i>` for the ith task of the nth shown group, the view the person chose for each
- * change in its artifact strip, by `<change>` (see `chooseView`), and whether rows show their busy
- * times (see `toggleRowTimes`). `<change>` is the change's key (see
+ * change in its artifact strip, by `<change>` (see `chooseView`), whether rows show their busy
+ * times (see `toggleRowTimes`), the measure the Time views show (see `chooseMeasure`), and the phases of
+ * Time views the person opened (true) or collapsed (false), by `<change>\n<phase>` (see `choosePhase`). `<change>` is the change's key (see
  * `changeKey`), so an active and an archived change in folders of the same name each keep their own.
  * Changes missing from `detailChoices` follow the current change, and groups missing from
  * `groupChoices` the current group, so a list nobody has touched shows the work to do next, and
@@ -25,6 +26,8 @@ export type ChangeListState = {
   taskDetails: ReadonlyAtom<readonly string[]>
   views: ReadonlyAtom<Readonly<Record<string, string>>>
   rowTimes: ReadonlyAtom<boolean>
+  measure: ReadonlyAtom<TimeMeasure>
+  phaseChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
 }
 
 /** The remembered changes, by key, with their choices. */
@@ -52,6 +55,14 @@ export function changeListState(): ChangeListState {
       Object.fromEntries(rememberedChanges().flatMap(([key, { view }]) => (view ? [[key, view]] : [])))
     ),
     rowTimes: derived(() => read(shownMemory).rowTimes === true),
+    measure: derived(() => read(shownMemory).measure ?? 'busy'),
+    phaseChoices: derived(() =>
+      Object.fromEntries(
+        rememberedChanges().flatMap(([key, { phases = {} }]) =>
+          Object.entries(phases).map(([phase, open]) => [`${key}\n${phase}`, open])
+        )
+      )
+    ),
   }
 }
 
@@ -95,4 +106,18 @@ export function toggleRowTimes(): void {
  */
 export function chooseView(key: string, view: string): void {
   rememberChange(key, (memory) => ({ ...memory, view }))
+}
+
+/** Makes every Time view show `measure`, busy time or cost, as the person chose: one choice for them all. */
+export function chooseMeasure(measure: TimeMeasure): void {
+  rememberMeasure(measure)
+}
+
+/**
+ * Opens (true) or collapses (false) the phase `phase` of the Time view of the change keyed `key`, by its
+ * name, '' for the lines before its first phase, as the person chose, and keeps its other phases as they
+ * were.
+ */
+export function choosePhase(key: string, phase: string, open: boolean): void {
+  rememberChange(key, (memory) => ({ ...memory, phases: { ...memory.phases, [phase]: open } }))
 }

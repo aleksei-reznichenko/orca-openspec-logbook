@@ -16,6 +16,7 @@ import {
 } from '../../shared/ui'
 import type { ChangeListState } from './state'
 import { chooseGroupStates, chooseView, toggleRowTimes, toggleTaskDetails } from './state'
+import { timeView } from './time-view'
 
 /** Whether any of a change's tasks has a busy time, from its timing log. */
 export function hasTaskTimes(change: Change): boolean {
@@ -462,9 +463,17 @@ export function changeDetails({
         ...(withStrip ? [artifactStrip({ id, change, state, inset: labelStart, paddingY: 'xs', openButton })] : []),
       ]
     : []
-  // Under them, the view chosen in the strip (see `shownView`): a muted line for Proposal, Specs,
-  // Design and Time, where a group's title would start, and the groups for Tasks.
+  // Under them, the view chosen in the strip (see `shownView`): the time tree for Time (see `timeView`), a
+  // muted line for Proposal, Specs and Design, where a group's title would start, and the groups for Tasks.
   const view = shownView(change, read(state.views)[key])
+  if (view === 'time') {
+    const tasks = new Map(change.taskGroups.flatMap((group) => group.tasks.map((task) => [task.id, task])))
+    const taskTitle = (taskId: string) => {
+      const task = tasks.get(taskId)
+      return task ? taskLine(task) : ''
+    }
+    return [...above, ...timeView({ id, change, state, labelStart, taskTitle })]
+  }
   if (view !== 'tasks') {
     return [...above, mutedLine(`${id}-view-${key}`, groupInset + slot, `${artifactName(view)} will show here.`)]
   }

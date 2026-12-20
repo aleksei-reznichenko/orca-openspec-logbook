@@ -11,6 +11,7 @@ import {
   placeOpenPage,
   readArchived,
   readWorktree,
+  refreshTimes,
   worktreeData,
 } from '../entities/change'
 import { placeTab, readShown, shownTab } from './navigation'
@@ -37,6 +38,9 @@ export const worktreeName = atom('')
  * While the Archived tab shows too, each of these also reads the archived changes. A heartbeat goes
  * by the active changes' reads alone: while a read of the archive takes longer than those, it reads
  * the active changes as ever and leaves that one to finish.
+ *
+ * Each heartbeat while the panel is visible also reads the time of each change whose Time view shows
+ * and was never read, or whose busy time a read of the changes found changed (see `refreshTimes`).
  */
 export function setup(ctx: PanelContext): void {
   // The reads an earlier run of the panel left running.
@@ -92,6 +96,7 @@ export function setup(ctx: PanelContext): void {
       missed = true
       return
     }
+    refreshTimes()
     const data = read(worktreeData)
     if (data.reading) return
     if (data.finished !== lastFinished) {

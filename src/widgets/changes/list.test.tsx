@@ -1,9 +1,9 @@
 // The Changes view's list (src/widgets/changes/list.tsx), mounted in the panel with chosen changes.
 
 import type { TestPanel, TreeSnapshot } from 'orca/testing'
-import { assert, mount, test } from 'orca/testing'
+import { assert, mockHost, mount, test } from 'orca/testing'
 import * as panel from '../../panel'
-import type { Change } from '../../shared/openspec'
+import type { Change, TimingBreakdown, TimingItem } from '../../shared/openspec'
 import { openBranchNodes } from '../../shared/ui'
 import {
   archived,
@@ -42,6 +42,7 @@ import {
   task,
   text,
   treeRows,
+  withHeartbeats,
   worker,
 } from '../../testing'
 import { changeList } from './list'
@@ -1013,6 +1014,78 @@ test('counts the busy times of rows whether or not they show, so showing them af
   await shownFirst.press({ testId: 'changes-toggle' })
   assert.ok(layoutSize(shownFirst) <= 4500, `${layoutSize(shownFirst)} expanded with the times shown`)
   await done(shownFirst)
+})
+
+test('counts the Time views of changes whose time is not read yet as large as they could draw, so expanding them still fits once it lands', async () => {
+  // 100 changes, each with 24 checked tasks and a busy time, all on their Time view in worktree "main".
+  const groups = Array.from({ length: 8 }, (_, n) =>
+    group(`${n + 1}. Group`, ...[1, 2, 3].map((i) => task(`${n + 1}.${i}`, true)))
+  )
+  const hundred = Array.from({ length: 100 }, (_, i) => ({
+    ...change(`change-${String(i).padStart(3, '0')}`, groups),
+    busyMs: 60 * 60_000,
+  }))
+  // Their time: 12 artifacts written in explore, then every task in apply, the phase started last.
+  const amounts = { ms: 60_000, use: [] }
+  const item = (n: number): TimingItem => ({ kind: 'task', id: `${Math.floor(n / 3) + 1}.${(n % 3) + 1}`, ...amounts })
+  const artifact = (n: number): TimingItem => ({ kind: 'artifact', file: `file-${n}.md`, op: 'created', ...amounts })
+  const breakdown: TimingBreakdown = {
+    ms: 36 * 60_000,
+    use: [],
+    wallMs: 90 * 60_000,
+    pricedCost: 0,
+    anyPriced: false,
+    current: 'apply',
+    phases: [
+      { phase: 'explore', ...amounts, wallMs: 60_000, items: Array.from({ length: 12 }, (_, n) => artifact(n)) },
+      { phase: 'apply', ...amounts, wallMs: 60_000, items: Array.from({ length: 24 }, (_, n) => item(n)) },
+    ],
+  }
+  const scope = 'worktree:workspace-main'
+  const views = Object.fromEntries(hundred.map(({ name }) => [name, { view: 'time' }]))
+  const host = mockHost({
+    requests: {
+      'openspec.changes': { kind: 'changes', changes: hundred },
+      'openspec.timing': { kind: 'timing', breakdown },
+    },
+  })
+  await withHeartbeats(async (beat) => {
+    const view = await mount(panel, {
+      host,
+      persisted: {
+        plugin: { dataSource: 'worktree', memory: { scopes: { [scope]: { changes: views } }, recent: [scope] } },
+      },
+    })
+    try {
+      await view.emit('workspace.changed', {
+        context: { workspaceId: 'workspace-main', branch: 'main', displayName: 'main', terminals: [] },
+      })
+      await view.settled()
+      const tooltip = () => String(view.find({ testId: 'changes-toggle' })?.props.tooltip)
+      // Collapse them all first, the current one's details shown at first.
+      while (tooltip() !== 'Expand all' && !/^Expand first \d+$/.test(tooltip())) {
+        await view.press({ testId: 'changes-toggle' })
+      }
+      const unread = Number(/^Expand first (\d+)$/.exec(tooltip())?.[1])
+      await view.press({ testId: 'changes-toggle' })
+      // Their times are read on the next heartbeat and land: the layout still fits.
+      beat()
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0))
+      await view.settled()
+      assert.ok(view.find({ testId: 'changes-phase-chevron-change-000:2' }), 'the times landed')
+      assert.deepEqual(view.errors, [])
+      assert.ok(layoutSize(view) <= 4500, `${layoutSize(view)} for ${unread} changes`)
+      // Now that their times are known, more of them fit: the button offers to expand those.
+      const read = Number(/^Expand first (\d+)$/.exec(tooltip())?.[1])
+      assert.ok(read > unread, `${read} changes fit once read, ${unread} before`)
+      await view.press({ testId: 'changes-toggle' })
+      assert.deepEqual(view.errors, [])
+      // Those beyond the first, still unread, count as large as they could draw: few others go further.
+      assert.ok(layoutSize(view) <= 4500, `${layoutSize(view)} for ${read} changes`)
+    } finally {
+      await view.unmount()
+    }
+  })
 })
 
 test('draws `openBranchNodes` layout nodes for each open change or group beyond its rows, as the changes button counts them', async () => {

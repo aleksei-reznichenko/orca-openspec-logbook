@@ -1,8 +1,8 @@
 import { atom, plugin, read, set } from 'orca'
-import type { ArchiveAnswer, Change, ChangesAnswer } from '../../shared/openspec'
+import type { ArchiveAnswer, Change, ChangesAnswer, TimingAnswer } from '../../shared/openspec'
 import { changeKey } from './keys'
 import { forgetGone } from './memory'
-import { sampleArchivedChanges, sampleChanges } from './samples'
+import { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
 import { dataSource } from './source'
 
 /**
@@ -97,6 +97,7 @@ export function dropReads(): void {
   newestRead += 1
   newestArchiveRead += 1
   archiveReading = false
+  newestTimingReads.clear()
 }
 
 /**
@@ -108,6 +109,7 @@ export function forgetWorktree(): void {
   set(worktreeData, { answer: null, reading: false, error: '', finished: read(worktreeData).finished })
   set(archiveData, { answer: null, error: '' })
   set(panelData, { changes: [], archive: [] })
+  set(timingData, {})
 }
 
 /** What a list of changes can show: see `activeListState` and `archiveListState`. */
@@ -141,4 +143,98 @@ export function archiveListState(): ListState {
   // ones too: no need to wait for the archive's own answer to say so.
   const kind = answer?.kind ?? (active.answer?.kind === 'changes' ? undefined : active.answer?.kind)
   return { kind, older: answer && 'older' in answer ? answer.older : 0, error }
+}
+
+/**
+ * Reading one change's time, by the change's key (see `changeKey`): the worker's last answer (none until
+ * a read first finishes), the last read's error message ('' once a read works), whether a read runs,
+ * and the change's busy time when the last read began, `readAt`, which says whether the answer is still
+ * current (see `refreshTimes`): `null` once something asks for it to be read again.
+ */
+export type TimingRead = { answer?: TimingAnswer; error: string; reading: boolean; readAt: number | undefined | null }
+
+/** What reading each change's time found, by its key, while the worktree's changes show. */
+export const timingData = atom<Readonly<Record<string, TimingRead>>>({})
+
+/** The number of the newest read of each change's time, by its key: only its answer lands. */
+const newestTimingReads = new Map<string, number>()
+let timingReads = 0
+
+/**
+ * Reads the time of the change keyed `key`, whose busy time is `busyMs`, through the worker into
+ * `timingData`, numbered as the other reads are, so only the newest answer for the change lands. A read
+ * that fails keeps the answer an earlier read gave, if any, and its message. It never rejects.
+ */
+export async function readChangeTime(key: string, busyMs: number | undefined): Promise<void> {
+  const number = ++timingReads
+  newestTimingReads.set(key, number)
+  const known = read(timingData)[key]
+  set(timingData, {
+    ...read(timingData),
+    [key]: { ...known, error: known?.error ?? '', reading: true, readAt: busyMs },
+  })
+  const land = (result: Pick<TimingRead, 'answer' | 'error'>) => {
+    if (newestTimingReads.get(key) !== number) return
+    const now = read(timingData)[key]
+    set(timingData, { ...read(timingData), [key]: { ...now, ...result, reading: false, readAt: busyMs } })
+  }
+  try {
+    land({ answer: await plugin.request('openspec.timing', { key }), error: '' })
+  } catch (error) {
+    land({ answer: read(timingData)[key]?.answer, error: reasonOf(error) })
+  }
+}
+
+/**
+ * The Time views drawn by the panel's last pass, by their change's key, with the change's busy time:
+ * `noteTimeView` fills it as they draw. A plain map, not an atom, as drawing can't set atoms.
+ */
+let drawnTimeViews = new Map<string, number | undefined>()
+
+/** Starts a new drawing pass: the Time views it draws note themselves again (see `noteTimeView`). */
+export function startDrawing(): void {
+  drawnTimeViews = new Map()
+}
+
+/** Notes, while drawing, that the Time view of the change keyed `key`, whose busy time is `busyMs`, shows. */
+export function noteTimeView(key: string, busyMs: number | undefined): void {
+  drawnTimeViews.set(key, busyMs)
+}
+
+/**
+ * Reads the time of each change whose Time view the last pass drew (see `noteTimeView`) and that needs
+ * it: one never read, one whose busy time changed since its last read, or one asked to be read again
+ * (see `staleTimes`), unless a read of it runs. Nothing while the sample changes show, whose time comes
+ * with them (see `timingOf`).
+ */
+export function refreshTimes(): void {
+  if (read(dataSource) === 'sample') return
+  const known = read(timingData)
+  for (const [key, busyMs] of drawnTimeViews) {
+    const data = known[key]
+    if (data?.reading || (data && data.readAt === busyMs)) continue
+    void readChangeTime(key, busyMs)
+  }
+}
+
+/** Asks for every change's time read before to be read again while its Time view shows, keeping what shows meanwhile. */
+export function staleTimes(): void {
+  set(
+    timingData,
+    Object.fromEntries(Object.entries(read(timingData)).map(([key, data]) => [key, { ...data, readAt: null }]))
+  )
+}
+
+/**
+ * What is known of the time of the change keyed `key`, for its Time view: the sample changes' own
+ * breakdowns while they show (see `sampleTimings`), else what reading it found (see `timingData`), or
+ * undefined before any read began.
+ */
+export function timingOf(key: string): TimingRead | undefined {
+  if (read(dataSource) === 'sample') {
+    const breakdown = sampleTimings[key]
+    const answer: TimingAnswer = breakdown ? { kind: 'timing', breakdown } : { kind: 'no-log' }
+    return { answer, error: '', reading: false, readAt: breakdown?.ms }
+  }
+  return read(timingData)[key]
 }

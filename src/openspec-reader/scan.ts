@@ -1,8 +1,17 @@
 // Reads a worktree's OpenSpec changes as the `openspec` CLI would report them, without running it.
 // Only src/worker.ts imports this file: the panel can't read files.
 import { lstat, readdir, readFile, type Stats } from 'node:fs/promises'
-import type { ArtifactStatus, Change, Task, TaskGroup } from '../shared/openspec'
-import { archiveTime, busyTime, isCalendarDate, splitArchiveName, taskTimes } from '../shared/openspec'
+import type { ArtifactStatus, Change, Task, TaskGroup, TimingAnswer } from '../shared/openspec'
+import {
+  archiveTime,
+  busyTime,
+  costOf,
+  isCalendarDate,
+  readTimingLog,
+  splitArchiveName,
+  taskTimes,
+  timingBreakdown,
+} from '../shared/openspec'
 
 /**
  * A task line, copied from OpenSpec CLI 2.4.1 (`dist/utils/task-progress.js`, `TASK_LINE_PATTERN`):
@@ -392,4 +401,26 @@ export async function readArchive(changesDir: string): Promise<{ changes: Change
     changes.push(change)
   }
   return { changes, older: read.length - changes.length + names.length - end }
+}
+
+/**
+ * One change's time split by phase and item (see `timingBreakdown`), priced by the rates table, from the
+ * `timing.jsonl` in its folder of `changesDir`: `key` is its folder's name, or `archive/` and its folder's
+ * name for an archived change. The name is used only when it is a folder of `changes`, other than
+ * `archive`, or of `changes/archive`, as `readChanges` and `readArchive` list them, so a key such as
+ * `../specs` reads nothing, and no link is followed. `no-log` for any other key, a change without a log,
+ * or a log without a timed event.
+ */
+export async function readTiming(
+  changesDir: string,
+  key: string
+): Promise<Extract<TimingAnswer, { kind: 'timing' | 'no-log' }>> {
+  const archived = key.startsWith('archive/')
+  const dir = archived ? `${changesDir}/archive` : changesDir
+  const name = archived ? key.slice('archive/'.length) : key
+  const names = await listFolders(dir)
+  if (!names.includes(name) || (!archived && name === 'archive')) return { kind: 'no-log' }
+  const log = await readOptional(`${dir}/${name}/timing.jsonl`)
+  const breakdown = log === undefined ? undefined : timingBreakdown(readTimingLog(log), costOf)
+  return breakdown ? { kind: 'timing', breakdown } : { kind: 'no-log' }
 }
