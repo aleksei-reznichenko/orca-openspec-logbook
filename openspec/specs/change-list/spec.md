@@ -99,12 +99,12 @@ Every change's row, active or archived, SHALL end with an icon-only open button 
 - **THEN** both rows end with an open button, one right under the other
 
 ### Requirement: Artifact strip
-A change's details SHALL start with its planning artifacts on one row, each a pressable entry named after its artifact: Tasks first, then Proposal, Specs and Design. Each entry SHALL be as wide as its name needs, plus an equal share of the room left. When the names don't all fit, the longer ones SHALL be shortened first, with an ellipsis. The Tasks entry SHALL show as the current one, its name in full color and the others' muted. The entries of blocked and skipped artifacts SHALL be disabled.
+A change's details SHALL show its planning artifacts on one row, each a pressable entry named after its artifact: Tasks first, then Proposal, Specs and Design. Each entry SHALL be as wide as its name needs, plus an equal share of the room left. When the names don't all fit, the longer ones SHALL be shortened first, with an ellipsis. The view's entry SHALL show as the current one, its name in full color and the others' muted. The entries of blocked and skipped artifacts SHALL be disabled.
 
 #### Scenario: Artifacts in progress
-- **GIVEN** a change whose proposal, specs and design are done and whose tasks artifact is ready
+- **GIVEN** a change whose proposal, specs and design are done and whose tasks artifact is ready, and whose view nobody chose
 - **WHEN** the person shows its details
-- **THEN** the details start with "Tasks", "Proposal", "Specs" and "Design" in that order, on one row
+- **THEN** its artifact strip shows "Tasks", "Proposal", "Specs" and "Design" in that order, on one row
 - **AND** the Tasks entry shows as the current one
 - **AND** no entry is disabled
 
@@ -116,13 +116,72 @@ A change's details SHALL start with its planning artifacts on one row, each a pr
 - **AND** the Tasks entry still shows as the current one
 
 #### Scenario: A narrow panel
-- **GIVEN** a panel too narrow for every artifact's full name
+- **GIVEN** a panel too narrow for every entry's full name
 - **WHEN** the person shows a change's details
 - **THEN** the four entries stay on one row
 - **AND** "Proposal", the longest name, ends in an ellipsis before the others are shortened
 
+### Requirement: Change views
+Pressing an enabled entry of a change's artifact strip SHALL show that entry's view under the strip, in place of the one that showed, and mark the entry as the current one. Tasks SHALL show the change's task groups and tasks, or "No tasks yet."; Proposal, Specs, Design and Time (see "Time button") SHALL each show one muted line: "Proposal will show here.", "Specs will show here.", "Design will show here." and "Time will show here."
+
+#### Scenario: Choosing Design
+- **GIVEN** a change whose details show its task groups
+- **WHEN** the person presses "Design" in its artifact strip
+- **THEN** the groups disappear and "Design will show here." shows under the strip, muted
+- **AND** the Design entry shows as the current one, and the Tasks entry's name is muted
+
+#### Scenario: Choosing Proposal
+- **GIVEN** a change whose details show its task groups
+- **WHEN** the person presses "Proposal" in its artifact strip
+- **THEN** "Proposal will show here." shows under the strip, muted, in place of the groups
+
+#### Scenario: Back to Tasks
+- **GIVEN** a change whose details show its Design view, with its second group open
+- **WHEN** the person presses "Tasks"
+- **THEN** its task groups show again, with the second group still open
+
+#### Scenario: One change's view
+- **GIVEN** two changes show their details, both on Tasks
+- **WHEN** the person presses "Specs" in the first change's strip
+- **THEN** the first change shows "Specs will show here."
+- **AND** the second change still shows its task groups
+
+#### Scenario: A disabled entry
+- **GIVEN** a change that skips specs, showing its task groups
+- **WHEN** the person presses its disabled "Specs" entry
+- **THEN** its task groups still show, and Tasks stays the current entry
+
+### Requirement: Time button
+A change's artifact strip SHALL show a zap icon button right after the divider that follows its entries, before its other buttons. Pressing it SHALL show the Time view, outline the button and leave no entry current; pressing it again SHALL show Tasks. Its name and tooltip SHALL read "Show time", or "Hide time" while the Time view shows. It SHALL be enabled only for a change with a timing log.
+
+#### Scenario: A change with a timing log
+- **GIVEN** a change with 13 minutes of busy time from its timing log
+- **WHEN** the person shows its details
+- **THEN** its strip shows, after "Design" and a divider, an enabled zap button named "Show time", before its other buttons
+
+#### Scenario: Showing the time
+- **GIVEN** a change with a timing log, whose details show its task groups
+- **WHEN** the person presses its zap button
+- **THEN** "Time will show here." shows under the strip, in place of the groups
+- **AND** the button is outlined and named "Hide time", and no entry shows as the current one
+
+#### Scenario: Back to Tasks
+- **GIVEN** a change whose details show its Time view
+- **WHEN** the person presses its zap button again
+- **THEN** its task groups show again, Tasks is the current entry, and the button is named "Show time"
+
+#### Scenario: A rough span only
+- **GIVEN** a change without a timing log, created 3 days ago
+- **WHEN** the person shows its details
+- **THEN** its zap button is disabled
+
+#### Scenario: No time at all
+- **GIVEN** a change with neither a timing log nor a creation date
+- **WHEN** the person shows its details
+- **THEN** its zap button is disabled
+
 ### Requirement: Groups button in the list
-While a change's details show in the list, its artifact strip SHALL end with the groups button, after a divider. A press SHALL step that change's groups alone, as the groups button on its page does (see "Groups button's next step" in `change-page`). Without task groups, the strip SHALL show neither the button nor the divider, and its entries SHALL keep their places. A change without an artifact strip SHALL show no groups button in the list.
+While a change's details show its Tasks view in the list, its artifact strip SHALL end with the groups button, after a divider. A press SHALL step that change's groups alone, as the groups button on its page does (see "Groups button's next step" in `change-page`). Without task groups, or in another view, the strip SHALL show no groups button, its entries keeping their places. Without artifacts, it SHALL show only the open button and, with task groups, the groups button, with no divider.
 
 #### Scenario: Stepping one change's groups
 - **GIVEN** two changes show their details, each with only the group holding its first unchecked task open
@@ -133,13 +192,19 @@ While a change's details show in the list, its artifact strip SHALL end with the
 #### Scenario: No task groups
 - **GIVEN** a change with artifacts and no task groups
 - **WHEN** the person shows its details
-- **THEN** its artifact strip shows no groups button and no divider
+- **THEN** its artifact strip shows no groups button
 - **AND** its entries are as wide as those of a change with task groups
 
 #### Scenario: No artifact strip
 - **GIVEN** a change on a schema other than spec-driven, with task groups
 - **WHEN** the person shows its details in the list
-- **THEN** they show no groups button
+- **THEN** they show its open button and then its groups button, with no entries and no divider before them
+
+#### Scenario: Another view
+- **GIVEN** a change with task groups, whose details show
+- **WHEN** the person presses "Design" in its artifact strip
+- **THEN** its strip shows no groups button
+- **AND** its entries keep their places
 
 ### Requirement: Task groups
 Below the artifact strip and the change's progress row, a change's details SHALL list the change's task groups in their order in the change's task list. Each group row shows the group's title, its leading number muted, and at the row's end its count of checked tasks and the count's progress line, in the same form as a change row's. A group without any tasks SHALL not be shown.
@@ -379,12 +444,12 @@ The progress lines of every count in the list, a change's and its groups' alike,
 - **AND** the open group's tasks' details expanders sit in that same column
 
 ### Requirement: Change progress row
-Below the artifact strip, the details of a change with tasks SHALL show a progress row in the list: a progress line filled as a count's line is and as wide as the strip, with "<count> · <percent>%" under its right end, the change's count as `<checked>/<total>`, or `<total>` once all are checked, and the line's share in whole percent. These SHALL stay muted. A change without tasks SHALL show no progress row. On a change's page, the row SHALL show in the dashboard instead.
+The details of a change with tasks SHALL start with a progress row in the list, above the artifact strip: a progress line filled as a count's line is and as wide as the strip, with "<count> · <percent>%" under its right end, the change's count as `<checked>/<total>`, or `<total>` once all are checked, and the line's share in whole percent. These SHALL stay muted. A change without tasks SHALL show no progress row. On a change's page, the row SHALL show in the dashboard instead.
 
 #### Scenario: Work under way
 - **GIVEN** a change with 2 of its 11 tasks checked
 - **WHEN** the person shows its details
-- **THEN** a progress row comes directly after the artifact strip and before the first group, its line followed by "2/11 · 18%" under the line's right end
+- **THEN** the details start with a progress row, followed by the artifact strip and then the first group, its line followed by "2/11 · 18%" under the line's right end
 - **AND** "2/11 · 18%" is muted
 
 #### Scenario: Every task checked
@@ -465,15 +530,6 @@ An archived change's progress row SHALL start with its archive date, written as 
 - **WHEN** the person shows its details in the Archived tab
 - **THEN** its progress row starts with "Dec 19 → Dec 20 · Spent 1h 13m"
 - **AND** the progress row on its page starts with "Dec 19 → Dec 20, 00:03 · Spent 1h 13m"
-
-### Requirement: Time details button
-The info button after a change's time in its progress row SHALL be named "Time details", with that tooltip, and pressing it SHALL do nothing yet. It SHALL show in a change's details and on its page.
-
-#### Scenario: Pressing it
-- **GIVEN** a change with a time, whose details show
-- **WHEN** the person presses the info button after its time
-- **THEN** nothing changes in the panel
-- **AND** the button's accessible name reads "Time details"
 
 ### Requirement: Expander tooltips
 Every button that shows or hides part of the list, a change's details button, a group's chevron and a task's details expander alike, SHALL show the tooltip "Expand" while what it shows is hidden and "Collapse" while it shows. Each button's accessible name SHALL stay as its own requirement gives it.
@@ -934,6 +990,35 @@ A change whose details the person showed or hid, active or archived, SHALL show 
 - **GIVEN** the person has not shown or hidden any change's details, and the current change is "add-data-worker"
 - **WHEN** the panel is hidden, an agent checks the last task of "add-data-worker", and the panel is shown again
 - **THEN** the next change with an unchecked task shows its details, and "add-data-worker" doesn't
+
+### Requirement: Remembered view
+The view the person chose for a change SHALL show again when its details show again, when the panel is hidden and shown again, and after Orca restarts. It SHALL be kept separately for the sample changes and each worktree, and forgotten with the change's other choices. A change with no chosen view, or whose chosen entry or Time button is now disabled, SHALL show Tasks.
+
+#### Scenario: Hidden and shown again
+- **GIVEN** the person chose Design for a change
+- **WHEN** the panel is hidden and shown again
+- **THEN** that change's details show "Design will show here."
+
+#### Scenario: Details hidden and shown
+- **GIVEN** the person chose Specs for a change, then hid its details
+- **WHEN** the person shows its details again
+- **THEN** they show "Specs will show here."
+
+#### Scenario: Two worktrees
+- **GIVEN** worktrees "main" and "show-actual-changes" both have a change "add-data-worker", and the person chose Design for it in "main"
+- **WHEN** Orca focuses "show-actual-changes"
+- **THEN** "add-data-worker" shows Tasks there
+- **AND** when Orca focuses "main" again, it shows Design
+
+#### Scenario: An entry disabled since
+- **GIVEN** the person showed a change's Time view, and its timing log is then removed
+- **WHEN** the change is read again
+- **THEN** its details show Tasks, and Tasks is the current entry
+
+#### Scenario: A change removed and added again
+- **GIVEN** the person chose Design for "add-data-worker"
+- **WHEN** a read finishes without "add-data-worker", and a later read finds it again
+- **THEN** it shows Tasks
 
 ### Requirement: Choices for each worktree
 The choices the panel remembers about changes, their details, groups and tasks' details, SHALL be kept separately for the sample changes and for each worktree. A change SHALL show the choices made for it among the changes that show, never those made for a change of the same name elsewhere.

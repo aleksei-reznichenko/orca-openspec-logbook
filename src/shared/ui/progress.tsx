@@ -1,5 +1,5 @@
 import type { BoxProps, OrcaNode } from 'orca'
-import { Box, IconButton, Progress, Text } from 'orca'
+import { Box, Progress, Text } from 'orca'
 import { indent, slot } from './layout'
 
 /**
@@ -99,32 +99,6 @@ function progressLine(checked: number, total: number, size: Pick<BoxProps, 'widt
   )
 }
 
-/** The info button after a progress row's start (see `progressRow`), outlined while `on`. */
-export type ProgressInfo = { key: string; label: string; onPress: () => void; on?: boolean }
-
-/** A progress row's start, in muted 12px text, before its info button when it has one (see `progressRow`). */
-function startNode(start: string, info: ProgressInfo | undefined): OrcaNode {
-  const text = (
-    <Text size="xs" muted>
-      {start}
-    </Text>
-  )
-  if (info === undefined) return text
-  return (
-    <Box direction="row" align="center" gap="xs">
-      {text}
-      <IconButton
-        key={info.key}
-        icon="info"
-        label={info.label}
-        size="xs"
-        variant={info.on ? 'outline' : 'ghost'}
-        onPress={info.onPress}
-      />
-    </Box>
-  )
-}
-
 /**
  * A full-width progress row keyed `key`, `inset` in, with `paddingY` above and below: a progress
  * line (see `progressLine`) across the row, then, 4px under it, `start`, when given, at the left end,
@@ -132,12 +106,6 @@ function startNode(start: string, info: ProgressInfo | undefined): OrcaNode {
  * or "16 · 100%" once all are (see `countLabel` and `progressPercent`). Both are muted 12px text,
  * also once every task is checked: unlike a count, the row doesn't turn green. With no tasks, the
  * line is empty and the count reads "0 · 0%", as 0 of 0 would otherwise count as full.
- *
- * With `info` and `start`, `start` is followed, 4px on, by an `xs` icon button keyed `info.key`, ghost,
- * or outlined while `info.on`,
- * showing Orca's info icon, named `info.label`, which Orca also shows as its tooltip, that calls
- * `info.onPress` when pressed. That costs the row 2 more layout nodes: the button and its box with
- * the text.
  */
 export function progressRow({
   key,
@@ -146,7 +114,6 @@ export function progressRow({
   inset,
   paddingY,
   start,
-  info,
 }: {
   key: string
   checked: number
@@ -154,7 +121,6 @@ export function progressRow({
   inset: number
   paddingY: BoxProps['paddingY']
   start?: string
-  info?: ProgressInfo
 }): OrcaNode {
   const counted = Math.max(total, 1)
   const label = `${countLabel(checked, total)} · ${progressPercent(checked, counted)}%`
@@ -164,7 +130,11 @@ export function progressRow({
       <Box grow width={0} gap="xs">
         {progressLine(checked, counted, { width: '100%' })}
         <Box direction="row" justify={start === undefined ? 'end' : 'between'} gap="sm">
-          {start === undefined ? null : startNode(start, info)}
+          {start === undefined ? null : (
+            <Text size="xs" muted>
+              {start}
+            </Text>
+          )}
           <Text size="xs" muted>
             {label}
           </Text>

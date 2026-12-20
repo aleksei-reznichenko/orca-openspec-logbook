@@ -20,7 +20,6 @@ import {
   changePageTitle,
   hasTaskTimes,
   spentInfo,
-  timeInfo,
 } from '../../widgets/changes'
 import { notFound } from './not-found'
 
@@ -35,7 +34,7 @@ import { notFound } from './not-found'
  * - "Next": the number of the change's first unchecked task, while it has one.
  *
  * Its progress, keyed `change-page-progress-<change>` after the change's key (see `changeKey`), is the
- * change's, starting with its time (see `progressStartText`) and a placeholder info button (see `timeInfo`). A change without tasks shows none.
+ * change's, starting with its time (see `progressStartText`). A change without tasks shows none.
  *
  * Its cells start half a `slot` in, as the lists' do: a line before "Spent" under the middle of the
  * title row's back button and over the middle of the chevrons that start the groups' rows, and the
@@ -71,7 +70,6 @@ function activeChangeDashboard(change: Change, state: ChangeListState): OrcaNode
           checked,
           total,
           start: progressStartText(change),
-          info: timeInfo({ id: 'change-page', change }),
         }
       : null
   return dashboard({ id: 'change-page', cells, progress, tabs: 'below', inset: slot / 2 })

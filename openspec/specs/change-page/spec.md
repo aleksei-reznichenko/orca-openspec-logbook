@@ -176,7 +176,7 @@ A dashboard SHALL write an archive date as the short name of its month and its d
 - **THEN** its dashboard shows "2026-13-01" under "Archived"
 
 ### Requirement: Expanding the change's groups
-While a change with task groups shows on its page, its artifact strip SHALL end with the groups button, after a divider. The button steps the groups through three states: only the group holding the first unchecked task open, then every group open, then every group collapsed, and round again. A change without artifacts has no strip, so its title row SHALL end with the button instead. A change without task groups, or one the last reload no longer found, SHALL show no groups button.
+While a change with task groups shows its Tasks view on its page, its artifact strip SHALL end with the groups button, after a divider. The button steps the groups through three states: only the group holding the first unchecked task open, then every group open, then every group collapsed, and round again. A change without artifacts has no strip, so its title row SHALL end with the button instead. A change without task groups, or one the last reload no longer found, SHALL show no groups button.
 
 #### Scenario: Stepping through the groups
 - **GIVEN** the page for a change with three groups, whose second group holds its first unchecked task, with only that group open
@@ -186,9 +186,9 @@ While a change with task groups shows on its page, its artifact strip SHALL end 
 - **AND** the third press opens only the second group
 
 #### Scenario: At the end of the artifacts
-- **GIVEN** a change with the four artifacts and task groups
+- **GIVEN** a change with the four artifacts and task groups, showing its Tasks view
 - **WHEN** its page shows
-- **THEN** a divider and then the groups button come after "Design" in its artifact strip
+- **THEN** a divider, the zap button and then the groups button come after "Design" in its artifact strip
 
 #### Scenario: No artifacts
 - **GIVEN** a change on a schema other than spec-driven, with task groups
@@ -199,6 +199,12 @@ While a change with task groups shows on its page, its artifact strip SHALL end 
 - **GIVEN** a change without task groups
 - **WHEN** its page shows
 - **THEN** neither its artifact strip nor its title row shows a groups button
+
+#### Scenario: Another view
+- **GIVEN** the page for a change with task groups
+- **WHEN** the person presses "Design" in its artifact strip
+- **THEN** its strip shows no groups button
+- **AND** its entries and its zap button keep their places
 
 ### Requirement: Groups button's next step
 A press of the groups button SHALL move on from the groups as they show, however they were last opened or collapsed: while the group holding the first unchecked task is collapsed, it SHALL open that group and collapse the others; while that group is open and another is collapsed, it SHALL open every group; while every group is open, it SHALL collapse every group. When every task is checked, a press SHALL open every group while any is collapsed.
@@ -249,10 +255,10 @@ Pressing the back button SHALL close the change's page and show the Changes view
 - **THEN** the Archived tab shows, selected
 
 ### Requirement: Change page content
-Below its dashboard, which ends with its progress row, a change's page SHALL show the change's details as the Changes view shows them under the change's row: its artifact strip, which stays in place (see "Fixed title row and artifacts"), then its task groups and their tasks. The details SHALL start at the page's left edge, without the indent they have under a change's name in the list, and SHALL not end with the divider that ends them in the list.
+Below its dashboard, which ends with its progress row, a change's page SHALL show the change's details as the Changes view shows them under the change's row: its artifact strip, which stays in place (see "Fixed title row and artifacts"), then the view chosen in it: for Tasks, its task groups and their tasks. The details SHALL start at the page's left edge, without the indent they have under a change's name in the list, and SHALL not end with the divider that ends them in the list.
 
 #### Scenario: Details on the page
-- **GIVEN** a change with tasks, whose second group holds its first unchecked task
+- **GIVEN** a change with tasks, whose second group holds its first unchecked task, and whose view nobody chose
 - **WHEN** its page shows
 - **THEN** the page shows its dashboard, which ends with its progress row, then its artifact strip, then its task groups
 - **AND** the second group is open and the others are collapsed
@@ -263,12 +269,18 @@ Below its dashboard, which ends with its progress row, a change's page SHALL sho
 - **THEN** its progress row, its artifact strip and its groups' buttons start at the page's left edge
 
 #### Scenario: A change without tasks
-- **GIVEN** a change without tasks
+- **GIVEN** a change without tasks, showing its Tasks view
 - **WHEN** its page shows
 - **THEN** the page shows its artifact strip followed by "No tasks yet."
 
+#### Scenario: Another view on the page
+- **GIVEN** the page for a change with tasks and a timing log
+- **WHEN** the person presses its zap button
+- **THEN** "Time will show here." shows under the strip, muted, in place of the task groups
+- **AND** the dashboard and its progress row stay as they were
+
 ### Requirement: Choices shared with the Changes view
-A change's page SHALL share the Changes view's choices: a group opened or collapsed, with its own button or with the groups button, or a task's details shown or hidden, on one SHALL show the same way on the other.
+A change's page SHALL share the Changes view's choices: a group opened or collapsed, with its own button or with the groups button, a task's details shown or hidden, or the view chosen in its artifact strip, on one SHALL show the same way on the other.
 
 #### Scenario: Choices carry over
 - **GIVEN** the person collapsed a group on a change's page
@@ -279,6 +291,11 @@ A change's page SHALL share the Changes view's choices: a group opened or collap
 - **GIVEN** the person collapsed every group of "add-data-worker" with the groups button on its page
 - **WHEN** the person goes back and the change's details show in the Changes view
 - **THEN** every group is collapsed there too
+
+#### Scenario: The chosen view carries over
+- **GIVEN** the person chose Design on the page of "add-data-worker"
+- **WHEN** the person goes back and the change's details show in the Changes view
+- **THEN** they show "Design will show here.", with Design as the current entry
 
 ### Requirement: A change no longer active
 When the page of an active change shows and a reload no longer finds the change among the active ones, the page SHALL stay open, keep its title row and show, in place of the details, a warning titled "No longer active" that reads "This change wasn't found in the last reload. It may have been archived or removed." When a later reload finds the change again, the page SHALL show its details again.

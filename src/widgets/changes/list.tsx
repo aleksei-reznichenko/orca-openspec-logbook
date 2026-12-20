@@ -4,7 +4,6 @@ import type { ListState } from '../../entities/change'
 import {
   archiveMonth,
   changeKey,
-  changeTimeText,
   currentChange,
   currentGroup,
   isUnread,
@@ -14,7 +13,7 @@ import {
 } from '../../entities/change'
 import type { Change, ChangesAnswer } from '../../shared/openspec'
 import { countBadge, mutedLine, openBranchNodes, slot, treeNode, wrappedLineNodes, wrappedLines } from '../../shared/ui'
-import { changeDetails, chooseGroups, hasTaskTimes, isOpen, rowTime, taskText } from './details'
+import { changeDetails, chooseGroups, hasTaskTimes, isOpen, rowTime, shownView, taskText } from './details'
 import type { ChangeListState } from './state'
 import { chooseDetails } from './state'
 
@@ -97,41 +96,50 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
  * that seems to do nothing. This adds up what each part of the list draws at most, and leaves 500 for
  * groups and tasks opened after that. It counts a change's row and the divider after its details,
  * drawn here (see `changeList`), and the details, drawn in details.tsx (see `changeDetails`): the
- * artifacts' strip with its groups button (`artifactStrip`, `groupsToggle`), the progress line, each
- * group's row and each open group's tasks; and the boxes and the line of the guide beside the details
+ * progress line and the space by it, the artifacts' strip with its groups button (`artifactStrip`,
+ * `groupsToggle`), and the view the change shows, as `views` has it (see `shownView`): for Tasks, each
+ * group's row and each open group's tasks, and for another view, its one line or nothing; and the boxes and the line of the guide beside the details
  * and beside each open group's tasks, drawn in tree.tsx (see `treeNode`); and the lines after the
  * first of each open task whose details show, as `taskDetails` has them, whose full text can run to
  * any number of lines (see `wrappedLines`); and the busy times at the end of the changes' rows, their
  * groups' and their open groups' tasks', wherever a change has them, whether or not they show: one press
  * of a Spent cell's button shows them across every expanded change at once, more than the 500 left over
- * can hold. Keep the counts in step with how those draw.
+ * can hold. A change on another view can turn to Tasks after that, as a group can open: the 500 left
+ * over are for that too. Keep the counts in step with how those draw.
  */
 function countThatFit({
   changes,
   groupChoices,
   taskDetails,
+  views,
 }: {
   changes: readonly Change[]
   groupChoices: Readonly<Record<string, boolean>>
   taskDetails: readonly string[]
+  views: Readonly<Record<string, string>>
 }): number {
   // The panel around the rows takes less than 100, and a change's own row 12 with its count, and 3 more
   // with a busy time to show at the end, a box and a text, expanded or not.
   const timedRows = changes.filter((change) => change.busyMs !== undefined).length
   let room = 5000 - 500 - 100 - 12 * changes.length - 3 * timedRows - monthDividerNodes * monthStarts(changes).size
   for (const [index, change] of changes.entries()) {
-    const groups = shownGroups(change)
+    // Only the Tasks view draws the groups; another one draws 5 for its line, in a box with the indent
+    // before its text (see `mutedLine`).
+    const onTasks = shownView(change, views[changeKey(change)]) === 'tasks'
+    if (!onTasks) room -= 5
+    const groups = onTasks ? shownGroups(change) : []
     const openGroups = groups.filter((group) => isOpen(groupChoices, change, group))
     const openTasks = openGroups.flatMap(({ tasks }) => tasks)
-    // 7 for each artifact's tab, 15 for each group and 11 for each task, and 20 for the rest: the
-    // boxes around the tabs, the open and groups buttons, the progress row with the change's time, and
-    // the divider at the end with the space after it. Then the guides: the change's own, and each open
+    // 7 for each artifact's tab and 1 for the Time button after them (a change without artifacts has
+    // neither), 15 for each group and 11 for each task, and 21 for the rest: the boxes around the tabs,
+    // the open and groups buttons, the progress row with the change's time and the space by it, and the
+    // divider at the end with the space after it. Then the guides: the change's own, and each open
     // group's (see `openBranchNodes`).
-    room -= 20 + 7 * change.artifacts.length + 15 * groups.length + 11 * openTasks.length
-    // And 2 for the info button after the time, with a time to show (see `timeInfo`), and with task
-    // times to show, 3 for each group's, a box and a text, and 5 for each open group's task's, as the
-    // task's row then wraps its label and the time in a box and a row (see `treeNode`).
-    if (changeTimeText(change) !== undefined) room -= 2
+    const tabs = change.artifacts.length
+    const time = tabs === 0 ? 0 : 1
+    room -= 21 + 7 * tabs + time + 15 * groups.length + 11 * openTasks.length
+    // And with task times to show, 3 for each group's, a box and a text, and 5 for each open group's
+    // task's, as the task's row then wraps its label and the time in a box and a row (see `treeNode`).
     if (hasTaskTimes(change)) room -= 3 * groups.length + 5 * openTasks.length
     room -= openBranchNodes * (1 + openGroups.length)
     // An open task's full text costs what its first line does, and `wrappedLineNodes` for each line
@@ -193,6 +201,7 @@ export function changesToggle({
       changes,
       groupChoices: read(state.groupChoices),
       taskDetails: read(state.taskDetails),
+      views: read(state.views),
     })
   )
   const next = fitting.every(shows) ? 'collapse' : !current || shows(current) ? 'all' : 'current'
@@ -249,7 +258,7 @@ function emptyState(id: string, { icon, title, description, button, onPress }: E
 }
 
 /**
- * The active changes or, with `archived`, the archived ones: a list holds one kind, never both. Each
+ * The active changes or the archived ones: a list holds one kind, never both. Each
  * is a 24px row, a branch of a tree (see `treeNode`): a details button at the left edge (a chevron
  * like a group's, right while closed and down while open), the change's name in 12px text, shortened
  * with an ellipsis when it is too long, and, at the right edge, its task count and a small progress
@@ -266,8 +275,6 @@ function emptyState(id: string, { icon, title, description, button, onPress }: E
  * current group open, so the list opens on the work to do next. A change whose details the person
  * shows or hides stays that way; the others follow the work, so once a reload finds the current
  * change done, the next incomplete one shows its details in its place.
- * Under the list, the artifact opened last is reported as "Opened: <change>/<artifact>", when its
- * change is of the kind listed.
  *
  * An archived change's row has the same form, with the date its folder's name starts with muted before
  * the name. Its details start hidden even when a task is unchecked, as it is never the current change.
@@ -276,7 +283,7 @@ function emptyState(id: string, { icon, title, description, button, onPress }: E
  * With nothing to show, the empty state `empty` describes takes the list's place (see `emptyState`).
  *
  * Keys start with `id`, and `<change>` in them is a change's key (see `changeKey`): `<id>-list`,
- * `<id>-empty` and `<id>-opened` for the list, its empty state and its opened line; `<id>-rows` for
+ * `<id>-empty` for the list and its empty state; `<id>-rows` for
  * the rows' box; `<id>-row-<change>`, `<id>-details-<change>` and `<id>-open-<change>` for a change's
  * row, its details button and its open button; `<id>-count-<change>` for its count;
  * `<id>-children-<change>` and `<id>-guide-<change>` for the box under its row while its details
@@ -287,7 +294,6 @@ function emptyState(id: string, { icon, title, description, button, onPress }: E
 export function changeList({
   id,
   changes,
-  archived,
   older = 0,
   state,
   onOpen,
@@ -295,16 +301,12 @@ export function changeList({
 }: {
   id: string
   changes: readonly Change[]
-  archived: boolean
   older?: number
   state: ChangeListState
   onOpen: (key: string) => void
   empty: EmptyList
 }): OrcaNode {
   if (changes.length === 0 && older === 0) return emptyState(id, empty)
-  const opened = read(state.opened)
-  // `opened` starts with its change's key, which says which list it belongs to.
-  const openedListed = opened !== '' && readChangeKey(opened).archived === archived
   const choices = read(state.detailChoices)
   const timesShown = read(state.rowTimes)
 
@@ -403,11 +405,6 @@ export function changeList({
       <Box key={`${id}-rows`} gap="none">
         {[...rows, ...olderLine]}
       </Box>
-      {openedListed ? (
-        <Text key={`${id}-opened`} size="xs" muted>
-          {`Opened: ${opened}`}
-        </Text>
-      ) : null}
     </Box>
   )
 }
@@ -434,7 +431,6 @@ const emptyReasons: Record<Exclude<ChangesAnswer['kind'], 'changes'>, string> = 
 export function changesContent({
   id,
   changes,
-  archived,
   list,
   state,
   onOpen,
@@ -444,7 +440,6 @@ export function changesContent({
 }: {
   id: string
   changes: readonly Change[]
-  archived: boolean
   list: ListState
   state: ChangeListState
   onOpen: (key: string) => void
@@ -462,7 +457,7 @@ export function changesContent({
   }
   const content =
     kind === undefined ? null : kind === 'changes' ? (
-      changeList({ id, changes, archived, older, state, onOpen, empty })
+      changeList({ id, changes, older, state, onOpen, empty })
     ) : (
       <EmptyState key={`${id}-empty`} title="Nothing to show yet" description={emptyReasons[kind]} />
     )

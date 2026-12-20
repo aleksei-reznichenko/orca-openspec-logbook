@@ -15,6 +15,7 @@ import {
   pressDetails,
   sampleTodo,
   scopeMemory,
+  text,
   worker,
 } from '../testing'
 
@@ -767,6 +768,27 @@ test("keeps each worktree's choices apart, by its id, and the sample changes' ap
   await view.settled()
   assert.equal(detailsShown(view, 'add-data-worker'), true, "the worktree's")
   assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'with its group as the person left it')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test("keeps each worktree's view of a change apart", async () => {
+  // "Two worktrees", in "Remembered view": both hold "add-data-worker".
+  const view = await mountOnWorktree({ kind: 'changes', changes: [worker()] })
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  await view.press({ testId: 'changes-artifact-add-data-worker:design' })
+  assert.equal(text(view, 'changes-view-add-data-worker'), 'Design will show here.')
+  await view.emit('workspace.changed', workspace('show-actual-changes'))
+  await view.settled()
+  assert.deepEqual(
+    [text(view, 'changes-view-add-data-worker'), openGroups(view, 'add-data-worker')],
+    [undefined, [2]],
+    'Tasks in the other'
+  )
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  assert.equal(text(view, 'changes-view-add-data-worker'), 'Design will show here.', 'Design again in "main"')
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -1734,6 +1756,22 @@ test('forgets the choices about a change a read no longer finds, so it follows t
   answers.changes = { kind: 'changes', changes: [worker()] }
   await refresh(view)
   assert.deepEqual(openGroups(view, 'add-data-worker'), [2], 'the current group, open')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test("forgets a change's view with its other choices, so it shows Tasks when it comes back", async () => {
+  // "A change removed and added again", in "Remembered view".
+  const answers: { changes: ChangesAnswer | string } = { changes: { kind: 'changes', changes: [worker()] } }
+  const view = await mountOnMain(answers)
+  await view.press({ testId: 'changes-artifact-add-data-worker:design' })
+  assert.equal(text(view, 'changes-view-add-data-worker'), 'Design will show here.')
+  answers.changes = changesAnswer('show-actual-changes')
+  await refresh(view)
+  answers.changes = { kind: 'changes', changes: [worker()] }
+  await refresh(view)
+  assert.equal(text(view, 'changes-view-add-data-worker'), undefined)
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [2], 'its groups, as Tasks shows them')
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })

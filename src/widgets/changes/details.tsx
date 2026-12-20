@@ -1,9 +1,9 @@
 import type { BoxProps, OrcaNode } from 'orca'
 import { Box, IconButton, read, Text } from 'orca'
-import { changeKey, changeTimeText, currentGroup, progressStartText, shownGroups } from '../../entities/change'
+import { changeKey, currentGroup, progressStartText, shownGroups } from '../../entities/change'
 import type { Change, Task, TaskGroup } from '../../shared/openspec'
 import { formatDuration } from '../../shared/openspec'
-import type { ProgressInfo } from '../../shared/ui'
+import type { CellInfo } from '../../shared/ui'
 import {
   childInset,
   countBadge,
@@ -15,7 +15,7 @@ import {
   treeNode,
 } from '../../shared/ui'
 import type { ChangeListState } from './state'
-import { chooseGroupStates, openArtifact, toggleRowTimes, toggleTaskDetails } from './state'
+import { chooseGroupStates, chooseView, toggleRowTimes, toggleTaskDetails } from './state'
 
 /** Whether any of a change's tasks has a busy time, from its timing log. */
 export function hasTaskTimes(change: Change): boolean {
@@ -27,7 +27,7 @@ export function hasTaskTimes(change: Change): boolean {
  * at the end of rows, or hides them while they show (see `toggleRowTimes`): named "Show times" or "Hide
  * times", and outlined while they show.
  */
-export function spentInfo(key: string, state: ChangeListState): ProgressInfo {
+export function spentInfo(key: string, state: ChangeListState): CellInfo {
   const on = read(state.rowTimes)
   return { key, label: `${on ? 'Hide' : 'Show'} times`, onPress: toggleRowTimes, on }
 }
@@ -41,16 +41,6 @@ export function rowTime(times: readonly (number | undefined)[]): string | undefi
   if (timed.length === 0) return undefined
   const text = formatDuration(timed.reduce((sum, ms) => sum + ms, 0))
   return text === '0s' ? undefined : text
-}
-
-/**
- * The info button after a change's time in its progress row (see `progressRow`), keyed
- * `<id>-time-info-<change>` and named "Time details", or `undefined` for a change without a time (see
- * `changeTimeText`). A placeholder, kept for later: pressing it does nothing.
- */
-export function timeInfo({ id, change }: { id: string; change: Change }): ProgressInfo | undefined {
-  if (changeTimeText(change) === undefined) return undefined
-  return { key: `${id}-time-info-${changeKey(change)}`, label: 'Time details', onPress: () => undefined }
 }
 
 /**
@@ -113,15 +103,68 @@ function stripOrder(artifacts: Change['artifacts']): Change['artifacts'] {
   return [...artifacts.filter((item) => item.id === 'tasks'), ...artifacts.filter((item) => item.id !== 'tasks')]
 }
 
+/** An entry of a change's artifact strip: an artifact's id, or `time`, and whether it is disabled. */
+type StripEntry = { id: string; disabled: boolean }
+
+/**
+ * The views a change's artifact strip can show, in its order: its artifacts' (see `stripOrder`),
+ * those blocked or skipped disabled, as there is nothing to show yet, then Time's, from the strip's
+ * zap button (see `timeButton`), enabled only for a change with a busy time, which only a timing log
+ * gives (not `changeTimeText`, which also gives a rough span). A change without artifacts has no strip
+ * to choose from, so no views, not even Time.
+ */
+function stripViews(change: Change): StripEntry[] {
+  if (change.artifacts.length === 0) return []
+  return [
+    ...stripOrder(change.artifacts).map((artifact) => ({
+      id: artifact.id,
+      disabled: artifact.status === 'blocked' || artifact.status === 'skipped',
+    })),
+    { id: 'time', disabled: change.busyMs === undefined },
+  ]
+}
+
+/**
+ * The view a change shows under its artifact strip, by its id: the view `chosen` for it, while its
+ * strip offers it enabled, otherwise `tasks`. A fallback leaves what was chosen remembered, so the view
+ * comes back once its entry, or the zap button, is enabled again.
+ */
+export function shownView(change: Change, chosen: string | undefined): string {
+  const entry = stripViews(change).find((item) => item.id === chosen)
+  return entry && !entry.disabled ? entry.id : 'tasks'
+}
+
+/**
+ * The strip's Time button, keyed `<id>-time-view-<change>`: an `xs` icon button showing Orca's zap icon,
+ * ghost, or outlined while the Time view shows, named, and so tooltipped, "Show time" or "Hide time".
+ * A press shows the change's Time view, or Tasks while Time shows (see `chooseView`). Disabled for a
+ * change without a timing log (see `stripViews`).
+ */
+function timeButton({ id, change, view }: { id: string; change: Change; view: string }): OrcaNode {
+  const key = changeKey(change)
+  const on = view === 'time'
+  return (
+    <IconButton
+      key={`${id}-time-view-${key}`}
+      icon="zap"
+      label={on ? 'Hide time' : 'Show time'}
+      size="xs"
+      variant={on ? 'outline' : 'ghost'}
+      disabled={change.busyMs === undefined}
+      onPress={() => chooseView(key, on ? 'tasks' : 'time')}
+    />
+  )
+}
+
 /** An artifact's name as the strip shows it: its id with a capital first letter, such as "Tasks". */
 export function artifactName(id: string): string {
   return id.charAt(0).toUpperCase() + id.slice(1)
 }
 
 /**
- * 4px of space, keyed `key`, under the progress line that starts the details of a change without
- * artifacts. Orca's Box pads both sides or neither, so a 4px box under the line adds the space below
- * alone.
+ * 4px of space, keyed `key`, by the progress line that starts a change's details: over it, between
+ * the change's row and the line, or, for a change without artifacts, under it, over the groups. Orca's
+ * Box pads both sides or neither, so a 4px box adds the space on one side alone.
  */
 function topLineSpace(key: string): OrcaNode {
   return <Box key={key} height={4} shrink={false} />
@@ -178,16 +221,18 @@ export function groupsToggle({ id, change, state }: { id: string; change: Change
 }
 
 /**
- * A change's planning artifacts, as a strip of tabs (see `tabStrip`), their names capitalized. Tasks
- * comes first and is the current tab, since the groups below are its content; a blocked or skipped
- * artifact's tab is disabled, as there is nothing to open yet. Pressing one "opens" it, reported by
- * the artifact's id as `state.opened`, which for now is only shown under the list or the page. The
- * strip ends with `openButton`, when given, then the button that expands or collapses the change's
- * task groups (see `groupsToggle`). Without groups, the open button keeps its place, before the
- * groups button's empty one. A change without artifacts gets a strip without tabs, its buttons alone.
+ * A change's planning artifacts, as a strip of tabs (see `tabStrip` and `stripViews`), their names
+ * capitalized, Tasks first. The tab of the view the change shows (see `shownView`) is the current one,
+ * and none while Time shows; pressing an enabled tab shows its view, for this change alone, in the list
+ * and on its page (see `chooseView`), and pressing a disabled one does nothing. The strip ends with the
+ * Time button (see `timeButton`), then `openButton`, when given, then the button that expands or
+ * collapses the change's task groups (see `groupsToggle`) while the Tasks view shows. Without groups, or
+ * in another view, the other buttons keep their places, before the groups button's empty one, and the
+ * tabs keep theirs. A change without artifacts gets a strip without tabs and without the Time button,
+ * its other buttons alone.
  *
  * Keys: `<id>-artifacts-<change>` for the strip, `<id>-artifact-slot-<change>:<artifact>` and
- * `<id>-artifact-<change>:<artifact>` for each artifact's box and its list row, `<change>` being the
+ * `<id>-artifact-<change>:<artifact>` for each tab's box and its list row, `<change>` being the
  * change's key (see `changeKey`), and the buttons' own.
  */
 export function artifactStrip({
@@ -206,33 +251,43 @@ export function artifactStrip({
   openButton?: OrcaNode
 }): OrcaNode {
   const key = changeKey(change)
-  const groups = groupsToggle({ id, change, state })
+  const view = shownView(change, read(state.views)[key])
+  // The groups button steps the groups, which only the Tasks view shows.
+  const groups = view === 'tasks' ? groupsToggle({ id, change, state }) : null
+  const time = change.artifacts.length > 0 ? [timeButton({ id, change, view })] : []
   return tabStrip({
     key: `${id}-artifacts-${key}`,
-    end: openButton === undefined ? [groups] : [openButton, groups],
+    end: [...time, ...(openButton === undefined ? [] : [openButton]), groups],
     inset,
     paddingY,
-    tabs: stripOrder(change.artifacts).map((artifact) => ({
-      rowKey: `${id}-artifact-${key}:${artifact.id}`,
-      slotKey: `${id}-artifact-slot-${key}:${artifact.id}`,
-      name: artifactName(artifact.id),
-      current: artifact.id === 'tasks',
-      disabled: artifact.status === 'blocked' || artifact.status === 'skipped',
-      onPress: () => openArtifact(key, artifact.id),
-    })),
+    tabs: stripViews(change)
+      .filter((entry) => entry.id !== 'time')
+      .map((entry) => ({
+        rowKey: `${id}-artifact-${key}:${entry.id}`,
+        slotKey: `${id}-artifact-slot-${key}:${entry.id}`,
+        name: artifactName(entry.id),
+        current: entry.id === view,
+        disabled: entry.disabled,
+        onPress: () => {
+          if (!entry.disabled) chooseView(key, entry.id)
+        },
+      })),
   })
 }
 
 /**
  * A change's details, as the rows that show under its row in the list:
- * - its planning artifacts, under the change's name, and after them `openButton`, when given, and a
- *   button that expands or collapses its task groups (see `artifactStrip`), with 4px above and below.
- *   A change without any, such as one on a schema other than spec-driven, has no strip, unless there
- *   is an open button: then the strip holds its buttons alone;
- * - under them and as wide as their strip, a progress line filled to the share of the change's
- *   tasks that are checked, then that share, as "18%". It has no padding: it sits right on the
- *   groups, and 4px under the strip, the strip's own padding; without a strip it comes first, with
- *   4px under it. A change without tasks shows none, as it shows no count;
+ * - under the change's name, a progress line filled to the share of the change's tasks that are
+ *   checked, then that share, as "18%", 4px under the change's row. A change without tasks shows none,
+ *   as it shows no count;
+ * - its planning artifacts, as wide as the line, and after them `openButton`, when given, and a
+ *   button that expands or collapses its task groups (see `artifactStrip`), with 4px above and below,
+ *   so they sit right on the view they switch. A change without any, such as one on a schema other
+ *   than spec-driven, has no strip, unless there is an open button: then the strip holds its buttons
+ *   alone, and without a strip, the line keeps 4px over the groups instead;
+ * - then the view chosen in the strip (see `shownView`), Tasks unless the person chose another: for
+ *   Proposal, Specs, Design and Time a muted line, keyed `<id>-view-<change>`, such as "Design will
+ *   show here.", where a group's title would start. Tasks shows the rest:
  * - its task groups, each with a chevron that opens or collapses it, its title (its number muted)
  *   and its count with its small progress line;
  * - under an open group, its tasks, with a guide, a line down from the middle of the group's chevron,
@@ -251,8 +306,8 @@ export function artifactStrip({
  * whoever draws them adds any divider after them.
  *
  * Keys start with `id`, and `<change>` in them is the change's key (see `changeKey`): the strip's own
- * (see `artifactStrip`); `<id>-progress-<change>` for its progress line's row and, without a strip,
- * `<id>-space-<change>` for the space under it; `<id>-group-<change>:<n>`,
+ * (see `artifactStrip`); `<id>-progress-<change>` for its progress line's row and
+ * `<id>-space-<change>` for the 4px over it, with a strip, or under it, without one; `<id>-group-<change>:<n>`,
  * `<id>-chevron-<change>:<n>` and `<id>-count-<change>:<n>` for its nth shown group, that group's
  * chevron and its count (from 1), and while it is open `<id>-children-<change>:<n>` and
  * `<id>-guide-<change>:<n>` for the box under its row and the guide in it (see `treeNode`);
@@ -380,15 +435,16 @@ export function changeDetails({
     })
   }
 
-  // The artifacts, of a change that has some, then its progress (see `progressRow`), as wide as their
-  // strip, starting with the change's time (see `progressStartText`), and only for a change with tasks,
-  // as only those show a count. The row has no padding: it
-  // sits right on the groups, and 4px under the artifacts, the strip's own padding. Without a strip
-  // it comes first, and keeps 4px over the groups (see `topLineSpace`).
+  // The progress (see `progressRow`), starting with the change's time (see `progressStartText`), and
+  // only for a change with tasks, as only those show a count, then the artifacts, of a change that has
+  // some, right on the view they switch. The row has no padding: with a strip, it keeps 4px under the
+  // change's row (see `topLineSpace`), and the strip's own padding under it; without one, it sits
+  // right on the change's row, and keeps 4px over the groups.
   const withStrip = change.artifacts.length > 0 || openButton !== undefined
   const progress =
     change.totalTasks > 0
       ? [
+          ...(withStrip ? [topLineSpace(`${id}-space-${key}`)] : []),
           progressRow({
             key: `${id}-progress-${key}`,
             checked: change.completedTasks,
@@ -396,17 +452,22 @@ export function changeDetails({
             inset: labelStart,
             paddingY: 'none',
             start: progressStartText(change),
-            info: timeInfo({ id, change }),
           }),
           ...(withStrip ? [] : [topLineSpace(`${id}-space-${key}`)]),
         ]
       : []
   const above = head
     ? [
-        ...(withStrip ? [artifactStrip({ id, change, state, inset: labelStart, paddingY: 'xs', openButton })] : []),
         ...progress,
+        ...(withStrip ? [artifactStrip({ id, change, state, inset: labelStart, paddingY: 'xs', openButton })] : []),
       ]
     : []
+  // Under them, the view chosen in the strip (see `shownView`): a muted line for Proposal, Specs,
+  // Design and Time, where a group's title would start, and the groups for Tasks.
+  const view = shownView(change, read(state.views)[key])
+  if (view !== 'tasks') {
+    return [...above, mutedLine(`${id}-view-${key}`, groupInset + slot, `${artifactName(view)} will show here.`)]
+  }
   const groups = shownGroups(change)
   // "No tasks yet." starts where a group's title would.
   if (groups.length === 0) return [...above, mutedLine(`${id}-no-tasks-${key}`, groupInset + slot, 'No tasks yet.')]
