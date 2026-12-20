@@ -1,4 +1,4 @@
-# orca-openspec-trail
+# OpenSpec Logbook
 
 An [Orca](https://github.com/stablyai/orca) plugin that shows OpenSpec work in Orca's right sidebar. Its plans live in `openspec/`.
 
