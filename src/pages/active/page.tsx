@@ -2,6 +2,7 @@ import type { OrcaNode } from 'orca'
 import { read } from 'orca'
 import {
   activeListState,
+  busyTotal,
   costTotal,
   hasTasksLeft,
   isDone,
@@ -44,6 +45,7 @@ function activeDashboard(listed: readonly Change[], state: ChangeListState): Orc
   const cells: DashboardCell[] = [
     spentCell({
       time: spent === '–' ? undefined : spent,
+      busyMs: busyTotal(listed),
       cost: costTotal(listed),
       infoKey: spent === '–' ? undefined : 'changes-spent-info',
       state,

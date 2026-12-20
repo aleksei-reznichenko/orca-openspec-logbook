@@ -63,13 +63,21 @@ function archiveDayText({ folder, day, other, time }: ArchiveDays, withTime: boo
 }
 
 /**
- * The busy times of `changes` added up, as `pnpm run timing` writes one (see `formatDuration`), such as
- * "4h 26m", or "–" when none has a timing log. Only changes with a log count: the rough span in days
- * that the others show can't be added to a busy time.
+ * The busy times of `changes` added up in milliseconds, or `undefined` when none has a timing log. Only
+ * changes with a log count: the rough span in days that the others show can't be added to a busy time.
+ */
+export function busyTotal(changes: readonly Change[]): number | undefined {
+  const logged = changes.flatMap(({ busyMs }) => (busyMs === undefined ? [] : [busyMs]))
+  return logged.length === 0 ? undefined : logged.reduce((sum, ms) => sum + ms, 0)
+}
+
+/**
+ * The busy times of `changes` added up (see `busyTotal`), as `pnpm run timing` writes one (see
+ * `formatDuration`), such as "4h 26m", or "–" when none has a timing log.
  */
 export function spentTotal(changes: readonly Change[]): string {
-  const logged = changes.flatMap(({ busyMs }) => (busyMs === undefined ? [] : [busyMs]))
-  return logged.length === 0 ? '–' : formatDuration(logged.reduce((sum, ms) => sum + ms, 0))
+  const total = busyTotal(changes)
+  return total === undefined ? '–' : formatDuration(total)
 }
 
 /**

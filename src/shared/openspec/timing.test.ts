@@ -8,6 +8,7 @@ import {
   itemEnds,
   logCost,
   readTimingLog,
+  roundedHours,
   taskCosts,
   taskTimes,
   timingBreakdown,
@@ -183,6 +184,18 @@ test('writes a time as the report does', () => {
   assert.equal(formatDuration(59 * 60_000 + 40_000), '59m')
   assert.equal(formatDuration(3_599_000), '59m')
   assert.equal(formatDuration(3_600_000), '1h 00m')
+})
+
+test('rounds a busy time to whole hours from 10h up, to the nearest', () => {
+  // Under 10h, none: the time keeps its minutes.
+  assert.equal(roundedHours(minutes(9 * 60 + 59)), undefined)
+  assert.equal(roundedHours(36_000_000 - 501), undefined)
+  // From 10h, as formatDuration writes it, on: never under 10h, and up from half an hour.
+  assert.equal(roundedHours(36_000_000 - 500), '10h')
+  assert.equal(roundedHours(minutes(10 * 60 + 29)), '10h')
+  assert.equal(roundedHours(minutes(10 * 60 + 30)), '11h')
+  assert.equal(roundedHours(minutes(13 * 60 + 55)), '14h')
+  assert.equal(roundedHours(minutes(152 * 60 + 10)), '152h')
 })
 
 // panel-data, "A task's busy time"

@@ -212,6 +212,16 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}m`
 }
 
+/**
+ * A busy time in whole hours, rounded to the nearest, as a dashboard's Spent cell shows it beside a cost:
+ * "14h" for 13h 55m. Only from 10h up, where the minutes it leaves out are 5% of the time at most; under
+ * that, `undefined`, as the time keeps its minutes.
+ */
+export function roundedHours(ms: number): string | undefined {
+  const seconds = Math.round(ms / 1000)
+  return seconds < 36_000 ? undefined : `${Math.round(seconds / 3600)}h`
+}
+
 /** What a part of a change's time breakdown spent: its working time, its requests' usage and their price. */
 export type TimingAmounts = {
   /** The working time of its lines in milliseconds (see `workingTimes`). */

@@ -3,7 +3,7 @@ import { Box, IconButton, read, Text } from 'orca'
 import type { RowAmount } from '../../entities/change'
 import { archivedDayText, changeKey, changeTimeText, currentGroup, shownGroups } from '../../entities/change'
 import type { Change, Task, TaskGroup } from '../../shared/openspec'
-import { costText, formatDuration } from '../../shared/openspec'
+import { costText, formatDuration, roundedHours } from '../../shared/openspec'
 import type { CellInfo, DashboardCell } from '../../shared/ui'
 import {
   cellAddition,
@@ -63,14 +63,24 @@ const spentHeadings: Record<RowAmount, string> = { none: 'Spent', time: 'Busy', 
  * costs, "Cost" over `cost` alone, or a dash. With `infoKey`, its info button, keyed so (see `spentInfo`).
  * Without it, as for a change page's rough span, which is no busy time, the cell can't step what rows show,
  * so it stays "Spent", whatever they show.
+ *
+ * Under "Spent", with a cost and a busy time of an hour or more, such as "1h 03m $34", it is a wide cell
+ * (see `DashboardCell.wide`), as the two don't fit an equal share side by side; otherwise, with one short
+ * value or a short time and a cost, such as "13m $6", it takes an equal share, leaving the others room.
+ *
+ * Under "Spent", `busyMs`, the busy time `time` writes, shows in whole hours from 10h up, after a small
+ * muted "≈" that marks it rounded (see `roundedHours`), so the cost beside it has room: "≈14h" for 13h 55m.
+ * Under "Busy", where the time is alone, it keeps its minutes.
  */
 export function spentCell({
   time,
+  busyMs,
   cost,
   infoKey,
   state,
 }: {
   time: string | undefined
+  busyMs: number | undefined
   cost: string | undefined
   infoKey: string | undefined
   state: ChangeListState
@@ -80,7 +90,22 @@ export function spentCell({
   const heading = spentHeadings[amount]
   if (amount === 'time') return { cell: 'spent', heading, value: time ?? '–', ...info }
   if (amount === 'cost') return { cell: 'spent', heading, value: cost ?? '–', ...info }
-  return { cell: 'spent', heading, value: time ?? '–', ...cellAddition(cost, 'success'), ...info }
+  const hours = busyMs === undefined ? undefined : roundedHours(busyMs)
+  const value = hours === undefined ? (time ?? '–') : rounded(hours)
+  const wide = cost !== undefined && busyMs !== undefined && Math.round(busyMs / 1000) >= 3600
+  return { cell: 'spent', heading, value, wide, ...cellAddition(cost, 'success'), ...info }
+}
+
+/** A rounded amount, `text`, after a small muted "≈", inline in the cell's own 16px text. */
+function rounded(text: string): OrcaNode {
+  return (
+    <Text size="md">
+      <Text size="xs" muted>
+        ≈
+      </Text>
+      {text}
+    </Text>
+  )
 }
 
 /**

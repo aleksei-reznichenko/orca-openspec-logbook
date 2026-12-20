@@ -20,6 +20,7 @@ export {
   formatDuration,
   logCost,
   readTimingLog,
+  roundedHours,
   taskCosts,
   taskTimes,
   timingBreakdown,
