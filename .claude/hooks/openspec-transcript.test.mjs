@@ -1,4 +1,4 @@
-// Tests for the transcript reading, which `npm run test:hooks` runs. Each one writes a transcript's entries
+// Tests for the transcript reading, which `pnpm run test:hooks` runs. Each one writes a transcript's entries
 // as Claude Code does, as far as the reading looks at them and in the order Claude Code writes them, and
 // checks what `spent()` counts.
 import assert from 'node:assert/strict'

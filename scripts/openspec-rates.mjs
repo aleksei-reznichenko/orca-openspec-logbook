@@ -1,4 +1,4 @@
-// The prices `npm run timing` works a change's cost out with: dollars per million tokens, by model, for
+// The prices `pnpm run timing` works a change's cost out with: dollars per million tokens, by model, for
 // input (`in`), output (`out`, thinking included), tokens read from the cache (`read`) and tokens written
 // to the 5-minute and the 1-hour cache (`w5m`, `w1h`). The cost is the API's price for the tokens a log's
 // lines record, so it prints with "~": it leaves out what isn't tokens, such as web searches, and the

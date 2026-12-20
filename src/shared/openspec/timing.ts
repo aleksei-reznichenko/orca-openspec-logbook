@@ -3,7 +3,7 @@
  * writes in the change's folder: one JSON event a line, each with its time `t`, its session `s` and its
  * kind `e`, and what its session spent since its previous line: its working time `ms` and its requests'
  * tokens `use`. The worker reads a change's busy time and its tasks' with it, and `scripts/openspec-timing.mjs` imports it
- * from this file for `npm run timing`, so the two never disagree. Node runs the script by stripping this
+ * from this file for `pnpm run timing`, so the two never disagree. Node runs the script by stripping this
  * file's types, so it keeps to erasable TypeScript and imports nothing.
  */
 
@@ -98,7 +98,7 @@ export function busyTime(text: string): number | undefined {
 }
 
 /**
- * A log's split into items, as `npm run timing` shows it: for each of `events`, oldest first, the line that
+ * A log's split into items, as `pnpm run timing` shows it: for each of `events`, oldest first, the line that
  * ends its item, or `undefined` for a line in none. An item ends with a task ticked done or, outside apply
  * and verify, an artifact written, and holds that line and the lines since the item before it, or since
  * its phase began. A phase's own line is in none, as it counts what came before the phase, and neither
@@ -126,7 +126,7 @@ export function itemEnds(events: readonly TimingEvent[]): (TimingEvent | undefin
 }
 
 /**
- * Each task's busy time in milliseconds by its id, as `npm run timing` splits a change's busy time
+ * Each task's busy time in milliseconds by its id, as `pnpm run timing` splits a change's busy time
  * between items (see `itemEnds`): a task ticked done gets the working time of its item's lines (see
  * `workingTimes`). A task ticked in the same edit as the one before it gets its own line's, which is
  * nothing, and one ticked more than once adds its times up. Tasks never ticked have no entry.
@@ -156,7 +156,7 @@ export function archiveTime(text: string): number | undefined {
 }
 
 /**
- * A time span as `npm run timing` writes it: "37s", "2m 05s" under ten minutes, "13m" under an hour, then
+ * A time span as `pnpm run timing` writes it: "37s", "2m 05s" under ten minutes, "13m" under an hour, then
  * "1h 13m". Under an hour the minutes round, but never up to 60: 59m 40s reads "59m", as it is still under
  * an hour, and "60m" would read as neither.
  */

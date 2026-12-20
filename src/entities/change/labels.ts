@@ -4,7 +4,7 @@ import type { ChangeTime } from './time'
 import { changeTime } from './time'
 
 /**
- * A change's time in words (see `changeTime`): a busy time as `npm run timing` writes it, such as
+ * A change's time in words (see `changeTime`): a busy time as `pnpm run timing` writes it, such as
  * "1h 13m", and a rough span marked as one, "~3d", or "<1d" under a whole day.
  */
 export function changeTimeLabel(time: ChangeTime): string {
@@ -73,7 +73,7 @@ function archiveDayText({ folder, day, other, time }: ArchiveDays, withTime: boo
 }
 
 /**
- * The busy times of `changes` added up, as `npm run timing` writes one (see `formatDuration`), such as
+ * The busy times of `changes` added up, as `pnpm run timing` writes one (see `formatDuration`), such as
  * "4h 26m", or "–" when none has a timing log. Only changes with a log count: the rough span in days
  * that the others show can't be added to a busy time.
  */

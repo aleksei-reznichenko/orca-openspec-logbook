@@ -6,7 +6,7 @@
 // and verify) or each task ticked. Ticks are the only task boundaries: tasks ticked in one edit share the
 // time. Each of these also gets a cost, the price of its lines' tokens by the table in openspec-rates.mjs:
 // nothing where the table can't price a request.
-// Usage: npm run timing [-- <part of a change's name>]
+// Usage: pnpm run timing [<part of a change's name>]
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { formatDuration as duration, itemEnds, readTimingLog, workingTimes } from '../src/shared/openspec/timing.ts'

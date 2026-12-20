@@ -1,4 +1,4 @@
-// Tests for the timing hook, which `npm run test:hooks` runs. Each one runs openspec-timing.mjs as Claude
+// Tests for the timing hook, which `pnpm run test:hooks` runs. Each one runs openspec-timing.mjs as Claude
 // Code does, with an event as JSON on stdin, in a scratch worktree with a transcript that the test writes,
 // and checks the events that the hook logs for the change and what they say the session spent.
 import assert from 'node:assert/strict'
