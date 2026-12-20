@@ -1,4 +1,5 @@
 import type { ArtifactStatus, Change, TimingAmounts, TimingBreakdown, TimingItem } from '../../shared/openspec'
+import { changeKey } from './keys'
 import { localDate } from './time'
 
 const minute = 60_000
@@ -51,9 +52,10 @@ function artifacts({
  *   change of that name, ticked up to 4.2, and the busy times its `timing.jsonl` gives when cut at that
  *   tick (see `showChangeTimeGroups()`);
  * - `update-readme`: specs skipped, with a single group, and neither a busy time nor a creation date.
- * The counts are written out, as the CLI reports them; a test checks them against the tasks.
+ * The counts are written out, as the CLI reports them; a test checks them against the tasks. Their tasks'
+ * costs come from their breakdowns (see `withTaskCosts` and `sampleChanges`).
  */
-export const sampleChanges: readonly Change[] = [
+const activeSamples: readonly Change[] = [
   {
     name: 'add-view-switcher',
     completedTasks: 0,
@@ -72,6 +74,7 @@ export const sampleChanges: readonly Change[] = [
     status: 'complete',
     created: daysBefore(1),
     busyMs: 73 * minute,
+    cost: 36.5,
     artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
     taskGroups: withTaskTimes(
       addOpenspecPanelGroups(),
@@ -167,6 +170,7 @@ export const sampleChanges: readonly Change[] = [
     status: 'in-progress',
     created: daysBefore(4),
     busyMs: 800_102,
+    cost: 5.8579,
     artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
     taskGroups: showChangeTimeGroups(),
   },
@@ -203,12 +207,16 @@ export const sampleChanges: readonly Change[] = [
  * of an archived change's row:
  * - `pin-header-and-scroll-body`: every task checked, as most changes are when they are archived, and
  *   archived the day it was created, with no timing log, so no archive time;
+ * - `show-archive-dates`: every task checked, with a timing log whose requests are all priced, so its
+ *   progress row shows its cost after its busy time, and an archive time on its folder's date, at midday UTC;
  * - `try-html-panel`: archived with a task left unchecked, its specs skipped, with a busy time and an
  *   archive time on the day after its folder's date, at midday UTC so it is that day in every zone from
  *   UTC−11 to UTC+11: its row and its page show both days;
- * - `note-panel-limits`: archived without tasks, with no timing log.
+ * - `note-panel-limits`: archived without tasks, with a timing log whose requests are all priced, so it
+ *   has a cost, and an archive time on its folder's date, at midday UTC.
+ * Their tasks' costs come from their breakdowns (see `withTaskCosts` and `sampleArchivedChanges`).
  */
-export const sampleArchivedChanges: readonly Change[] = [
+const archivedSamples: readonly Change[] = [
   {
     name: '2026-12-11-pin-header-and-scroll-body',
     archived: true,
@@ -239,6 +247,49 @@ export const sampleArchivedChanges: readonly Change[] = [
             id: '2.2',
             done: true,
             text: 'Scroll the list in Orca, in light and dark themes. Verify that the header stays in place.',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: '2026-12-10-show-archive-dates',
+    archived: true,
+    completedTasks: 3,
+    totalTasks: 3,
+    lastModified: ago(9 * 24 * 60),
+    status: 'complete',
+    created: '2026-12-10',
+    busyMs: 520_000,
+    cost: 2.58,
+    archivedAt: '2026-12-10T12:00:00.000Z',
+    artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
+    taskGroups: [
+      {
+        title: '1. Dates',
+        tasks: [
+          {
+            id: '1.1',
+            done: true,
+            text: "Show an archived change's folder date before its name. Verify with a name without a date.",
+            busyMs: 150_000,
+          },
+          {
+            id: '1.2',
+            done: true,
+            text: 'Write the date as Orca writes its own, without the year while it is the current one.',
+            busyMs: 95_000,
+          },
+        ],
+      },
+      {
+        title: '2. Checks',
+        tasks: [
+          {
+            id: '2.1',
+            done: true,
+            text: 'Run `pnpm test`. Verify that the archive tests pass in a pinned time zone.',
+            busyMs: 55_000,
           },
         ],
       },
@@ -286,6 +337,9 @@ export const sampleArchivedChanges: readonly Change[] = [
     completedTasks: 0,
     totalTasks: 0,
     lastModified: ago(11 * 24 * 60),
+    busyMs: 380_000,
+    cost: 1.35,
+    archivedAt: '2026-12-08T12:00:00.000Z',
     status: 'no-tasks',
     artifacts: artifacts({ proposal: 'done', specs: 'ready', design: 'ready', tasks: 'blocked' }),
     taskGroups: [],
@@ -510,7 +564,8 @@ function showChangeTimeGroups(): Change['taskGroups'] {
 
 /**
  * A part of a sample change's time breakdown: `ms` of working time, and `cost` dollars when given, else
- * no cost, as for requests the rates can't price. No usage rows: the panel draws none.
+ * no cost, as for requests the rates can't price. Its usage rows come later, from its phase (see
+ * `withUse`).
  */
 function amounts(ms: number, cost?: number): TimingAmounts {
   return { ms, use: [], ...(cost === undefined ? {} : { cost }) }
@@ -530,16 +585,70 @@ const artifactItem = (file: string, op: string, ms: number, cost?: number): Timi
 /** The rest of a sample breakdown's phase: `ms` and `cost` (see `amounts`). */
 const restItem = (ms: number, cost?: number): TimingItem => ({ kind: 'rest', ...amounts(ms, cost) })
 
+/** The model and effort a sample part ran on, by its phase: Fable at max effort to explore and propose, else Opus. */
+const phaseModels: Readonly<Record<string, readonly [string, string]>> = {
+  explore: ['claude-fable-5-2', 'max'],
+  propose: ['claude-fable-5-2', 'max'],
+  archive: ['claude-opus-5-5', 'max'],
+}
+
+/**
+ * `part` with usage rows made up from its time: a request every 30s or so, and 2 output tokens a
+ * millisecond, on each of `models` by its share of the part.
+ */
+function withRows<T extends TimingAmounts>(part: T, models: readonly (readonly [string, string, number])[]): T {
+  const use = models.map(([model, effort, share]) => ({
+    model,
+    effort,
+    req: Math.max(1, Math.round((part.ms * share) / 30_000)),
+    out: Math.round(part.ms * share * 2),
+  }))
+  return { ...part, use }
+}
+
+/**
+ * `breakdown` with the usage rows of each part (see `phaseModels`); `show-change-time`'s explore phase
+ * also ran on Opus at high effort, for 30% of its time, so it shows two models.
+ */
+function withUse(key: string, breakdown: TimingBreakdown): TimingBreakdown {
+  const opus = ['claude-opus-5-5', 'high'] as const
+  return withRows(
+    {
+      ...breakdown,
+      phases: breakdown.phases.map((phase) => {
+        const [model, effort] = phaseModels[phase.phase ?? ''] ?? opus
+        const mixed = key === 'show-change-time' && phase.phase === 'explore'
+        return withRows(
+          {
+            ...phase,
+            items: phase.items.map((item) => withRows(item, [[model, effort, 1]])),
+          },
+          mixed
+            ? [
+                [model, effort, 0.7],
+                [...opus, 0.3],
+              ]
+            : [[model, effort, 1]]
+        )
+      }),
+    },
+    [[...opus, 1]]
+  )
+}
+
 /**
  * The sample changes' time breakdowns, by key, which their Spent views show in place of reading the
  * worktree, for each sample change with a busy time, and with it:
  * - `show-change-time`: real data, the breakdown of this repository's archived change of that name cut
  *   at its tick of task 4.2, costs rounded to a hundredth of a cent;
  * - `add-openspec-panel`: made up to fit its task times, every request priced;
+ * - `archive/2026-12-10-show-archive-dates`: its three tasks, every request priced;
  * - `archive/2026-12-09-try-html-panel`: its two tasks, with requests the rates can't price, so its
- *   Cost entry is disabled.
+ *   Cost entry is disabled;
+ * - `archive/2026-12-08-note-panel-limits`: a proposal written and archived, without tasks, every request
+ *   priced.
  */
-export const sampleTimings: Readonly<Record<string, TimingBreakdown>> = {
+const timings: Readonly<Record<string, TimingBreakdown>> = {
   'show-change-time': {
     ...amounts(800_102, 5.8579),
     wallMs: 9_919_730,
@@ -630,6 +739,28 @@ export const sampleTimings: Readonly<Record<string, TimingBreakdown>> = {
       { phase: 'archive', ...amounts(525_000, 2.8), wallMs: 25 * minute, items: [] },
     ],
   },
+  'archive/2026-12-10-show-archive-dates': {
+    ...amounts(520_000, 2.58),
+    wallMs: 95 * minute,
+    pricedCost: 2.58,
+    anyPriced: true,
+    current: 'archive',
+    phases: [
+      {
+        phase: 'explore',
+        ...amounts(180_000, 0.9),
+        wallMs: 30 * minute,
+        items: [artifactItem('proposal.md', 'created', 120_000, 0.6), artifactItem('tasks.md', 'created', 60_000, 0.3)],
+      },
+      {
+        phase: 'apply',
+        ...amounts(300_000, 1.5),
+        wallMs: 60 * minute,
+        items: [taskItem('1.1', 150_000, 0.75), taskItem('1.2', 95_000, 0.45), taskItem('2.1', 55_000, 0.3)],
+      },
+      { phase: 'archive', ...amounts(40_000, 0.18), wallMs: 5 * minute, items: [] },
+    ],
+  },
   'archive/2026-12-09-try-html-panel': {
     ...amounts(2 * minute + 5_000),
     wallMs: 40 * minute,
@@ -645,4 +776,56 @@ export const sampleTimings: Readonly<Record<string, TimingBreakdown>> = {
       },
     ],
   },
+  'archive/2026-12-08-note-panel-limits': {
+    ...amounts(380_000, 1.35),
+    wallMs: 50 * minute,
+    pricedCost: 1.35,
+    anyPriced: true,
+    current: 'archive',
+    phases: [
+      {
+        phase: 'explore',
+        ...amounts(330_000, 1.15),
+        wallMs: 45 * minute,
+        items: [artifactItem('proposal.md', 'created', 250_000, 0.85), restItem(80_000, 0.3)],
+      },
+      { phase: 'archive', ...amounts(50_000, 0.2), wallMs: 5 * minute, items: [] },
+    ],
+  },
 }
+
+/** The sample changes' time breakdowns, as `timings` has them, with usage rows (see `withUse`). */
+export const sampleTimings: Readonly<Record<string, TimingBreakdown>> = Object.fromEntries(
+  Object.entries(timings).map(([key, breakdown]) => [key, withUse(key, breakdown)])
+)
+
+/**
+ * `changes` with each ticked task given the cost of its item in its change's breakdown (see `sampleTimings`),
+ * as the worker gives a task the cost of its item's requests (see `taskCosts`), so a task's cost and its
+ * Spent view's row agree.
+ */
+function withTaskCosts(changes: readonly Change[]): readonly Change[] {
+  return changes.map((change) => {
+    const items = sampleTimings[changeKey(change)]?.phases.flatMap((phase) => phase.items) ?? []
+    const costs = new Map(
+      items.flatMap((item) => (item.kind === 'task' && item.cost !== undefined ? [[item.id, item.cost] as const] : []))
+    )
+    if (costs.size === 0) return change
+    return {
+      ...change,
+      taskGroups: change.taskGroups.map((group) => ({
+        ...group,
+        tasks: group.tasks.map((task) => {
+          const cost = costs.get(task.id)
+          return cost === undefined ? task : { ...task, cost }
+        }),
+      })),
+    }
+  })
+}
+
+/** The placeholder active changes (see `activeSamples`), with their tasks' costs. */
+export const sampleChanges: readonly Change[] = withTaskCosts(activeSamples)
+
+/** The placeholder archived changes (see `archivedSamples`), with their tasks' costs. */
+export const sampleArchivedChanges: readonly Change[] = withTaskCosts(archivedSamples)

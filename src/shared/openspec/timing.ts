@@ -145,6 +145,29 @@ export function taskTimes(text: string): Record<string, number> {
 }
 
 /**
+ * Each task's cost in dollars by its id, split between items as `taskTimes` splits the busy time: a task
+ * ticked done gets the price, by `price`, of the requests its item's lines record. A task whose lines record
+ * none, or one that `price` can't price, has no entry, nor do tasks never ticked.
+ */
+export function taskCosts(text: string, price: Price): Record<string, number> {
+  const events = readTimingLog(text)
+  const ends = itemEnds(events)
+  const rows: Record<string, TimingUse[]> = {}
+  for (const [index, event] of events.entries()) {
+    const end = ends[index]
+    if (end?.e !== 'task' || !event.use) continue
+    const id = end.id as string
+    rows[id] = [...(rows[id] ?? []), ...event.use]
+  }
+  const costs: Record<string, number> = {}
+  for (const [id, use] of Object.entries(rows)) {
+    const cost = use.length === 0 ? undefined : price(use)
+    if (cost !== undefined) costs[id] = cost
+  }
+  return costs
+}
+
+/**
  * When a log's change was archived, in milliseconds: the latest start of its archive phase, so a change
  * archived again sorts by its last archive. A log with no archive phase gives its last event's time,
  * and one with no timed event `undefined`.
@@ -153,6 +176,27 @@ export function archiveTime(text: string): number | undefined {
   const events = readTimingLog(text)
   const archived = events.filter((event) => event.e === 'phase' && event.phase === 'archive')
   return (archived.at(-1) ?? events.at(-1))?.at
+}
+
+/**
+ * The price of a log's requests in dollars, by `price`, such as `costOf` in `rates.ts`, as the cost a change's
+ * Spent view shows (see `TimingAmounts.cost`): `undefined` when the log records no request, or one that
+ * `price` can't price.
+ */
+export function logCost(text: string, price: Price): number | undefined {
+  const rows = readTimingLog(text).flatMap((event) => event.use ?? [])
+  return rows.length === 0 ? undefined : price(rows)
+}
+
+/**
+ * A cost as the panel writes it: "$" and whole dollars from $1 on, rounded, as in "$13", and two decimals
+ * under it, as in "$0.36". Unlike `pnpm run timing`, without the "~" that marks it as approximate (see
+ * `rates.ts`), and without cents where they matter little, as the panel has little room.
+ */
+export function costText(dollars: number): string {
+  // Cents first, so 99.5 cents, which two decimals write as "1.00", counts as a dollar.
+  const cents = Math.round(dollars * 100)
+  return cents >= 100 ? `$${Math.round(dollars)}` : `$${(cents / 100).toFixed(2)}`
 }
 
 /**

@@ -1045,21 +1045,22 @@ test("sums up a worktree's list under the tabs once a read of it works", async (
     [null, null],
     'a first read that fails'
   )
-  const two = 'Changes 2 Left 2 Tasks 2/4'
+  const two = 'Changes 0/2 +2 Tasks 2/4 +2'
   assert.deepEqual(
     await around(refreshPanel, () => changes.land(1, changesAnswer('add-data-worker', 'update-readme'))),
     [null, two]
   )
   // The last numbers stay while a read runs, and when it fails, as the list under them does.
   assert.deepEqual(await around(refreshPanel, () => changes.fail(2, denied)), [two, two])
-  // The archive goes by its own read, and its number of changes includes those left out of the list.
+  // The archive goes by its own read. Its dashboard counts the listed changes only: the worker doesn't read
+  // those it leaves out, so whether they are done is unknown.
   const three = archiveAnswer(['2026-12-17-tidy-up', '2026-12-16-add-notes', '2026-12-15-try-it'], 12)
   assert.deepEqual(
     await around(
       () => showTab(view, 'archived'),
       () => archive.land(0, three)
     ),
-    [null, 'Changes 15 Tasks 6']
+    [null, 'Changes 3 Tasks 6']
   )
   await showTab(view, 'specs')
   assert.equal(dashboard(view), null, 'nothing reads the specs')

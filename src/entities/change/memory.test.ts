@@ -7,7 +7,6 @@ import {
   panelMemory,
   rememberChange,
   rememberedScopes,
-  rememberMeasure,
   shownMemory,
   shownScope,
 } from './memory'
@@ -145,15 +144,4 @@ test("remembers a change's phase choices with its other choices, and forgets the
   )
   forgetGone({ found: [], archived: false })
   assert.deepEqual(read(shownMemory).changes, {})
-})
-
-test('remembers the measure the Spent views show for each scope', () => {
-  reset()
-  rememberMeasure('cost')
-  assert.equal(read(shownMemory).measure, 'cost')
-  set(dataSource, 'worktree')
-  set(focusedWorktree, { id: 'wt-1', branch: 'main' })
-  assert.equal(read(shownMemory).measure, undefined, 'another scope: none chosen yet')
-  set(dataSource, 'sample')
-  assert.equal(read(shownMemory).measure, 'cost')
 })

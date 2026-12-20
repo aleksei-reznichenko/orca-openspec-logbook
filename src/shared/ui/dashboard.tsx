@@ -1,7 +1,7 @@
 import type { OrcaNode, Tone } from 'orca'
 import { Box, IconButton, Separator, Text } from 'orca'
 import { indent, slot } from './layout'
-import { progressRow } from './progress'
+import { countLabel, progressRow } from './progress'
 
 /** The space between a cell's text and the line after it. */
 const beforeLine = 8
@@ -19,8 +19,19 @@ const headingHeight = 16
 /** The info button after a cell's heading (see `dashboard`), outlined while `on`. */
 export type CellInfo = { key: string; label: string; onPress: () => void; on?: boolean }
 
-/** A dashboard's cell: a heading over its value, and an info button after the heading when it has one (see `dashboard`). */
-export type DashboardCell = { cell: string; heading: string; value: OrcaNode; info?: CellInfo }
+/** A small text at the right end of a cell's value (see `dashboard`), in Orca's `tone`. */
+export type CellAddition = { text: string; tone: Tone }
+
+/**
+ * A dashboard's cell: a heading over its value, an info button after the heading and an addition at the
+ * right end of the value when it has them (see `dashboard`).
+ */
+export type DashboardCell = { cell: string; heading: string; value: OrcaNode; info?: CellInfo; addition?: CellAddition }
+
+/** A cell's addition (see `CellAddition`) of `text` in `tone`, to spread into the cell: none without `text`. */
+export function cellAddition(text: string | undefined, tone: Tone): Pick<DashboardCell, 'addition'> {
+  return text === undefined ? {} : { addition: { text, tone } }
+}
 
 /**
  * A cell's value in Orca's `tone`, such as warning, or `'muted'`: `text` in a 16px Text of that tone, or
@@ -41,6 +52,16 @@ export function tonedValue(text: string, tone: Tone | 'muted' | undefined): Orca
       {text}
     </Text>
   )
+}
+
+/**
+ * A cell's count of `count` done of `of`, to spread into the cell, as a change's row counts its tasks (see
+ * `countLabel`): the number alone once every one is done, else orange, Orca's warning tone, with "+" and the
+ * number left as its addition, in red, Orca's danger tone.
+ */
+export function countCell(count: number, of: number): Pick<DashboardCell, 'value' | 'addition'> {
+  if (count === of) return { value: countLabel(count, of) }
+  return { value: tonedValue(countLabel(count, of), 'warning'), addition: { text: `+${of - count}`, tone: 'danger' } }
 }
 
 /**
@@ -68,6 +89,11 @@ export function tonedValue(text: string, tone: Tone | 'muted' | undefined): Orca
  * calls `info.onPress` when pressed. The heading's line stays 16px tall, so the 24px button reaches 4px
  * into the cell's padding above and below it, and every cell's value stays on one level.
  *
+ * A cell with an `addition` ends its value's line with it: `addition.text` in 12px text of its tone, keyed
+ * `<id>-dashboard-addition-<cell>`, at the right end of the cell, on the value's bottom line, 4px or more
+ * after the value. The value keeps its width, and the addition ends in an ellipsis first when the cell is
+ * too narrow for both.
+ *
  * With `inset`, the left offset, the row of cells starts `inset` px in, and its first cell has a line
  * before it as the others do, so that line can stand over a column of what comes below, such as the
  * chevrons that start a list's rows. The progress under them still starts at the left edge. Without
@@ -91,7 +117,7 @@ export function dashboard({
 }: {
   id: string
   cells: readonly DashboardCell[]
-  progress: { key: string; checked: number; total: number; start?: string } | null
+  progress: { key: string; checked: number; total: number; start?: string; middle?: string } | null
   tabs: 'above' | 'below'
   inset?: number
 }): OrcaNode {
@@ -103,7 +129,7 @@ export function dashboard({
       <Box key={`${id}-dashboard-cells`} direction="row" gap="none">
         {inset === undefined ? null : indent(inset)}
         <Box grow width={0} direction="row" gap="none" height={56}>
-          {cells.flatMap(({ cell, heading, value, info }, index) => [
+          {cells.flatMap(({ cell, heading, value, info, addition }, index) => [
             ...(index > 0 ? [spacer(`before-line-${cell}`, beforeLine)] : []),
             ...(index > 0 || inset !== undefined
               ? [
@@ -133,9 +159,31 @@ export function dashboard({
                   </Box>
                 </Box>
               )}
-              <Text size="md" truncate>
-                {value}
-              </Text>
+              {addition === undefined ? (
+                <Text size="md" truncate>
+                  {value}
+                </Text>
+              ) : (
+                <Box direction="row" align="end" gap="xs">
+                  <Box shrink={false}>
+                    <Text size="md" truncate>
+                      {value}
+                    </Text>
+                  </Box>
+                  <Box
+                    key={`${id}-dashboard-addition-${cell}`}
+                    grow
+                    width={0}
+                    minWidth={0}
+                    direction="row"
+                    justify="end"
+                  >
+                    <Text size="xs" tone={addition.tone} truncate>
+                      {addition.text}
+                    </Text>
+                  </Box>
+                </Box>
+              )}
             </Box>,
           ])}
         </Box>

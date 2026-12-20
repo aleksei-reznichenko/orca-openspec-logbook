@@ -233,12 +233,12 @@ The panel SHALL open on the Active tab until the person first presses another on
 - **THEN** the Active tab is selected
 
 ### Requirement: Selected view marking
-The selected tab SHALL be filled and its label shown at full strength, while the other tabs' labels SHALL be muted. Each tab SHALL be as wide as its label needs, plus an equal share of the room left. When the labels don't all fit, the longer ones SHALL be shortened first, with an ellipsis rather than by wrapping. The tabs SHALL keep their places when the changes button at the row's end comes or goes.
+The selected tab SHALL be filled and its label shown at full strength and bold, while the other tabs' labels SHALL be muted. Each tab SHALL be as wide as its label needs, plus an equal share of the room left. When the labels don't all fit, the longer ones SHALL be shortened first, with an ellipsis rather than by wrapping. The tabs SHALL keep their places when the changes button at the row's end comes or goes.
 
 #### Scenario: Marking the selected view
 - **GIVEN** the Specs tab is selected
 - **WHEN** the tabs are shown
-- **THEN** the Specs tab is filled
+- **THEN** the Specs tab is filled, its label bold
 - **AND** the Active tab's label and "Archived" are muted
 
 #### Scenario: A narrow panel

@@ -7,8 +7,10 @@ import {
   busyTime,
   costOf,
   isCalendarDate,
+  logCost,
   readTimingLog,
   splitArchiveName,
+  taskCosts,
   taskTimes,
   timingBreakdown,
 } from '../shared/openspec'
@@ -251,12 +253,18 @@ async function readChange(changesDir: string, name: string, archived: boolean): 
     // The hook's log of the agent's turns: a change worked on without it has none.
     const log = await readOptional(`${dir}/timing.jsonl`)
     const busyMs = log === undefined ? undefined : busyTime(log)
+    const cost = log === undefined ? undefined : logCost(log, costOf)
     const times = log === undefined ? {} : taskTimes(log)
+    const costs = log === undefined ? {} : taskCosts(log, costOf)
     const archivedAt = archived && log !== undefined ? archiveTime(log) : undefined
-    // Each task with its busy time, when the log holds a tick of it.
+    // Each task with its busy time and cost, when the log holds a tick of it.
     const taskGroups = tasks.taskGroups.map((group) => ({
       ...group,
-      tasks: group.tasks.map((task) => (Object.hasOwn(times, task.id) ? { ...task, busyMs: times[task.id] } : task)),
+      tasks: group.tasks.map((task) => ({
+        ...task,
+        ...(Object.hasOwn(times, task.id) ? { busyMs: times[task.id] } : {}),
+        ...(Object.hasOwn(costs, task.id) ? { cost: costs[task.id] } : {}),
+      })),
     }))
     return {
       name,
@@ -269,6 +277,7 @@ async function readChange(changesDir: string, name: string, archived: boolean): 
       taskGroups,
       ...(metadata.created ? { created: metadata.created } : {}),
       ...(busyMs === undefined ? {} : { busyMs }),
+      ...(cost === undefined ? {} : { cost }),
       ...(archivedAt === undefined ? {} : { archivedAt: new Date(archivedAt).toISOString() }),
     }
   } catch (error) {

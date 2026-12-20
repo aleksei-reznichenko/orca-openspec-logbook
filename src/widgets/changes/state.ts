@@ -1,14 +1,7 @@
 import type { ReadonlyAtom } from 'orca'
-import { derived, read } from 'orca'
-import type { ChangeMemory, TimeMeasure } from '../../entities/change'
-import {
-  changeView,
-  rememberChange,
-  rememberChanges,
-  rememberMeasure,
-  rememberRowTimes,
-  shownMemory,
-} from '../../entities/change'
+import { derived, read, set } from 'orca'
+import type { ChangeMemory, RowAmount } from '../../entities/change'
+import { changeView, rememberChange, rememberChanges, rowAmountChoice, shownMemory } from '../../entities/change'
 
 /**
  * What a change list remembers, read from the person's choices for the changes that show (see
@@ -17,8 +10,7 @@ import {
  * themselves, by `<change>\n<title>\n<index>` (see `groupKey`), and the tasks showing their details,
  * as `<change>:<n>:<i>` for the ith task of the nth shown group, the view the person chose for each
  * change in its artifact strip and the artifact chosen in its Artifacts row, both by `<change>` (see
- * `chooseView` and `chooseArtifact`), whether rows show their busy
- * times (see `toggleRowTimes`), the measure the Spent views show (see `chooseMeasure`), and the phases of
+ * `chooseView` and `chooseArtifact`), what rows show at their end and the Spent views measure (see `rowAmount`), and the phases of
  * Spent views the person opened (true) or collapsed (false), by `<change>\n<phase>` (see `choosePhase`). `<change>` is the change's key (see
  * `changeKey`), so an active and an archived change in folders of the same name each keep their own.
  * Changes missing from `detailChoices` follow the current change, and groups missing from
@@ -34,8 +26,7 @@ export type ChangeListState = {
   taskDetails: ReadonlyAtom<readonly string[]>
   views: ReadonlyAtom<Readonly<Record<string, string>>>
   artifacts: ReadonlyAtom<Readonly<Record<string, string>>>
-  rowTimes: ReadonlyAtom<boolean>
-  measure: ReadonlyAtom<TimeMeasure>
+  rowAmount: ReadonlyAtom<RowAmount>
   phaseChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
 }
 
@@ -76,8 +67,7 @@ export function changeListState(): ChangeListState {
         })
       )
     ),
-    rowTimes: derived(() => read(shownMemory).rowTimes === true),
-    measure: derived(() => read(shownMemory).measure ?? 'busy'),
+    rowAmount: derived(() => rowAmount()),
     phaseChoices: derived(() =>
       Object.fromEntries(
         rememberedChanges().flatMap(([key, { phases = {} }]) =>
@@ -105,6 +95,11 @@ export function chooseGroupStates(key: string, groups: Readonly<Record<string, b
   rememberChange(key, (memory) => ({ ...memory, groups: { ...memory.groups, ...groups } }))
 }
 
+/** Opens (true) or collapses (false) the phases of the Spent view of the change keyed `key`, by their names, at once. */
+export function choosePhaseStates(key: string, phases: Readonly<Record<string, boolean>>): void {
+  rememberChange(key, (memory) => ({ ...memory, phases: { ...memory.phases, ...phases } }))
+}
+
 /** Shows the details of the task `task`, as `<n>:<i>`, of the change keyed `key`, or hides them while they show. */
 export function toggleTaskDetails(key: string, task: string): void {
   rememberChange(key, ({ tasks = [], ...memory }) => ({
@@ -114,12 +109,29 @@ export function toggleTaskDetails(key: string, task: string): void {
 }
 
 /**
- * Shows the busy times at the end of rows, or hides them while they show: the changes', their groups'
- * and their tasks', in the lists and on the changes' pages. One choice for them all, from any Spent
- * cell's info button.
+ * What rows show at their end: the person's choice for the whole panel (see `rowAmountChoice`), or, until
+ * they first make one, the busy times where they showed them for the changes that show before it was one
+ * choice, and nothing elsewhere.
  */
-export function toggleRowTimes(): void {
-  rememberRowTimes(!read(shownMemory).rowTimes)
+function rowAmount(): RowAmount {
+  return read(rowAmountChoice) ?? (read(shownMemory).rowTimes ? 'time' : 'none')
+}
+
+/** The order a Spent cell's info button steps through what rows show (see `stepRowAmount`). */
+const rowAmountOrder: readonly RowAmount[] = ['none', 'time', 'cost']
+
+/** What rows show after `amount`, at the next press of a Spent cell's info button: none, time, cost, then none again. */
+export function nextRowAmount(amount: RowAmount): RowAmount {
+  return rowAmountOrder[(rowAmountOrder.indexOf(amount) + 1) % rowAmountOrder.length] ?? 'none'
+}
+
+/**
+ * Steps what the rows show at their end, the changes', their groups' and their tasks', in the lists and on
+ * the changes' pages: from nothing to their busy times, then their costs, then nothing again. One choice for
+ * the whole panel, from any Spent cell's info button, kept across panel runs and Orca restarts.
+ */
+export function stepRowAmount(): void {
+  set(rowAmountChoice, nextRowAmount(rowAmount()))
 }
 
 /**
@@ -138,11 +150,6 @@ export function chooseView(key: string, view: string): void {
  */
 export function chooseArtifact(key: string, artifact: string): void {
   rememberChange(key, (memory) => ({ ...memory, view: 'artifacts', artifact }))
-}
-
-/** Makes every Spent view show `measure`, busy time or cost, as the person chose: one choice for them all. */
-export function chooseMeasure(measure: TimeMeasure): void {
-  rememberMeasure(measure)
 }
 
 /**

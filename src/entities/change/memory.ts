@@ -37,20 +37,30 @@ export function changeView({ view, artifact }: ChangeMemory): Pick<ChangeMemory,
 /**
  * What the panel remembers for the changes of one scope (see `shownScope`): each change's choices, by
  * its key (see `changeKey`), the tab the person chose last, by its id, none until they press one, the key of the change whose page was
- * left open, none while the Changes view shows, whether rows show their busy times, from a Spent
- * cell's info button, none until one is first pressed, and the measure the Spent views show, none until
- * the person chooses one, which reads as `busy`.
+ * left open, none while the Changes view shows, whether rows showed their busy times, written by a Spent
+ * cell's info button before it chose for the whole panel (see `rowAmountChoice`) and read only until it
+ * is pressed again. A `measure` an earlier version kept here for the Spent views is no longer read: they
+ * follow `rowAmountChoice`.
  */
 export type ScopeMemory = {
   changes: Readonly<Record<string, ChangeMemory>>
   tab?: string
   page?: string
   rowTimes?: boolean
-  measure?: TimeMeasure
 }
 
 /** What a Spent view's rows show: busy time or cost. */
 export type TimeMeasure = 'busy' | 'cost'
+
+/** What rows show at their end: their busy time, their cost, or neither. */
+export type RowAmount = 'time' | 'cost' | 'none'
+
+/**
+ * What the changes', groups' and tasks' rows show at their end, chosen with a Spent cell's info button: one
+ * choice for the whole panel, every list, page and set of changes, kept across panel runs and Orca restarts.
+ * Null until the button is first pressed (see `rowAmount`).
+ */
+export const rowAmountChoice = atom<RowAmount | null>('rowAmount', null, { persist: 'plugin', version: 1 })
 
 /** What the panel remembers: each scope's memory, and the scopes from the one written last on. */
 export type PanelMemory = { scopes: Readonly<Record<string, ScopeMemory>>; recent: readonly string[] }
@@ -172,16 +182,6 @@ export function forgetGone({ found, archived }: { found: readonly string[]; arch
  */
 export function rememberTab(tab: string): void {
   writeScope((memory) => ({ ...memory, tab }))
-}
-
-/** Remembers whether rows show their busy times (see `toggleRowTimes`), among the changes that show. */
-export function rememberRowTimes(rowTimes: boolean): void {
-  writeScope((memory) => ({ ...memory, rowTimes }))
-}
-
-/** Remembers the measure the Spent views show (see `chooseMeasure`), among the changes that show. */
-export function rememberMeasure(measure: TimeMeasure): void {
-  writeScope((memory) => ({ ...memory, measure }))
 }
 
 /**

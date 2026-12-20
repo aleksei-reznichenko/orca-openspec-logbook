@@ -154,6 +154,10 @@ export function shareBadge({
  * or "16 · 100%" once all are (see `countLabel` and `progressPercent`). Both are muted 12px text,
  * also once every task is checked: unlike a count, the row doesn't turn green. With no tasks, the
  * line is empty and the count reads "0 · 0%", as 0 of 0 would otherwise count as full.
+ *
+ * With `middle`, also muted 12px text, the row under the line has three parts: `start` and the count in two
+ * boxes of equal share on either side, and `middle` between them at its own width, so it stands in the
+ * middle of the row whatever their lengths. `start` then ends in an ellipsis when too long.
  */
 export function progressRow({
   key,
@@ -162,6 +166,7 @@ export function progressRow({
   inset,
   paddingY,
   start,
+  middle,
 }: {
   key: string
   checked: number
@@ -169,6 +174,7 @@ export function progressRow({
   inset: number
   paddingY: BoxProps['paddingY']
   start?: string
+  middle?: string
 }): OrcaNode {
   const counted = Math.max(total, 1)
   const label = `${countLabel(checked, total)} · ${progressPercent(checked, counted)}%`
@@ -181,16 +187,38 @@ export function progressRow({
           label: tasksLabel(checked, counted),
           size: { width: '100%' },
         })}
-        <Box direction="row" justify={start === undefined ? 'end' : 'between'} gap="sm">
-          {start === undefined ? null : (
+        {middle === undefined ? (
+          <Box direction="row" justify={start === undefined ? 'end' : 'between'} gap="sm">
+            {start === undefined ? null : (
+              <Text size="xs" muted>
+                {start}
+              </Text>
+            )}
             <Text size="xs" muted>
-              {start}
+              {label}
             </Text>
-          )}
-          <Text size="xs" muted>
-            {label}
-          </Text>
-        </Box>
+          </Box>
+        ) : (
+          <Box direction="row" align="center" gap="sm">
+            <Box grow width={0} minWidth={0}>
+              {start === undefined ? null : (
+                <Text size="xs" muted truncate>
+                  {start}
+                </Text>
+              )}
+            </Box>
+            <Box shrink={false}>
+              <Text size="xs" muted>
+                {middle}
+              </Text>
+            </Box>
+            <Box grow width={0} minWidth={0} direction="row" justify="end">
+              <Text size="xs" muted truncate>
+                {label}
+              </Text>
+            </Box>
+          </Box>
+        )}
       </Box>
     </Box>
   )

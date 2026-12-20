@@ -3,9 +3,12 @@ import { costOf } from './rates'
 import {
   archiveTime,
   busyTime,
+  costText,
   formatDuration,
   itemEnds,
+  logCost,
   readTimingLog,
+  taskCosts,
   taskTimes,
   timingBreakdown,
   workingTimes,
@@ -23,6 +26,17 @@ const minutes = (count: number) => count * 60_000
 const spent = (count: number) => ({ ms: minutes(count) })
 
 // panel-data, "A change's busy time"
+
+test("prices a log's requests, or gives no cost without one, or with one the rates can't price", () => {
+  // 1M output tokens at $20 and 1M read from the cache at $0.20, over two lines.
+  const opus = (out: number, read = 0) => ({ use: [{ model: 'claude-opus-5-5', req: 1, out, read }] })
+  const priced = log(['10:00', 'a', 'prompt', opus(600_000)], ['10:10', 'a', 'stop', opus(400_000, 1_000_000)])
+  assert.equal(logCost(priced, costOf)?.toFixed(2), '20.20')
+  assert.equal(logCost(log(['10:00', 'a', 'prompt', spent(1)]), costOf), undefined, 'no request recorded')
+  assert.equal(logCost('', costOf), undefined)
+  const unknown = log(['10:20', 'a', 'stop', { use: [{ model: 'claude-unknown', req: 1, out: 10 }] }])
+  assert.equal(logCost(`${priced}\n${unknown}`, costOf), undefined, 'a request of a model without rates')
+})
 
 test("adds up the working time that two turns' lines record", () => {
   const text = log(
@@ -197,6 +211,28 @@ test('splits the busy time between the tasks ticked done, each getting the time 
   ].join('\n')
   assert.deepEqual(taskTimes(text), { '1.1': minutes(4), '1.2': minutes(5), '1.3': 0, '2.1': minutes(9) })
   assert.deepEqual(taskTimes(''), {}, 'no log, no times')
+})
+
+test("prices each ticked task's requests by the same split as its time, and leaves out those without a price", () => {
+  // A million output tokens at $20 a million, so each request's price is its `out` in dollars over a million.
+  const opus = (out: number) => ({ use: [{ model: 'claude-opus-5-5', req: 1, out: out * 50_000 }] })
+  const text = log(
+    ['10:00', 'a', 'prompt', opus(1)],
+    ['10:01', 'a', 'phase', { phase: 'apply', ...opus(2) }],
+    // 1.1 gets its own line's and the lines since the phase began: $3 and $4.
+    ['10:05', 'a', 'artifact', opus(3)],
+    ['10:10', 'a', 'task', { id: '1.1', done: true, ...opus(4) }],
+    // 1.2's lines record no request: no cost.
+    ['10:12', 'a', 'task', { id: '1.2', done: true }],
+    // 1.3's request is of a model the rates don't have: no cost either.
+    ['10:15', 'a', 'task', { id: '1.3', done: true, use: [{ model: 'claude-unknown', req: 1, out: 10 }] }],
+    ['10:20', 'a', 'stop', opus(5)]
+  )
+  assert.deepEqual(
+    Object.entries(taskCosts(text, costOf)).map(([id, cost]) => [id, cost.toFixed(2)]),
+    [['1.1', '7.00']]
+  )
+  assert.deepEqual(taskCosts('', costOf), {}, 'no log, no costs')
 })
 
 test("gives a task the working time its item's lines record, not the clock's", () => {
@@ -474,4 +510,19 @@ test('gives no costs at all when no request can be priced', () => {
 
 test('gives no breakdown for a log without events', () => {
   assert.equal(breakdown('not json'), undefined)
+})
+
+test('writes a cost in whole dollars from $1 on, and in cents under it', () => {
+  assert.deepEqual([0, 0.004, 0.5, 0.994, 0.995, 1, 1.49, 1.5, 12.345, 340.86].map(costText), [
+    '$0.00',
+    '$0.00',
+    '$0.50',
+    '$0.99',
+    '$1',
+    '$1',
+    '$1',
+    '$2',
+    '$12',
+    '$341',
+  ])
 })

@@ -56,15 +56,16 @@ test("shows the change's details on its page as the list shows them, with the pr
     [false, false, true]
   )
   // The list ends a change's details with a divider; the page doesn't. Its only lines are the guides
-  // of its open groups, which stand upright.
-  assert.equal(
+  // of its open groups and the dividers that end them.
+  assert.deepEqual(
     view
       .findAll({ type: 'Separator' })
-      .filter((item) => item.path.includes('/change-page-body/') && item.props.orientation !== 'vertical').length,
-    0,
-    'no divider'
+      .filter((item) => item.path.includes('/change-page-body/') && item.props.orientation !== 'vertical')
+      .map((item) => item.path.includes('/change-page-end-add-data-worker:2/')),
+    [true],
+    "the open group's divider alone"
   )
-  assert.ok(!nodes(view).some((node) => node.key?.startsWith('change-page-end-')))
+  assert.ok(!nodes(view).some((node) => node.key === 'change-page-end-add-data-worker'))
   await done(view)
 })
 
@@ -79,18 +80,16 @@ test("shows a change's time tree on its page under the strip, in place of its gr
   await view.press({ testId: `change-page-artifact-${key}:spent` })
   const rows = nodes(view)
     .map((node) => node.key ?? '')
-    .filter((nodeKey) =>
-      new RegExp(`^change-page-(artifacts|progress|group|measure|phase)-${key}(:\\d|$)`).test(nodeKey)
-    )
+    .filter((nodeKey) => new RegExp(`^change-page-(artifacts|progress|group|phase|wall)-${key}(:\\d|$)`).test(nodeKey))
   assert.deepEqual(rows, [
     `change-page-progress-${key}`,
     `change-page-artifacts-${key}`,
-    `change-page-measure-${key}`,
     ...[1, 2, 3, 4].map((n) => `change-page-phase-${key}:${n}`),
+    `change-page-wall-${key}`,
   ])
   assert.equal(text(view, `change-page-progress-${key}`), progress, 'the progress row as it was')
   assert.equal(
-    view.find({ testId: `change-page-measure-${key}` })?.path.includes('/change-page-body/'),
+    view.find({ testId: `change-page-wall-${key}` })?.path.includes('/change-page-body/'),
     true,
     'it scrolls'
   )
@@ -458,11 +457,15 @@ test("guides on a change's page, an open group: a line under its chevron, in the
   // edge, so its line is 12px in, under the middle of its chevron, as the dashboard's first line is.
   assert.deepEqual(guide(view, 'change-page', 'add-data-worker:2'), [
     12,
-    ['change-page-task-add-data-worker:2:1', 'change-page-task-add-data-worker:2:2'],
+    [
+      'change-page-task-add-data-worker:2:1',
+      'change-page-task-add-data-worker:2:2',
+      'change-page-end-add-data-worker:2',
+    ],
   ])
   assert.deepEqual(around(view, 'change-page-children-add-data-worker:2'), [
     'change-page-group-add-data-worker:2',
-    'change-page-group-add-data-worker:3',
+    'change-page-end-space-add-data-worker:2',
   ])
   const first = nodes(view).find((node) => node.key?.startsWith('change-page-dashboard-line-'))?.key ?? ''
   assert.equal(startOf(view, first), 12, "the dashboard's first line")
@@ -486,11 +489,15 @@ test("guides on a change's page, beside the groups: no line beside the groups' r
   assert.deepEqual(guide(view, 'change-page', 'add-data-worker:2')?.[1], [
     'change-page-task-add-data-worker:2:1',
     'change-page-task-add-data-worker:2:2',
+    'change-page-end-add-data-worker:2',
   ])
   assert.deepEqual(
     [1, 2, 3].map((n) => view.find({ testId: `change-page-group-add-data-worker:${n}` })?.path.includes('-children-')),
     [false, false, false]
   )
+  // The page draws no divider after the groups, so the last one, open, ends with its own.
+  await view.press({ testId: 'change-page-chevron-add-data-worker:3' })
+  assert.deepEqual(guide(view, 'change-page', 'add-data-worker:3')?.[1].at(-1), 'change-page-end-add-data-worker:3')
   await done(view)
 })
 

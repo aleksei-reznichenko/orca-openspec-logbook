@@ -2,6 +2,7 @@
 // what it pins, its dashboard, and its warning once a reload no longer finds the change. What an archived
 // change's page has alike is tested here for both.
 
+import type { TreeSnapshot } from 'orca/testing'
 import { assert, test } from 'orca/testing'
 import {
   archived,
@@ -127,8 +128,8 @@ test("shows an active change's time spent, number of tasks, next task and progre
     group('3. Wire Refresh', task('3.1', false)),
   ]
   const view = await mountWith([
-    // "A change under way", with 1 hour 13 minutes of busy time.
-    { ...change('add-data-worker', groups), lastModified: daysAgo(3), busyMs: 73 * 60_000 },
+    // "A change under way", with 1 hour 13 minutes of busy time and its cost.
+    { ...change('add-data-worker', groups), lastModified: daysAgo(3), busyMs: 73 * 60_000, cost: 4.5 },
     // Without a log, a rough span in days from its creation.
     {
       ...change('tidy-up', [group('1. Work', task('1.1', true), task('1.2', true))]),
@@ -143,35 +144,51 @@ test("shows an active change's time spent, number of tasks, next task and progre
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
   // The busy time first. The next task is the first one left, in the order of the list. Under the cells,
-  // the progress row starts with the busy time too.
-  assert.equal(await readDashboard(view, 'add-data-worker'), 'Spent 1h 13m Tasks 2/5 Next 2.2 Spent 1h 13m 2/5 · 40%')
-  // Its tasks left in orange, Orca's warning tone, as in the lists' dashboards.
+  // the progress row starts with the busy time and the cost, a dot apart, as the change's row in the list does.
+  assert.equal(
+    await readDashboard(view, 'add-data-worker'),
+    'Spent 1h 13m $5 Tasks 2/5 +3 Next 2.2 1h 13m · $5 2/5 · 40%'
+  )
+  // Its count in orange, Orca's warning tone, while tasks are left, and then how many are, small and red, as
+  // in the lists' dashboards; its cost after its time, small and green.
   await openPage(view, 'add-data-worker')
-  const tasksTone = () =>
+  /** The texts of the dashboard's cell `cell` after its heading, as [their words, their tone, their size]. */
+  const cellTexts = (cell: string) =>
     view
       .findAll({ type: 'Text' })
-      .filter((item) => item.path.includes('/change-page-dashboard-tasks/'))
-      .map((item) => [item.text, item.props.tone])
-      .at(-1)
-  assert.deepEqual(tasksTone(), ['2/5', 'warning'])
+      .filter((item) => item.path.includes(`/change-page-dashboard-${cell}/`))
+      .map((item) => [item.text, item.props.tone, item.props.size])
+      .slice(1)
+  const tasksTone = () => cellTexts('tasks').at(0)?.slice(0, 2)
+  assert.deepEqual(cellTexts('tasks'), [
+    ['2/5', 'warning', 'md'],
+    ['+3', 'danger', 'xs'],
+  ])
+  assert.deepEqual(cellTexts('spent').at(-1), ['$5', 'success', 'xs'])
+  // The time and cost at the left end of the row under the line, and the count at the right one.
+  const progress = nodes(view).find((node) => node.key === 'change-page-progress-add-data-worker')
+  const under = boxes(boxes(progress?.children).at(-1)?.children).at(-1)
+  assert.deepEqual(
+    [
+      under?.props?.justify,
+      view
+        .findAll({ type: 'Text' })
+        .filter((item) => item.path.includes('/change-page-progress-add-data-worker/'))
+        .map((item) => item.text),
+    ],
+    ['between', ['1h 13m · $5', '2/5 · 40%']]
+  )
   await view.press({ testId: 'change-page-back' })
   // With none left, or none at all, there is no next one, and the count isn't orange.
-  assert.equal(await readDashboard(view, 'tidy-up'), 'Spent ~3d Tasks 2 Spent ~3d 2 · 100%')
+  assert.equal(await readDashboard(view, 'tidy-up'), 'Spent ~3d Tasks 2 ~3d 2 · 100%')
   await openPage(view, 'tidy-up')
   assert.deepEqual(tasksTone(), ['2', undefined])
   await view.press({ testId: 'change-page-back' })
   assert.equal(await readDashboard(view, 'add-view-switcher'), 'Spent – Tasks 0')
-  // Before any task is checked, only the total, muted, not orange.
-  assert.equal(await readDashboard(view, 'not-started'), 'Spent – Tasks 2 Next 1.1 0/2 · 0%')
+  // Before any task is checked, as the lists' dashboards count them: none of them, all left.
+  assert.equal(await readDashboard(view, 'not-started'), 'Spent – Tasks 0/2 +2 Next 1.1 0/2 · 0%')
   await openPage(view, 'not-started')
-  assert.deepEqual(tasksTone(), ['2', undefined])
-  assert.equal(
-    view
-      .findAll({ type: 'Text' })
-      .filter((item) => item.path.includes('/change-page-dashboard-tasks/'))
-      .at(-1)?.props.muted,
-    true
-  )
+  assert.deepEqual(tasksTone(), ['0/2', 'warning'])
   await view.press({ testId: 'change-page-back' })
   await done(view)
 })
@@ -246,16 +263,36 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
         ],
         [true, 0, 0, undefined, 'sm', 'none']
       )
+      const [heading, value] = boxes(cell.children)
+      const text = (line: TreeSnapshot | undefined) => [
+        line?.type,
+        line?.props?.size,
+        line?.props?.muted ?? false,
+        line?.props?.truncate,
+      ]
+      assert.deepEqual(text(heading), ['Text', 'xs', true, true])
+      if (value?.type === 'Text') {
+        assert.deepEqual(text(value), ['Text', 'md', false, true])
+        continue
+      }
+      // With an addition, the value's line is a row: the value at its own width, which never shrinks,
+      // then the addition in 12px text at the right end, both on the line's bottom, the addition ending in
+      // an ellipsis when the room left is too short.
+      const [main, end] = boxes(value?.children)
       assert.deepEqual(
-        boxes(cell.children).map((line) => [
-          line.type,
-          line.props?.size,
-          line.props?.muted ?? false,
-          line.props?.truncate,
-        ]),
         [
-          ['Text', 'xs', true, true],
+          [value?.props?.direction, value?.props?.align, value?.props?.gap],
+          [main?.props?.shrink, main?.props?.grow],
+          [end?.props?.grow, end?.props?.width, end?.props?.minWidth, end?.props?.justify],
+          text(boxes(main?.children)[0]),
+          text(boxes(end?.children)[0]),
+        ],
+        [
+          ['row', 'end', 'xs'],
+          [false, undefined],
+          [true, 0, 0, 'end'],
           ['Text', 'md', false, true],
+          ['Text', 'xs', false, true],
         ]
       )
     }

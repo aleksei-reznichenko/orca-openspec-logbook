@@ -23,7 +23,7 @@ function endWidth(buttons: number): number {
  * it. (With equal tabs, a narrow panel would cut "Proposal" while "Tasks" has room to spare.) Once
  * the names don't fit, the longer ones are shortened first, with an ellipsis: a name no longer than
  * the average keeps its width, until that is more than an equal share of the row. The current tab's
- * row is filled, and its name is the only one that isn't muted. Each row is a one-row list of its
+ * row is filled, and its name is the only one that isn't muted, and is semibold, the boldest weight Orca has. Each row is a one-row list of its
  * own, 24px tall: 6px padding above and below 12px of content, the name's font size. The name keeps
  * its 16px line in a box that can't shrink, centred so it overflows the 12px evenly; a truncating
  * name left to itself would shrink to 12px and lose the bottom of its letters. That box is as wide as
@@ -64,7 +64,7 @@ export function tabStrip({
               <ListItem key={rowKey} current={current} disabled={disabled} onPress={onPress}>
                 <Box height={12} justify="center" align="center" minWidth={0}>
                   <Box height={16} shrink={false} justify="center" minWidth={0} maxWidth="100%">
-                    <Text size="xs" muted={!current} truncate>
+                    <Text size="xs" muted={!current} {...(current ? { weight: 'semibold' } : {})} truncate>
                       {name}
                     </Text>
                   </Box>

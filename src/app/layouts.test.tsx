@@ -76,9 +76,12 @@ test("draws the tabs as it draws a change's artifacts, right under the title row
     boxes(nodes(view)[0]?.children).map((child) => child.key),
     ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body']
   )
-  /** A tab's look, but for its largest width, its share of the row, which depends on how many tabs there are. */
+  /**
+   * A tab's look, but for its largest width, its share of the row, which depends on how many tabs there are,
+   * and whether it shrinks, which depends on whether its name is the longest (see below).
+   */
   const tabLook = (tab: TreeSnapshot) => {
-    const { maxWidth, ...props } = tab.props ?? {}
+    const { maxWidth, shrink, ...props } = tab.props ?? {}
     return look({ ...tab, props })
   }
   /**
@@ -105,7 +108,7 @@ test("draws the tabs as it draws a change's artifacts, right under the title row
     ]
   )
   await openPage(view, 'add-data-worker')
-  // Its strip: Tasks, the current one, as Active is the tab that shows, then Artifacts and Spent.
+  // Its strip: Tasks, the current one, as Active is the tab that shows, then Spent and Artifacts.
   const artifacts = strip('change-page-artifacts-add-data-worker')
   assert.deepEqual([own.tabs.length, artifacts.tabs.length], [3, 3])
   assert.deepEqual(own.layout, artifacts.layout, 'in the same row, with the same gaps and room for buttons')
@@ -189,7 +192,7 @@ test('opens on the tab the person left showing, and on the active changes until 
   assert.deepEqual([listed(view), view.host.callsOf('plugin.request')], [archivedSamples, []])
   assert.deepEqual(
     archivedSamples.map((key) => text(view, `changes-row-${key}`)),
-    ['pin-header-and-scroll-body 5', 'try-html-panel 2/3', 'note-panel-limits']
+    ['pin-header-and-scroll-body 5', 'show-archive-dates 3', 'try-html-panel 2/3', 'note-panel-limits']
   )
   let kept = view.persisted.plugin
   assert.equal(kept.shownTab, 'archived', 'the choice is kept')
