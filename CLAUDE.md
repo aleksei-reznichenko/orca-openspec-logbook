@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 [Orca](https://github.com/stablyai/orca) plugin OpenSpec Logbook (`openspec-logbook`): an OpenSpec panel in Orca's right sidebar, planned spec-first with [OpenSpec](https://github.com/Fission-AI/OpenSpec) (CLI 2.x, schema `spec-driven`). The repo root is the plugin folder; `orca-plugin.json` is the manifest. Orca's plugin docs: https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md
 
-- No build step: Orca transpiles the TS/TSX on load. `package.json` only pins dev tools (TypeScript, Biome).
+- No build step: Orca transpiles the TS/TSX on load. `package.json` only pins dev tools (TypeScript, Biome, Changesets).
 - The panel (`src/panel.tsx`) may import only `orca` and relative files and can't read files; the worker (`src/worker.ts`, `trusted-worker`) reads for it. Orca's typings have no Node modules: declare the ones used in `src/node.d.ts`.
 - The worker runs on Orca's own runtime, not the tests' Node, and they differ (e.g. `mtime` precision): verify worker changes with `orca plugin dev request`.
 - Orca unloads a hidden panel, so `setup` runs on every show.
@@ -14,7 +14,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-pnpm install                                         # pinned TypeScript and Biome
+pnpm install                                         # pinned TypeScript, Biome and Changesets
 pnpm run types                                       # orca plugin types .: typings in .orca/types/, which tsconfig.json extends (run first)
 pnpm run typecheck                                   # tsc -p .
 pnpm run lint                                        # Biome: formatting, lint, import order (lint:fix applies fixes)
@@ -25,6 +25,9 @@ pnpm run validate                                    # orca plugin validate .
 pnpm run timing                                      # agent time, usage and cost per OpenSpec change: phases, artifacts, tasks (<name> for one)
 pnpm run timing:rebuild <change> <session>           # a session's turns no log kept, from its transcript: a dry run until --write (no session: list them)
 pnpm run timing:rebuild --amounts                    # the lines that record no amounts, filled in from their sessions' transcripts: a dry run until --write
+pnpm changeset                                       # add a changeset: a release note and its semver bump, for CHANGELOG.md (see CI and releases)
+pnpm run release:version                             # what the Version Packages PR runs: changeset version, then the version into orca-plugin.json
+pnpm run release:check                               # package.json and orca-plugin.json at the same version, as CI checks
 pnpm run dev                                         # dev watch . --check --shot .orca/shots, with the panel's developer tools (gallery and sample switches)
 orca plugin dev watch . --check --shot .orca/shots   # load into Orca, reload on save: without the developer tools
 orca plugin dev request . openspec.changes           # call the worker as the panel does (also openspec.archive)
@@ -84,6 +87,14 @@ How the layout grows:
 - Don't install Vitest: with `node_modules/vitest` present, `orca plugin test` switches to it.
 - Tests sit next to the code they cover, such as `src/pages/active/page.test.tsx` for the Active page. `src/testing/` holds their fixtures and helpers (`change()`, `worker()`, `mountWith()` and the like), exported from its `index.ts`: a helper moves there once a second test file needs it. Test files and `src/testing/` are exempt from the layer rules.
 - Tests mount the whole panel with `orca/testing`'s `mount`, setting `panelData` or answering requests with `mockHost({ requests })`; `persisted: { plugin: { dataSource: 'worktree' } }` starts on a saved choice. Heartbeat tests step `node:test` mock timers. A test file that checks local times, such as archive times, calls `pinTimeZone()` at its top and builds times with `localTime()` (`src/testing/`): `node --test` gives each file its own process, so the zone stays in that file. Tests and `check` see props, not layout: check truncation and spacing in shots at a few widths.
+
+## CI and releases
+
+- **CI** (`.github/workflows/ci.yml`, on pull requests and pushes to `main`, Ubuntu): lint, `release:check` and `test:hooks`, then `types`, `typecheck`, `test`, `check` and `validate` with the `orca` CLI of Orca's Linux `.deb` at `ORCA_VERSION` (installed as `orca-ide`, linked as `orca`). Bump `ORCA_VERSION` on purpose, once the checks pass on that release locally; `engines.orca` stays the oldest release the plugin supports.
+- **Versions:** `package.json`'s `version` is the one Changesets bumps; `scripts/sync-version.mjs` copies it into `orca-plugin.json`, which Orca reads. Edit neither by hand.
+- **Changesets:** add one with `pnpm changeset`, in the pull request whose change it describes, when the change is worth a line in `CHANGELOG.md`; tests, docs and tooling need none, and no check asks for one. `.changeset/config.json` versions and tags the private package (`privatePackages`) and sets `format: false`: Changesets would run `pnpm exec @biomejs/biome`, which pnpm can't resolve, as the binary is `biome`.
+- **Releases** (`.github/workflows/release.yml`, on pushes to `main`): while changesets wait, it keeps a "Version Packages" pull request up to date (`pnpm run release:version`); once that is merged, it tags `v<version>` and creates a GitHub Release from the version's `CHANGELOG.md` section. GitHub runs no CI on that pull request, as the workflow's own token opens it. It needs "Allow GitHub Actions to create and approve pull requests" (Settings → Actions → General). Its jobs check out full history: the tags tell which versions are released, and a shallow clone without credentials couldn't look them up.
+- **Catalog:** a release reaches Orca's catalogs only by hand, at the person's word: `orca plugin release-entry . --json` on the tagged commit prints the entry to add.
 
 ## OpenSpec
 

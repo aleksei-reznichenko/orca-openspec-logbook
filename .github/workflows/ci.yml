@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The Orca release whose CLI runs types, test, check and validate here. Bump it on purpose, once the
+  # checks pass on that release locally; engines.orca in orca-plugin.json stays the oldest one supported.
+  ORCA_VERSION: 1.4.316
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Same version in package.json and orca-plugin.json
+        run: pnpm run release:check
+
+      - name: Hook tests
+        run: pnpm run test:hooks
+
+      # The orca CLI is Orca's own Electron app run as Node, so the checks below need the app. On Linux
+      # it installs as orca-ide; the scripts call orca.
+      - name: Cache Orca
+        id: orca-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/orca-deb
+          key: orca-deb-${{ env.ORCA_VERSION }}-amd64
+
+      - name: Download Orca
+        if: steps.orca-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ~/orca-deb
+          gh release download "v$ORCA_VERSION" --repo stablyai/orca --pattern "orca-ide_${ORCA_VERSION}_amd64.deb" --dir ~/orca-deb
+
+      - name: Install Orca
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ~/orca-deb/orca-ide_"$ORCA_VERSION"_amd64.deb
+          sudo ln -sf /usr/bin/orca-ide /usr/local/bin/orca
+          orca --version
+
+      - name: Typings
+        run: pnpm run types
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Tests
+        run: pnpm test
+
+      - name: Panel check
+        run: pnpm run check
+
+      - name: Validate
+        run: pnpm run validate
