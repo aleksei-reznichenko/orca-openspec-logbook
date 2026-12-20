@@ -1,12 +1,12 @@
 # panel-data Specification
 
 ## Purpose
-Where the panel's data comes from: the sample changes it opens on, or the changes in the `openspec` folder of the worktree focused in Orca, the active ones and, while the Archived tab is selected, the archived ones. The plugin reads the worktree's changes and keeps them current while the panel is visible.
+Where the panel's data comes from: the sample changes it opens on while its developer tools show, or the changes in the `openspec` folder of the worktree focused in Orca, the active ones and, while the Archived tab is selected, the archived ones. The plugin reads the worktree's changes and keeps them current while the panel is visible.
 
 ## Requirements
 
 ### Requirement: Data switch
-The panel's header SHALL show an icon-only data switch right before the Refresh button. Pressing it SHALL switch the Changes view between the sample changes and the focused worktree's changes. The switch SHALL be filled while the worktree's changes show. Its tooltip and accessible name SHALL read "Show this worktree's changes" while the sample changes show and "Show sample changes" while the worktree's changes show.
+While the developer tools show, the panel's header SHALL show an icon-only data switch right before the Refresh button. Pressing it SHALL switch the Changes view between the sample changes and the focused worktree's changes. The switch SHALL be filled while the worktree's changes show. Its tooltip and accessible name SHALL read "Show this worktree's changes" while the sample changes show and "Show sample changes" while the worktree's changes show.
 
 #### Scenario: Switching to the worktree's changes
 - **GIVEN** the sample changes show
@@ -29,8 +29,26 @@ The panel's header SHALL show an icon-only data switch right before the Refresh 
 - **WHEN** the header is shown
 - **THEN** the data switch comes directly before the Refresh button, or before the busy indicator that takes the button's place during a reload
 
+### Requirement: Developer tools
+The panel SHALL show its developer tools, the data switch and the component gallery's switch in the header, while the plugin runs under `pnpm run dev`, and only then. While the panel is visible, the tools SHALL appear or go within a few seconds of that command starting or ending.
+
+#### Scenario: Under `pnpm run dev`
+- **GIVEN** `pnpm run dev` runs
+- **WHEN** the panel is shown
+- **THEN** the header shows the component gallery's switch and the data switch, before the Refresh button
+
+#### Scenario: Without `pnpm run dev`
+- **GIVEN** the plugin was installed in Orca, or loaded without `pnpm run dev`
+- **WHEN** the panel is shown
+- **THEN** the header shows neither the data switch nor the component gallery's switch
+
+#### Scenario: The command ends while the panel shows
+- **GIVEN** the panel shows its developer tools
+- **WHEN** `pnpm run dev` ends
+- **THEN** within a few seconds the header no longer shows them
+
 ### Requirement: Remembered data choice
-The panel SHALL show the sample changes until the person first presses the data switch. From then on it SHALL open on whichever changes the person chose last, across panel reloads and Orca restarts.
+While the data switch shows, the panel SHALL show the sample changes until the person first presses it. From then on it SHALL open on whichever changes the person chose last, across panel reloads and Orca restarts. Without the data switch, the panel SHALL show the focused worktree's changes.
 
 #### Scenario: First show
 - **GIVEN** the person has never pressed the data switch
@@ -46,6 +64,11 @@ The panel SHALL show the sample changes until the person first presses the data 
 - **GIVEN** the person switched to the worktree's changes and then back to the sample changes
 - **WHEN** the panel reloads
 - **THEN** the Changes view lists the sample changes
+
+#### Scenario: No data switch
+- **GIVEN** the sample changes show and `pnpm run dev` ends, or the plugin was installed in Orca
+- **WHEN** the panel learns that its developer tools are gone
+- **THEN** the Changes view shows the focused worktree's changes
 
 ### Requirement: Marking the sample changes
 While the sample changes show and no change's page is open, the header SHALL read "OpenSpec · Sample", with " · Sample" muted, and a title row under the header SHALL read "Sample changes" in place of the focused worktree's name. Neither SHALL show while the worktree's changes show.

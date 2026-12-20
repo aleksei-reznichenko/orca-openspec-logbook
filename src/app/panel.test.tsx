@@ -7,8 +7,11 @@ import * as panel from '../panel'
 import { refreshing } from '../shared/lib'
 import type { ArchiveAnswer, Change, ChangesAnswer } from '../shared/openspec'
 import {
+  changeRequests,
   deferred,
   detailsShown,
+  done,
+  mountPanel,
   openGroups,
   openPage,
   pressChevron,
@@ -66,7 +69,7 @@ function endsHeaderRow(tree: Drawn, matches: Matcher): boolean {
 }
 
 test('pins the header, with its title, and the title row, the tabs and the dashboard under it above the scrolling body', async () => {
-  const view = await mount(panel)
+  const view = await mountPanel()
   const chain = chainTo(view.tree(), isHeader)
   assert.ok(chain, 'the header is drawn')
   const keys = (element: TreeSnapshot | undefined) =>
@@ -112,7 +115,7 @@ test('pins the header, with its title, and the title row, the tabs and the dashb
 })
 
 test('puts a Refresh button at the end of the header row', async () => {
-  const view = await mount(panel)
+  const view = await mountPanel()
   const button = view.find({ role: 'button', label: 'Refresh' })
   assert.ok(button, 'a button labeled Refresh is drawn')
   assert.equal(button.props.size, 'xs')
@@ -124,7 +127,7 @@ test('puts a Refresh button at the end of the header row', async () => {
 })
 
 test('pressing Refresh reloads without errors', async () => {
-  const view = await mount(panel)
+  const view = await mountPanel()
   await view.press({ role: 'button', label: 'Refresh' })
 
   assert.deepEqual(view.errors, [])
@@ -135,7 +138,7 @@ test('pressing Refresh reloads without errors', async () => {
 })
 
 test('shows the empty state without changes, the same after a refresh, until there is one', async () => {
-  const view = await mount(panel)
+  const view = await mountPanel()
   const emptyStates = () => view.findAll({ type: 'EmptyState' })
   const shown = () => emptyStates().map((state) => [state.props.title, state.props.description])
   assert.deepEqual(shown(), [], 'not over the sample changes it opens on')
@@ -161,7 +164,7 @@ test('shows the empty state without changes, the same after a refresh, until the
 })
 
 test('shows a spinner in place of the button while refreshing', async () => {
-  const view = await mount(panel)
+  const view = await mountPanel()
   set(refreshing, true)
   await view.settled()
 
@@ -179,7 +182,7 @@ test('shows a spinner in place of the button while refreshing', async () => {
 })
 
 test('shows loaded changes as rows', async () => {
-  const view = await mount(panel)
+  const view = await mountPanel()
   set(panelData, { changes: [summary('add-view-switcher', 2, 8)], archive: [] })
   await view.settled()
   assert.equal(view.find({ type: 'EmptyState' }), null, 'no empty state once there are rows')
@@ -195,9 +198,9 @@ test('shows loaded changes as rows', async () => {
 })
 
 test('switches the pane between the changes and the component gallery from the header', async () => {
-  const view = await mount(panel)
+  const view = await mountPanel()
   const switchButton = () => view.find({ testId: 'gallery-switch' })
-  const headerButtons = () =>
+  const buttonLabels = () =>
     view
       .findAll({ type: 'IconButton' })
       .filter((button) => button.path.includes('/header-buttons/'))
@@ -209,7 +212,7 @@ test('switches the pane between the changes and the component gallery from the h
     ['IconButton', 'package', 'xs']
   )
   assert.deepEqual(
-    headerButtons(),
+    buttonLabels(),
     ['Show component gallery', "Show this worktree's changes", 'Refresh'],
     'the switches come before Refresh'
   )
@@ -232,7 +235,7 @@ test('switches the pane between the changes and the component gallery from the h
 })
 
 test("draws the component gallery over a change's page and back", async () => {
-  const view = await mount(panel)
+  const view = await mountPanel()
   set(panelData, { changes: [summary('add-view-switcher', 2, 8)], archive: [] })
   await view.settled()
   const titleText = () => view.find({ testId: 'title' })?.text
@@ -259,7 +262,7 @@ function workspace(displayName: string, branch = `aleksei/${displayName || 'unna
 }
 
 /** The keys of the panel root's children. */
-function rootKeys(view: Awaited<ReturnType<typeof mount>>) {
+function rootKeys(view: TestPanel) {
   const root = view.tree()
   return root && typeof root === 'object'
     ? (root.children ?? []).map((child) => (child && typeof child === 'object' ? child.key : child))
@@ -332,7 +335,7 @@ test('names the focused worktree on the main layout while its changes show: "Wor
 
 test('remembers choices for the focused worktree by its id, following each context from the first', async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('add-view-switcher') } })
-  const view = await mount(panel, { host, persisted: { plugin: { dataSource: 'worktree' } } })
+  const view = await mountPanel({ host, persisted: { plugin: { dataSource: 'worktree' } } })
   assert.equal(read(shownScope), '', 'no context yet: no scope')
   await view.emit('workspace.changed', workspace('main'))
   assert.equal(read(shownScope), 'worktree:workspace-aleksei/main', 'the first context')
@@ -361,7 +364,7 @@ function changesAnswer(...names: string[]): ChangesAnswer {
 /** Mounts the panel as after the person chose the worktree's changes, the worker answering with `answer`. */
 function mountOnWorktree(answer: MockRequests['openspec.changes'], options: MountOptions = {}) {
   const host = options.host ?? mockHost({ requests: { 'openspec.changes': answer } })
-  return mount(panel, { ...options, host, persisted: { plugin: { dataSource: 'worktree' } } })
+  return mountPanel({ ...options, host, persisted: { plugin: { dataSource: 'worktree' } } })
 }
 
 /**
@@ -392,8 +395,11 @@ function listed(view: TestPanel): string[] {
 /** The spinners drawn, by label: "Reading changes" in the body, "Refreshing" in the header. */
 const spinners = (view: TestPanel) => view.findAll({ type: 'Spinner' }).map((spinner) => spinner.props.label)
 
-/** The names of the worker requests the panel made. */
-const requests = (view: TestPanel) =>
+/** The names of the worker requests the panel made for changes (see `changeRequests`). */
+const requests = (view: TestPanel) => changeRequests(view.host).map((call) => call.name)
+
+/** The names of all the worker requests the panel made, `openspec.mode` too. */
+const allRequests = (view: TestPanel) =>
   view.host.callsOf('plugin.request').map((params) => (params as { name: string }).name)
 
 /** The data switch as [icon, size, variant, name, tooltip]; Orca shows the name as its tooltip. */
@@ -413,16 +419,12 @@ const headerTitle = (view: TestPanel) =>
     .map((text) => [text.text, text.props.muted ?? false])
 
 test('puts the data switch right before Refresh, or before the spinner that takes its place', async () => {
-  const view = await mount(panel)
-  const headerButtons = () => {
-    const box = chainTo(view.tree(), (element) => element.key === 'header-buttons')?.at(-1)
-    return (box?.children ?? []).map((child) => (typeof child === 'object' && child !== null ? child.key : child))
-  }
-  assert.deepEqual(headerButtons(), ['gallery-switch', 'data-switch', 'refresh-slot'])
+  const view = await mountPanel()
+  assert.deepEqual(headerButtons(view), ['gallery-switch', 'data-switch', 'refresh-slot'])
   assert.ok(endsHeaderRow(view.tree(), isRefreshButton))
   set(refreshing, true)
   await view.settled()
-  assert.deepEqual(headerButtons(), ['gallery-switch', 'data-switch', 'refresh-slot'])
+  assert.deepEqual(headerButtons(view), ['gallery-switch', 'data-switch', 'refresh-slot'])
   assert.ok(endsHeaderRow(view.tree(), isSpinner))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
@@ -431,7 +433,7 @@ test('puts the data switch right before Refresh, or before the spinner that take
 
 test("switches the Changes view between the sample changes and the worktree's, filling the switch while the worktree's show", async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
-  const view = await mount(panel, { host })
+  const view = await mountPanel({ host })
   const samples = sampleTodo
 
   // First show: the sample changes, and a ghost switch offering the worktree's.
@@ -454,7 +456,7 @@ test("switches the Changes view between the sample changes and the worktree's, f
 test('opens on the changes the person chose last, across panel runs', async () => {
   // After a restart, on the worktree's changes: they are read at once.
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
-  const view = await mount(panel, { host, persisted: { plugin: { dataSource: 'worktree' } } })
+  const view = await mountPanel({ host, persisted: { plugin: { dataSource: 'worktree' } } })
   assert.deepEqual(
     [listed(view), dataSwitch(view), requests(view)],
     [['show-actual-changes'], offersSample, ['openspec.changes']]
@@ -463,14 +465,101 @@ test('opens on the changes the person chose last, across panel runs', async () =
   await view.press({ testId: 'data-switch' })
   const kept = view.persisted.plugin
   await view.unmount()
-  const again = await mount(panel, { host: mockHost(), persisted: { plugin: kept } })
+  const again = await mountPanel({ host: mockHost(), persisted: { plugin: kept } })
   assert.deepEqual([listed(again), dataSwitch(again), requests(again)], [sampleTodo, offersWorktree, []])
   await again.unmount()
 })
 
+/** The header's buttons, by key. */
+function headerButtons(view: TestPanel) {
+  const box = chainTo(view.tree(), (element) => element.key === 'header-buttons')?.at(-1)
+  return (box?.children ?? []).map((child) => (typeof child === 'object' && child !== null ? child.key : child))
+}
+
+test('draws the gallery and data switches while the worker says `pnpm run dev` runs, asking on each run', async () => {
+  const view = await mount(panel, { host: mockHost({ requests: { 'openspec.mode': { dev: true } } }) })
+  await view.settled()
+  assert.deepEqual(headerButtons(view), ['gallery-switch', 'data-switch', 'refresh-slot'])
+  assert.deepEqual([listed(view), allRequests(view)], [sampleTodo, ['openspec.mode']], 'on the sample changes')
+  // The next run, once `pnpm run dev` ended: the switches go, and the worktree's changes show.
+  const kept = view.persisted.plugin
+  await view.unmount()
+  const host = mockHost({
+    requests: { 'openspec.mode': { dev: false }, 'openspec.changes': changesAnswer('show-actual-changes') },
+  })
+  const again = await mount(panel, { host, persisted: { plugin: kept } })
+  await again.settled()
+  assert.deepEqual(
+    [headerButtons(again), listed(again), allRequests(again)],
+    [['refresh-slot'], ['show-actual-changes'], ['openspec.mode', 'openspec.changes']]
+  )
+  assert.deepEqual([again.persisted.plugin.devTools, again.persisted.plugin.dataSource], [false, 'worktree'])
+  await done(again)
+})
+
+test("without `pnpm run dev`, hides the switches and shows the worktree's changes in place of the sample ones", async () => {
+  const host = mockHost({
+    requests: { 'openspec.mode': { dev: false }, 'openspec.changes': changesAnswer('show-actual-changes') },
+  })
+  const view = await mount(panel, { host })
+  await view.settled()
+  assert.deepEqual(
+    [headerButtons(view), listed(view), allRequests(view)],
+    [['refresh-slot'], ['show-actual-changes'], ['openspec.mode', 'openspec.changes']]
+  )
+  assert.equal(view.persisted.plugin.dataSource, 'worktree', 'kept')
+  await done(view)
+})
+
+test('draws or hides the switches within five heartbeats of `pnpm run dev` starting or ending, while the panel shows', async () => {
+  await withHeartbeats(async (beat) => {
+    let dev = false
+    const host = mockHost({ requests: { 'openspec.mode': () => ({ dev }) } })
+    const view = await mount(panel, { host, persisted: { plugin: { dataSource: 'sample' } } })
+    await view.settled()
+    const asked = () => allRequests(view).filter((name) => name === 'openspec.mode').length
+    assert.deepEqual([headerButtons(view), asked()], [['refresh-slot'], 1])
+    // Started: the switches show at the fifth heartbeat, not before.
+    dev = true
+    beat(4)
+    await view.settled()
+    assert.deepEqual([headerButtons(view), asked()], [['refresh-slot'], 1])
+    beat()
+    await view.settled()
+    assert.deepEqual([headerButtons(view), asked()], [['gallery-switch', 'data-switch', 'refresh-slot'], 2])
+    // Hidden, the panel asks nothing; shown again, it goes on counting.
+    await view.setVisible(false)
+    beat(10)
+    await view.settled()
+    assert.equal(asked(), 2)
+    await view.setVisible(true)
+    dev = false
+    beat(5)
+    await view.settled()
+    assert.deepEqual([headerButtons(view), asked()], [['refresh-slot'], 3])
+    await done(view)
+  })
+})
+
+test("keeps the last answer's header when the worker can't say", async () => {
+  // Never answered: no switches, on the sample changes.
+  const view = await mount(panel, { host: mockHost() })
+  await view.settled()
+  assert.deepEqual(
+    [headerButtons(view), listed(view), allRequests(view)],
+    [['refresh-slot'], sampleTodo, ['openspec.mode']]
+  )
+  await view.unmount()
+  // Answered on an earlier run: its switches.
+  const again = await mount(panel, { host: mockHost(), persisted: { plugin: { devTools: true } } })
+  await again.settled()
+  assert.deepEqual(headerButtons(again), ['gallery-switch', 'data-switch', 'refresh-slot'])
+  await done(again)
+})
+
 test("keeps each set of changes' page through the data switch, showing the other changes' own", async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
-  const view = await mount(panel, { host })
+  const view = await mountPanel({ host })
   await view.emit('workspace.changed', workspace('main'))
   const title = () => view.find({ testId: 'change-page-title' })?.text ?? null
   const pressSwitch = async () => {
@@ -497,7 +586,7 @@ test("keeps each set of changes' page through the data switch, showing the other
 
 test('marks the sample changes: "OpenSpec · Sample" in the header and "Sample changes" above the tabs, focused worktree or not', async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
-  const view = await mount(panel, { host })
+  const view = await mountPanel({ host })
   const titleRow = () => view.findAll({ type: 'Text' }).find((text) => text.path.includes('/worktree-title/'))
   const sample = [
     ['OpenSpec', false],
@@ -548,7 +637,7 @@ test('marks the sample changes: "OpenSpec · Sample" in the header and "Sample c
 test('reads the worktree\'s changes at once on a switch, with "Reading changes" in their place and no empty state until the answer', async () => {
   const answer = deferred<ChangesAnswer>()
   const host = mockHost({ requests: { 'openspec.changes': () => answer.promise } })
-  const view = await mount(panel, { host })
+  const view = await mountPanel({ host })
   const pressing = view.press({ testId: 'data-switch' })
   await drawn()
   assert.deepEqual([spinners(view), requests(view)], [['Reading changes'], ['openspec.changes']])
@@ -585,7 +674,7 @@ test('says in the empty state why there is nothing to read', async () => {
     if (answer.kind === 'changes') continue
     // The same on the Archived tab.
     const host = mockHost({ requests: { 'openspec.changes': answer, 'openspec.archive': answer } })
-    const on = await mount(panel, { host, persisted: { plugin: { dataSource: 'worktree', shownTab: 'archived' } } })
+    const on = await mountPanel({ host, persisted: { plugin: { dataSource: 'worktree', shownTab: 'archived' } } })
     assert.deepEqual(
       [on.find({ type: 'EmptyState' })?.props.description, spinners(on)],
       [reason, []],
@@ -614,7 +703,7 @@ test("reads the worktree's changes again from Refresh, with Refresh's spinner an
 
 test('refreshes the sample changes without asking the worker', async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
-  const view = await mount(panel, { host })
+  const view = await mountPanel({ host })
   await view.press({ role: 'button', label: 'Refresh' })
   assert.deepEqual([requests(view), listed(view)], [[], sampleTodo])
   await view.unmount()
@@ -797,7 +886,7 @@ const withArchive = () =>
 async function restart(view: TestPanel): Promise<TestPanel> {
   const { plugin } = view.persisted
   await view.unmount()
-  return mount(panel, { host: withArchive(), persisted: { plugin } })
+  return mountPanel({ host: withArchive(), persisted: { plugin } })
 }
 
 test("reopens a worktree's change page after a restart, with that worktree focused or once it is", async () => {
@@ -886,7 +975,7 @@ test('ignores a context whose terminals alone changed', async () => {
 
 test('leaves the sample changes and their open page as they are when another worktree is focused', async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
-  const view = await mount(panel, { host })
+  const view = await mountPanel({ host })
   await view.emit('workspace.changed', workspace('show-actual-changes'))
   await view.press({ testId: 'changes-open-add-data-worker' })
   await view.emit('workspace.changed', workspace('main'))
@@ -930,7 +1019,7 @@ async function mountWithArchive(
   { tab = 'archived', ...options }: MountOptions & { tab?: Tab } = {}
 ): Promise<TestPanel> {
   const host = mockHost({ requests: { 'openspec.changes': changes, 'openspec.archive': archive } })
-  const view = await mount(panel, {
+  const view = await mountPanel({
     ...options,
     host,
     persisted: {
@@ -1026,7 +1115,7 @@ test("sums up a worktree's list under the tabs once a read of it works", async (
   const changes = answersInTurn()
   const archive = answersInTurn<ArchiveAnswer>()
   const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
-  const view = await mount(panel, { host })
+  const view = await mountPanel({ host })
   /** Presses what asks the worker, then lets it answer, and gives the dashboard before and after the answer. */
   const around = async (press: () => Promise<unknown>, answer: () => void) => {
     const pressing = press()
@@ -1119,9 +1208,9 @@ test('reads both at once when the panel opens on the archived changes, and count
   const archive = answersInTurn<ArchiveAnswer>()
   const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
   // Mounting waits for both answers. The next test looks at the panel between them.
-  const mounting = mount(panel, { host, persisted: { plugin: { dataSource: 'worktree', shownTab: 'archived' } } })
+  const mounting = mountPanel({ host, persisted: { plugin: { dataSource: 'worktree', shownTab: 'archived' } } })
   await drawn()
-  assert.equal(host.callsOf('plugin.request').length, 2)
+  assert.equal(changeRequests(host).length, 2)
   changes.land(0, changesAnswer('add-data-worker'))
   archive.land(0, archiveAnswer(['2026-12-17-tidy-up'], 12))
   const view = await mounting
@@ -1139,7 +1228,7 @@ test("shows the worktree's archived changes in place of the sample ones after a 
   const changes = answersInTurn()
   const archive = answersInTurn<ArchiveAnswer>()
   const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
-  const view = await mount(panel, {
+  const view = await mountPanel({
     host,
     persisted: { plugin: { shownTab: 'archived', ...scopeMemory({ tab: 'archived' }, 'sample') } },
   })
@@ -1342,7 +1431,7 @@ test('shows what it knows of the archive alone when the first read of the active
   const changes = answersInTurn()
   const archive = answersInTurn<ArchiveAnswer>()
   const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
-  const view = await mount(panel, {
+  const view = await mountPanel({
     host,
     persisted: { plugin: { shownTab: 'archived', ...scopeMemory({ tab: 'archived' }, 'sample') } },
   })
@@ -1440,7 +1529,7 @@ test('opens hidden on the worktree\'s changes with "Reading changes", and reads 
 test('reads nothing from the worktree while the sample changes show', async () => {
   await withHeartbeats(async (beat) => {
     const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
-    const view = await mount(panel, { host })
+    const view = await mountPanel({ host })
     beat(12)
     await view.settled()
     assert.deepEqual(requests(view), [])
@@ -1642,7 +1731,7 @@ test('shows "Reading changes" on a reopened page until the first read lands, the
       const worker = answersInTurn()
       const host = mockHost({ requests: { 'openspec.changes': worker.answer } })
       // As after a restart with the page of "show-actual-changes" of "main" open, the panel hidden.
-      const view = await mount(panel, {
+      const view = await mountPanel({
         host,
         visible: false,
         persisted: { plugin: { dataSource: 'worktree', ...scopeMemory({ page: 'show-actual-changes' }, scope) } },
@@ -1672,7 +1761,7 @@ test('shows "Reading changes" on a reopened archived page until the archive is f
     const archive = answersInTurn<ArchiveAnswer>()
     const host = mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } })
     const key = 'archive/2026-12-17-tidy-up'
-    const view = await mount(panel, {
+    const view = await mountPanel({
       host,
       visible: false,
       persisted: {
@@ -1717,7 +1806,7 @@ async function mountOnMain(answers: { changes: ChangesAnswer | string; archive?:
       'openspec.archive': () => answers.archive ?? archiveAnswer([]),
     },
   })
-  const view = await mount(panel, { host, persisted: { plugin: { dataSource: 'worktree' } } })
+  const view = await mountPanel({ host, persisted: { plugin: { dataSource: 'worktree' } } })
   await view.emit('workspace.changed', workspace('main'))
   await view.settled()
   return view
@@ -1848,7 +1937,7 @@ test('keeps the tab chosen last for each worktree, Active where none was chosen,
 })
 
 test("keeps the sample changes' tab apart from the worktree's", async () => {
-  const view = await mount(panel, { host: withArchive() })
+  const view = await mountPanel({ host: withArchive() })
   await view.emit('workspace.changed', workspace('main'))
   await showTab(view, 'archived')
   await view.press({ testId: 'data-switch' })
@@ -1863,7 +1952,7 @@ test("keeps the sample changes' tab apart from the worktree's", async () => {
 test("opens on the tab chosen last anywhere until Orca names the worktree, then on the worktree's own", async () => {
   // The tab chosen last was Active, in another worktree; this one's is Archived.
   const host = withArchive()
-  const view = await mount(panel, {
+  const view = await mountPanel({
     host,
     persisted: {
       plugin: {

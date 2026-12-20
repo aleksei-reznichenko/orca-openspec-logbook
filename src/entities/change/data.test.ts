@@ -1,8 +1,7 @@
 import { read, set } from 'orca'
-import { assert, hostError, mockHost, mount, test } from 'orca/testing'
-import * as panel from '../../panel'
+import { assert, hostError, mockHost, test } from 'orca/testing'
 import type { TimingAnswer, TimingBreakdown } from '../../shared/openspec'
-import { deferred } from '../../testing'
+import { deferred, mountPanel } from '../../testing'
 import {
   forgetWorktree,
   noteSpentView,
@@ -48,7 +47,7 @@ async function mountTiming(answer: (input: { key: string }) => TimingAnswer | Pr
       },
     },
   })
-  const view = await mount(panel, { host, persisted: { plugin: { dataSource: 'worktree' } } })
+  const view = await mountPanel({ host, persisted: { plugin: { dataSource: 'worktree' } } })
   set(timingData, {})
   return { view, asked }
 }

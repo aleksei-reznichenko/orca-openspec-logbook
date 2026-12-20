@@ -2,7 +2,6 @@
 
 import type { TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mockHost, mount, test } from 'orca/testing'
-import * as panel from '../../panel'
 import type { Change, TimingBreakdown, TimingItem } from '../../shared/openspec'
 import { openBranchNodes } from '../../shared/ui'
 import {
@@ -22,6 +21,7 @@ import {
   guideKeys,
   listed,
   localTime,
+  mountPanel,
   mountWith,
   nodes,
   openGroups,
@@ -65,7 +65,7 @@ const shownDetails = (view: TestPanel) =>
 // Change rows, their done marks and expanding a change.
 
 test("opens on the sample changes to do, one row each, alone in the scrolling body, with the first incomplete one's details", async () => {
-  const view = await mount(panel)
+  const view = await mountPanel()
   const drawn = nodes(view)
   const list = drawn.find((node) => node.key === 'changes-list')
   const body = drawn.find((node) => node.key === 'active-body')
@@ -1072,7 +1072,7 @@ test('counts the Spent views of changes whose time is not read yet as large as t
     },
   })
   await withHeartbeats(async (beat) => {
-    const view = await mount(panel, {
+    const view = await mountPanel({
       host,
       persisted: {
         plugin: { dataSource: 'worktree', memory: { scopes: { [scope]: { changes: views } }, recent: [scope] } },

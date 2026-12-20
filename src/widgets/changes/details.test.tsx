@@ -1,8 +1,7 @@
 // A change's details (src/widgets/changes/details.tsx), shown under its row in the list of the mounted panel.
 
 import type { TestPanel, TreeSnapshot } from 'orca/testing'
-import { assert, mount, test } from 'orca/testing'
-import * as panel from '../../panel'
+import { assert, test } from 'orca/testing'
 import type { Change } from '../../shared/openspec'
 import {
   archived,
@@ -16,6 +15,7 @@ import {
   goBack,
   group,
   localTime,
+  mountPanel,
   mountWith,
   nodes,
   openGroups,
@@ -1664,7 +1664,7 @@ test('keeps a separate choice for each of two groups with the same title', async
 })
 
 test("shows the sample changes' details as the spec's cases", async () => {
-  const view = await mount(panel)
+  const view = await mountPanel()
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
   for (const name of ['add-view-switcher', 'add-openspec-panel', 'add-data-worker', 'update-readme'])

@@ -2,9 +2,10 @@
 // as it loads, and runs it in a Node.js process of its own with the person's access. It reads only
 // the focused worktree's `openspec` folder: it writes nothing and starts no process.
 import { stat } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { readArchive, readChanges, readTiming } from './openspec-reader'
-import type { ArchiveAnswer, ChangesAnswer, TimingAnswer } from './shared/openspec'
+import type { ArchiveAnswer, ChangesAnswer, ModeAnswer, TimingAnswer } from './shared/openspec'
 
 /** Whether `path` is a folder: `false` when nothing is there or it is a file. */
 async function isFolder(path: string): Promise<boolean> {
@@ -12,6 +13,22 @@ async function isFolder(path: string): Promise<boolean> {
     return (await stat(path)).isDirectory()
   } catch (error) {
     if ((error as { code?: unknown } | null)?.code === 'ENOENT') return false
+    throw error
+  }
+}
+
+/** The marker `pnpm run dev` writes in the plugin's folder while it runs (see scripts/dev.mjs). */
+const devToolsMarker = fileURLToPath(new URL('../.orca/dev-tools', import.meta.url))
+
+/**
+ * Whether the panel draws its developer tools: while `marker` is a file. Orca's plugin API doesn't say
+ * whether a plugin was installed or loaded with `orca plugin dev`, and no installed copy has `.orca/`.
+ */
+export async function readMode(marker: string): Promise<ModeAnswer> {
+  try {
+    return { dev: (await stat(marker)).isFile() }
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === 'ENOENT') return { dev: false }
     throw error
   }
 }
@@ -38,6 +55,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     const openspec = `${row.path}/openspec`
     return (await isFolder(openspec)) ? openspec : { kind: 'no-openspec' }
   }
+
+  // Whether the panel draws its developer tools: the component gallery's and the sample changes' switches.
+  orca.panels.handle('openspec.mode', (): Promise<ModeAnswer> => readMode(devToolsMarker))
 
   // Each request answers the panel with what the focused worktree holds. An error other than a
   // missing file, such as a folder the person's account may not read, rejects the panel's request
