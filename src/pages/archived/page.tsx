@@ -64,7 +64,6 @@ export function archivedPage({
     body: changesContent({
       id: 'changes',
       changes: archive,
-      archived: true,
       list,
       state,
       onOpen,

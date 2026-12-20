@@ -1,7 +1,6 @@
 import type { OrcaNode, Tone } from 'orca'
 import { Box, IconButton, Separator, Text } from 'orca'
 import { indent, slot } from './layout'
-import type { ProgressInfo } from './progress'
 import { progressRow } from './progress'
 
 /** The space between a cell's text and the line after it. */
@@ -17,8 +16,11 @@ const afterLine = slot / 2 - 1
 /** The height of a cell's heading, its 12px text's line: 16px. */
 const headingHeight = 16
 
+/** The info button after a cell's heading (see `dashboard`), outlined while `on`. */
+export type CellInfo = { key: string; label: string; onPress: () => void; on?: boolean }
+
 /** A dashboard's cell: a heading over its value, and an info button after the heading when it has one (see `dashboard`). */
-export type DashboardCell = { cell: string; heading: string; value: OrcaNode; info?: ProgressInfo }
+export type DashboardCell = { cell: string; heading: string; value: OrcaNode; info?: CellInfo }
 
 /**
  * A cell's value in Orca's `tone`, such as warning, or `'muted'`: `text` in a 16px Text of that tone, or
@@ -89,7 +91,7 @@ export function dashboard({
 }: {
   id: string
   cells: readonly DashboardCell[]
-  progress: { key: string; checked: number; total: number; start?: string; info?: ProgressInfo } | null
+  progress: { key: string; checked: number; total: number; start?: string } | null
   tabs: 'above' | 'below'
   inset?: number
 }): OrcaNode {

@@ -1,5 +1,5 @@
 import type { OrcaNode } from 'orca'
-import { Box, IconButton, read, Spinner, Text } from 'orca'
+import { Box, IconButton, Spinner, Text } from 'orca'
 import { readChangeKey } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import { artifactStrip, changeDetails, groupsToggle } from './details'
@@ -103,10 +103,9 @@ export function changePageArtifacts({
  * task's details shown on one shows the same way on the other. Unlike the list, the details start
  * at the left edge, without the list's indent under the change's name, leave out the progress line and
  * the artifacts, pinned above (see `changePageArtifacts`), so they start
- * with the task groups, and end with the last task or "No tasks yet.", not a divider. Under them, the
- * artifact opened last is reported as "Opened: <change>/<artifact>", as under the list.
+ * with the task groups, and end with the last task or "No tasks yet.", not a divider.
  *
- * Keys: `<id>-content` for the content, `<id>-opened` for the opened line, and the details' own keys,
+ * Keys: `<id>-content` for the content, and the details' own keys,
  * as `changeDetails` gives them with `id`.
  */
 export function changePageContent({
@@ -118,15 +117,9 @@ export function changePageContent({
   change: Change
   state: ChangeListState
 }): OrcaNode {
-  const opened = read(state.opened)
   return (
     <Box key={`${id}-content`} gap="xs">
       <Box gap="none">{changeDetails({ id, change, state, labelStart: 0, head: false })}</Box>
-      {opened ? (
-        <Text key={`${id}-opened`} size="xs" muted>
-          {`Opened: ${opened}`}
-        </Text>
-      ) : null}
     </Box>
   )
 }

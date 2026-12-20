@@ -80,11 +80,16 @@ test("draws the tabs as it draws a change's artifacts, right under the title row
     const { maxWidth, ...props } = tab.props ?? {}
     return look({ ...tab, props })
   }
-  /** A strip of tabs: its layout and that of what it holds, its indent, its row and its button's box, then each tab's look. */
+  /**
+   * A strip of tabs: its layout and that of what it holds, its indent, its row and its buttons' box but
+   * for its width, which depends on how many buttons there are, then that width, then each tab's look.
+   */
   const strip = (key: string) => {
     const [indent, row, end] = boxes(node(key)?.children)
+    const { width, ...endLayout } = end?.props ?? {}
     return {
-      layout: [node(key)?.props, indent?.props, row?.props, end?.props],
+      layout: [node(key)?.props, indent?.props, row?.props, endLayout],
+      endWidth: width,
       tabs: boxes(row?.children).map(tabLook),
     }
   }
@@ -102,10 +107,11 @@ test("draws the tabs as it draws a change's artifacts, right under the title row
   // Its artifacts: Tasks, the current one, as Active is the tab that shows, then three to press.
   const artifacts = strip('change-page-artifacts-add-data-worker')
   assert.deepEqual([own.tabs.length, artifacts.tabs.length], [3, 4])
-  assert.deepEqual(own.layout, artifacts.layout, 'in the same row, with the same gaps and room for a button')
+  assert.deepEqual(own.layout, artifacts.layout, 'in the same row, with the same gaps and room for buttons')
+  assert.deepEqual([own.endWidth, artifacts.endWidth], [33, 61], "one button's room, and two's: Time and the groups")
   assert.deepEqual(own.tabs, artifacts.tabs.slice(0, 3), 'the first filled, and the names of the others muted')
   assert.notDeepEqual(own.tabs[0], own.tabs[1])
-  // Between the last tab and the button, a vertical divider as tall as the tabs, 4px from each.
+  // Between the last tab and the buttons, a vertical divider as tall as the tabs, 4px from each.
   // Orca's vertical Separator needs its row to have a height.
   const end = boxes(node('change-page-artifacts-add-data-worker')?.children)[2]
   assert.deepEqual(
@@ -116,6 +122,7 @@ test("draws the tabs as it draws a change's artifacts, right under the title row
     boxes(end?.children).map((child) => [child.type, child.props?.orientation]),
     [
       ['Separator', 'vertical'],
+      ['IconButton', undefined],
       ['IconButton', undefined],
     ]
   )

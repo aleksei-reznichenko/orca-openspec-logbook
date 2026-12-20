@@ -2,10 +2,10 @@ import { read, set } from 'orca'
 import { assert, test } from 'orca/testing'
 import {
   focusedWorktree,
+  forgetGone,
   panelMemory,
   rememberChange,
   rememberedScopes,
-  rememberOpened,
   shownMemory,
   shownScope,
 } from './memory'
@@ -37,27 +37,26 @@ test("remembers a change's choices under the scope that shows, and forgets a cha
   reset()
   rememberChange('add-data-worker', (memory) => ({ ...memory, details: false }))
   rememberChange('archive/2026-12-17-tidy-up', (memory) => ({ ...memory, groups: { '1. Work\n0': true } }))
-  rememberOpened('add-data-worker/proposal')
+  rememberChange('add-data-worker', (memory) => ({ ...memory, view: 'design' }))
   assert.deepEqual(read(shownMemory), {
     changes: {
-      'add-data-worker': { details: false },
+      'add-data-worker': { details: false, view: 'design' },
       'archive/2026-12-17-tidy-up': { groups: { '1. Work\n0': true } },
     },
-    opened: 'add-data-worker/proposal',
   })
-  rememberChange('archive/2026-12-17-tidy-up', (memory) => ({ ...memory, details: undefined, tasks: [] }))
+  rememberChange('archive/2026-12-17-tidy-up', (memory) => ({ ...memory, details: undefined, tasks: [], view: '' }))
   assert.deepEqual(
     read(shownMemory).changes['archive/2026-12-17-tidy-up'],
     { groups: { '1. Work\n0': true } },
     'no field undefined or empty'
   )
-  rememberChange('add-data-worker', (memory) => ({ ...memory, details: undefined }))
+  rememberChange('add-data-worker', (memory) => ({ ...memory, details: undefined, view: undefined }))
   assert.deepEqual(Object.keys(read(shownMemory).changes), ['archive/2026-12-17-tidy-up'], 'no choice left: gone')
 
   // Another scope holds its own choices, and the sample changes' stay as they were.
   set(dataSource, 'worktree')
   set(focusedWorktree, { id: 'wt-1', branch: 'main' })
-  assert.deepEqual(read(shownMemory), { changes: {}, opened: '' })
+  assert.deepEqual(read(shownMemory), { changes: {} })
   rememberChange('add-data-worker', () => ({ tasks: ['2:1'] }))
   assert.deepEqual(read(shownMemory).changes, { 'add-data-worker': { tasks: ['2:1'] } })
   assert.deepEqual(read(panelMemory).recent, ['worktree:wt-1', 'sample'])
@@ -65,11 +64,22 @@ test("remembers a change's choices under the scope that shows, and forgets a cha
   assert.deepEqual(Object.keys(read(shownMemory).changes), ['archive/2026-12-17-tidy-up'])
 })
 
+test("forgets a change's view with its other choices once a read no longer finds it", () => {
+  reset()
+  rememberChange('add-data-worker', () => ({ view: 'design' }))
+  rememberChange('update-readme', () => ({ view: 'time' }))
+  rememberChange('archive/2026-12-17-tidy-up', () => ({ view: 'specs' }))
+  forgetGone({ found: ['update-readme'], archived: false })
+  assert.deepEqual(read(shownMemory).changes, {
+    'update-readme': { view: 'time' },
+    'archive/2026-12-17-tidy-up': { view: 'specs' },
+  })
+})
+
 test('drops writes while no scope is known', () => {
   reset()
   set(dataSource, 'worktree')
-  rememberChange('add-data-worker', () => ({ details: true }))
-  rememberOpened('add-data-worker/tasks')
+  rememberChange('add-data-worker', () => ({ details: true, view: 'design' }))
   assert.deepEqual(read(panelMemory), { scopes: {}, recent: [] })
 })
 
@@ -88,7 +98,7 @@ test(`remembers the ${rememberedScopes} scopes written last, and forgets the one
   assert.deepEqual(Object.keys(scopes).sort(), [...recent].sort())
   // Writing an older scope again moves it to the front, and keeps it.
   set(focusedWorktree, { id: 'wt-1', branch: 'main' })
-  rememberOpened('add-data-worker/tasks')
+  rememberChange('add-data-worker', () => ({ view: 'tasks' }))
   assert.equal(read(panelMemory).recent[0], 'worktree:wt-1')
   assert.equal(read(panelMemory).recent.length, rememberedScopes)
 })

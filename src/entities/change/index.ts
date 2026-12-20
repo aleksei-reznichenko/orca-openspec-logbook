@@ -28,7 +28,6 @@ export {
   rememberChange,
   rememberChanges,
   rememberedScopes,
-  rememberOpened,
   rememberRowTimes,
   rememberTab,
   shownMemory,

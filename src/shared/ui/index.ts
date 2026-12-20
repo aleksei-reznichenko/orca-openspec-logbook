@@ -1,7 +1,6 @@
-export type { DashboardCell } from './dashboard'
+export type { CellInfo, DashboardCell } from './dashboard'
 export { dashboard, tonedValue } from './dashboard'
 export { indent, slot } from './layout'
-export type { ProgressInfo } from './progress'
 export { countBadge, countLabel, progressRow } from './progress'
 export { tabStrip } from './tab-strip'
 export { mutedLine, prefixedText } from './text'

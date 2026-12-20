@@ -260,7 +260,7 @@ test('shows every icon in an icon button, with its name', async () => {
 
 test('selects rows and opens their details in the list-row table', async () => {
   const view = await mountGallery()
-  const keys = ['add-view-switcher', 'add-openspec-panel', 'add-data-worker', 'update-readme']
+  const keys = ['add-view-switcher', 'add-openspec-panel', 'add-data-worker', 'show-change-time', 'update-readme']
   const rows = () => view.findAll({ type: 'ListItem' }).filter((row) => row.key?.startsWith('list-table-'))
   const selection = () => rows().map((row) => row.props.current === true)
   const icons = () => rows().map((row) => row.props.icon)
@@ -277,7 +277,13 @@ test('selects rows and opens their details in the list-row table', async () => {
   )
   assert.deepEqual(
     rows().map((row) => row.text),
-    ['add-view-switcher 0/0 ○', 'add-openspec-panel 16/16 ●', 'add-data-worker 4/11 ○', 'update-readme 0/2 ○'],
+    [
+      'add-view-switcher 0/0 ○',
+      'add-openspec-panel 16/16 ●',
+      'add-data-worker 4/11 ○',
+      'show-change-time 7/11 ○',
+      'update-readme 0/2 ○',
+    ],
     'each row: its name and count, then its mark, with no time'
   )
   // Names and marks are 12px, like the counts.
@@ -298,7 +304,7 @@ test('selects rows and opens their details in the list-row table', async () => {
   )
   // Each row starts with Orca's list-row icon: a chevron, pointing right while its details are
   // closed. The table has no buttons.
-  assert.deepEqual(icons(), ['next', 'next', 'next', 'next'])
+  assert.deepEqual(icons(), ['next', 'next', 'next', 'next', 'next'])
   assert.deepEqual(
     view.findAll({ type: 'IconButton' }).filter((button) => button.path.includes('/list-table-table/')),
     []
@@ -306,14 +312,14 @@ test('selects rows and opens their details in the list-row table', async () => {
   // Orca sets a row's icon 2px down, centred 10px down; 20px of content centres the text there too.
   assert.equal(
     nodesUnder({ node: view.tree(), key: 'list-table-table', match: (node) => node.props?.height === 20 }).length,
-    4,
+    5,
     "each row's text is centred on its chevron"
   )
 
   // A press selects the row and opens its details under it.
   await view.press({ testId: 'list-table-add-openspec-panel' })
-  assert.deepEqual(selection(), [false, true, false, false], 'a pressed row is selected')
-  assert.deepEqual(icons(), ['next', 'expand', 'next', 'next'], 'its chevron points down')
+  assert.deepEqual(selection(), [false, true, false, false, false], 'a pressed row is selected')
+  assert.deepEqual(icons(), ['next', 'expand', 'next', 'next', 'next'], 'its chevron points down')
   assert.match(
     table(),
     /add-openspec-panel 16\/16 ● Details will show up here\. add-data-worker/,
@@ -330,15 +336,15 @@ test('selects rows and opens their details in the list-row table', async () => {
 
   // Each row's details open on their own; a press on an open row closes them and keeps it selected.
   await view.press({ testId: 'list-table-add-view-switcher' })
-  assert.deepEqual(selection(), [true, false, false, false])
-  assert.deepEqual(icons(), ['expand', 'expand', 'next', 'next'], 'the first row opens too')
+  assert.deepEqual(selection(), [true, false, false, false, false])
+  assert.deepEqual(icons(), ['expand', 'expand', 'next', 'next', 'next'], 'the first row opens too')
   assert.equal(table().split('Details will show up here.').length - 1, 2)
   await view.press({ testId: 'list-table-add-view-switcher' })
-  assert.deepEqual(selection(), [true, false, false, false], 'a second press keeps the row selected')
-  assert.deepEqual(icons(), ['next', 'expand', 'next', 'next'], 'and closes its details')
+  assert.deepEqual(selection(), [true, false, false, false, false], 'a second press keeps the row selected')
+  assert.deepEqual(icons(), ['next', 'expand', 'next', 'next', 'next'], 'and closes its details')
   await view.press({ testId: 'list-table-add-openspec-panel' })
-  assert.deepEqual(selection(), [false, true, false, false])
-  assert.deepEqual(icons(), ['next', 'next', 'next', 'next'])
+  assert.deepEqual(selection(), [false, true, false, false, false])
+  assert.deepEqual(icons(), ['next', 'next', 'next', 'next', 'next'])
   assert.ok(!table().includes('Details will show up here'))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
@@ -354,13 +360,13 @@ test("sorts the Changes view's rows in Orca's Table", async () => {
   }
   assert.deepEqual(
     view.rowsOf(table()),
-    ['add-view-switcher', 'add-openspec-panel', 'add-data-worker', 'update-readme'],
+    ['add-view-switcher', 'add-openspec-panel', 'add-data-worker', 'show-change-time', 'update-readme'],
     'newest first'
   )
   await view.sort(table(), 'name')
   assert.deepEqual(
     view.rowsOf(table()),
-    ['add-data-worker', 'add-openspec-panel', 'add-view-switcher', 'update-readme'],
+    ['add-data-worker', 'add-openspec-panel', 'add-view-switcher', 'show-change-time', 'update-readme'],
     'a header click sorts by name'
   )
   assert.equal(

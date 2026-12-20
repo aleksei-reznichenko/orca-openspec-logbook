@@ -1,28 +1,29 @@
 import type { ReadonlyAtom } from 'orca'
 import { derived, read } from 'orca'
 import type { ChangeMemory } from '../../entities/change'
-import { rememberChange, rememberChanges, rememberOpened, rememberRowTimes, shownMemory } from '../../entities/change'
+import { rememberChange, rememberChanges, rememberRowTimes, shownMemory } from '../../entities/change'
 
 /**
  * What a change list remembers, read from the person's choices for the changes that show (see
- * `shownMemory`), which last across panel runs and Orca restarts: the artifact opened last, as
- * `<change>/<artifact>`, the changes whose details the person showed (true) or hid (false)
- * themselves, by `<change>`, the task groups the person opened (true) or collapsed (false)
+ * `shownMemory`), which last across panel runs and Orca restarts: the changes whose details the person
+ * showed (true) or hid (false) themselves, by `<change>`, the task groups the person opened (true) or collapsed (false)
  * themselves, by `<change>\n<title>\n<index>` (see `groupKey`), and the tasks showing their details,
- * as `<change>:<n>:<i>` for the ith task of the nth shown group, and whether rows show their busy times
- * (see `toggleRowTimes`). `<change>` is the change's key (see
+ * as `<change>:<n>:<i>` for the ith task of the nth shown group, the view the person chose for each
+ * change in its artifact strip, by `<change>` (see `chooseView`), and whether rows show their busy
+ * times (see `toggleRowTimes`). `<change>` is the change's key (see
  * `changeKey`), so an active and an archived change in folders of the same name each keep their own.
  * Changes missing from `detailChoices` follow the current change, and groups missing from
- * `groupChoices` the current group, so a list nobody has touched shows the work to do next.
+ * `groupChoices` the current group, so a list nobody has touched shows the work to do next, and
+ * changes missing from `views` show Tasks.
  *
  * The list and the change pages share one, so a change shows the same choices in both. They change
  * only through the functions below, which remember them.
  */
 export type ChangeListState = {
-  opened: ReadonlyAtom<string>
   detailChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
   groupChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
   taskDetails: ReadonlyAtom<readonly string[]>
+  views: ReadonlyAtom<Readonly<Record<string, string>>>
   rowTimes: ReadonlyAtom<boolean>
 }
 
@@ -32,7 +33,6 @@ const rememberedChanges = (): [string, ChangeMemory][] => Object.entries(read(sh
 /** A change list's state, read from what the panel remembers. Create it once, outside rendering. */
 export function changeListState(): ChangeListState {
   return {
-    opened: derived(() => read(shownMemory).opened),
     detailChoices: derived(() =>
       Object.fromEntries(
         rememberedChanges().flatMap(([key, { details }]) => (details === undefined ? [] : [[key, details]]))
@@ -47,6 +47,9 @@ export function changeListState(): ChangeListState {
     ),
     taskDetails: derived(() =>
       rememberedChanges().flatMap(([key, { tasks = [] }]) => tasks.map((task) => `${key}:${task}`))
+    ),
+    views: derived(() =>
+      Object.fromEntries(rememberedChanges().flatMap(([key, { view }]) => (view ? [[key, view]] : [])))
     ),
     rowTimes: derived(() => read(shownMemory).rowTimes === true),
   }
@@ -86,7 +89,10 @@ export function toggleRowTimes(): void {
   rememberRowTimes(!read(shownMemory).rowTimes)
 }
 
-/** Reports the artifact `artifact` of the change keyed `key` as opened (see `opened`). */
-export function openArtifact(key: string, artifact: string): void {
-  rememberOpened(`${key}/${artifact}`)
+/**
+ * Shows the view `view` of the change keyed `key`, by its entry's id in the change's artifact strip,
+ * such as `design` or `time`, as the person chose, in the list and on the change's page alike.
+ */
+export function chooseView(key: string, view: string): void {
+  rememberChange(key, (memory) => ({ ...memory, view }))
 }

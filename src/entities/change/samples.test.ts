@@ -25,6 +25,7 @@ test('the sample changes cover each case of the change list, newest first', () =
       ['add-view-switcher', '0/0'],
       ['add-openspec-panel', '16/16'],
       ['add-data-worker', '4/11'],
+      ['show-change-time', '7/11'],
       ['update-readme', '0/2'],
     ]
   )
@@ -75,6 +76,7 @@ test('the sample changes show each kind of time: a busy time, a rough span, unde
     [
       ['add-openspec-panel', '1h 13m'],
       ['add-data-worker', '~3d'],
+      ['show-change-time', '13m'],
       ['update-readme', undefined],
       ['2026-12-11-pin-header-and-scroll-body', '<1d'],
       ['2026-12-09-try-html-panel', '2m 05s'],

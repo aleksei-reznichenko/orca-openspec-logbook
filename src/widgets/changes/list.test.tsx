@@ -72,7 +72,7 @@ test("opens on the sample changes to do, one row each, alone in the scrolling bo
   assert.equal(body?.children?.filter((child) => child !== null).length, 1, 'alone in the body')
   assert.deepEqual(
     rowKeys(view).filter((key) => key.startsWith('changes-row-')),
-    ['changes-row-add-data-worker', 'changes-row-update-readme'],
+    ['changes-row-add-data-worker', 'changes-row-show-change-time', 'changes-row-update-readme'],
     'those with tasks left: not add-openspec-panel, whose tasks are all checked, nor add-view-switcher, without any'
   )
   // The first with an unchecked task shows its details.
@@ -194,7 +194,7 @@ test("shows and hides a change's details under its row, for several changes at o
   assert.equal(details('add-data-worker')?.props.icon, 'expand', 'points down while open, like a group')
   const keys = rowKeys(view)
   assert.equal(keys[0], 'changes-row-add-data-worker')
-  assert.equal(keys[1], 'changes-artifacts-add-data-worker', 'the details come directly under the row')
+  assert.equal(keys[1], 'changes-progress-add-data-worker', 'the details come directly under the row')
   assert.equal(keys.at(-1), 'changes-row-add-view-switcher', 'and before the next change')
 
   // A second change opens too, without closing the first.
@@ -342,8 +342,8 @@ test("starts the list right under the dashboard, and a page's groups right under
     ['none', undefined, 'change-page-group-add-data-worker:1']
   )
 
-  // In the tree, a change's line stays tight: the strip's own 4px padding above it, and the first
-  // group right under it.
+  // In the tree, a change's line keeps 4px under the change's row, and the strip's own 4px padding
+  // under it, so the strip sits right on the first group.
   await goBack(view)
   await showDetails(view, 'add-data-worker')
   const rows = treeRows(view, 'changes-rows').map((row) => row.key)
@@ -355,11 +355,14 @@ test("starts the list right under the dashboard, and a page's groups right under
     ],
     ['xs', 'none']
   )
-  assert.deepEqual(rows.slice(at - 1, at + 2), [
-    'changes-artifacts-add-data-worker',
+  assert.deepEqual(rows.slice(at - 2, at + 3), [
+    'changes-row-add-data-worker',
+    'changes-space-add-data-worker',
     'changes-progress-add-data-worker',
+    'changes-artifacts-add-data-worker',
     'changes-group-add-data-worker:1',
   ])
+  assert.equal(node('changes-space-add-data-worker')?.props?.height, 4)
   await done(view)
 })
 
@@ -536,7 +539,6 @@ test("opens a change's page from the button in its details' strip, active or arc
     assert.ok(button?.path.includes(`/changes-artifacts-${key}/`), 'in the strip')
     await openPage(view, key)
     assert.equal(text(view, 'change-page-title'), title)
-    assert.equal(view.find({ testId: 'change-page-opened' }), null, 'no artifact opens')
     await goBack(view)
     assert.deepEqual([tabs(view), shownDetails(view)], before)
   }
@@ -647,10 +649,11 @@ test("shows an archived change's details under its row, as an active change's", 
       .filter((rowKey) => rowKey.endsWith(`-${item}`) || rowKey.includes(`-${item}:`))
       .map((rowKey) => rowKey.replace(item, '*'))
   const activeRows = rowsOf('add-data-worker')
-  assert.deepEqual(activeRows.slice(0, 4), [
+  assert.deepEqual(activeRows.slice(0, 5), [
     'changes-row-*',
-    'changes-artifacts-*',
+    'changes-space-*',
     'changes-progress-*',
+    'changes-artifacts-*',
     'changes-group-*:1',
   ])
 
@@ -695,21 +698,6 @@ test('keeps an active and an archived change in folders of the same name apart',
   await done(view)
 })
 
-test('reports the artifact opened last under the list its change is in, and not under the other one', async () => {
-  const view = await mountWith([worker()], sixArchived())
-  const opened = () => text(view, 'changes-opened')
-  await view.press({ testId: 'changes-artifact-add-data-worker:design' })
-  assert.equal(opened(), 'Opened: add-data-worker/design')
-  await showTab(view, 'archived')
-  assert.equal(opened(), undefined, 'nothing of the active changes under the archived ones')
-  await pressDetails(view, 'archive/2026-12-17-f')
-  await view.press({ testId: 'changes-artifact-archive/2026-12-17-f:design' })
-  assert.equal(opened(), 'Opened: archive/2026-12-17-f/design')
-  await showTab(view, 'active')
-  assert.equal(opened(), undefined, 'nor the other way round')
-  await done(view)
-})
-
 test("keeps archived changes' details hidden until the person shows them, unchecked tasks or not", async () => {
   const tried = () =>
     archived('2026-12-09-try-html-panel', [group('1. Trial', task('1.1', true), task('1.2', true), task('1.3', false))])
@@ -733,7 +721,6 @@ function mountArchive(changes: Change[], older: number): Promise<TestPanel> {
     changeList({
       id: 'changes',
       changes,
-      archived: true,
       older,
       state,
       onOpen: () => {},
@@ -891,16 +878,19 @@ test('expands only the first changes that fit in what Orca accepts, and says how
         ...Array.from({ length: tasks }, (_, i) => task(`${n + 1}.${i + 1}`, !open || n + i > 0))
       )
     )
-  /** 100 changes like `item`, archived or active, on their tab. */
-  const mountHundred = async (item: Change) => {
+  /** 100 changes like `item`, archived or active, on their tab, each showing the view `shows`, if given. */
+  const mountHundred = async (item: Change, shows?: string) => {
     const hundred = Array.from({ length: 100 }, (_, i) => ({
       ...item,
       name: `2026-12-17-change-${String(i).padStart(3, '0')}`,
     }))
-    const view = await (item.archived ? mountWith([], hundred) : mountWith(hundred))
+    const keys = hundred.map(({ name }) => (item.archived ? `archive/${name}` : name))
+    const changes = shows ? Object.fromEntries(keys.map((key) => [key, { view: shows }])) : {}
+    const options = { persisted: { plugin: { memory: { scopes: { sample: { changes } }, recent: ['sample'] } } } }
+    const view = await (item.archived ? mountWith([], hundred, options) : mountWith(hundred, [], options))
     // The Active tab shows already: a press on it would step it to its next state.
     if (item.archived) await showTab(view, 'archived')
-    return { view, keys: hundred.map(({ name }) => (item.archived ? `archive/${name}` : name)) }
+    return { view, keys }
   }
   const button = (view: TestPanel) => view.find({ testId: 'changes-toggle' })
   const press = (view: TestPanel) => view.press({ testId: 'changes-toggle' })
@@ -935,6 +925,16 @@ test('expands only the first changes that fit in what Orca accepts, and says how
     assert.deepEqual(expanded(view), [], 'then none')
     await done(view)
   }
+
+  // On Design, a change draws no groups, so more of the same changes fit than on Tasks.
+  const onTasks = await mountHundred(many)
+  const onTasksCount = await expandFirst(onTasks.view, onTasks.keys)
+  await done(onTasks.view)
+  const onDesign = await mountHundred(many, 'design')
+  const onDesignCount = await expandFirst(onDesign.view, onDesign.keys)
+  assert.equal(text(onDesign.view, `changes-view-${onDesign.keys[0]}`), 'Design will show here.')
+  assert.ok(onDesignCount > onTasksCount, `${onDesignCount} on Design, ${onTasksCount} on Tasks`)
+  await done(onDesign.view)
 
   // Opening every group of one of them still works, and the next press still hides them all.
   const { view, keys } = await mountHundred(many)
@@ -993,7 +993,7 @@ test('counts the busy times of rows whether or not they show, so showing them af
     ]),
     busyMs: 12 * 60_000,
   }))
-  const timeKeys = () => nodes(view).filter((node) => /^changes-(task-)?time-(?!info)/.test(node.key ?? '')).length
+  const timeKeys = () => nodes(view).filter((node) => /^changes-(task-)?time-(?!info|view)/.test(node.key ?? '')).length
   const view = await mountWith([], hundred)
   await showTab(view, 'archived')
   // Expanded with the times hidden, then shown across every expanded change with one press.
@@ -1024,8 +1024,8 @@ test('draws `openBranchNodes` layout nodes for each open change or group beyond 
   const rows = treeRows(view, key)
   assert.equal(
     rows.length,
-    8,
-    "the strip, the progress row, the three groups, the open group's two tasks and the divider's box"
+    9,
+    "the space, the progress row, the strip, the three groups, the open group's two tasks and the divider's box"
   )
   // All else under the change's row: the boxes and the lines of two guides, the change's and its group's.
   assert.equal(sizeOf(box) - rows.reduce((sum, row) => sum + sizeOf(row), 0), 2 * openBranchNodes)
@@ -1088,8 +1088,9 @@ test('guides, an open change: a line under its details button runs along its det
   assert.deepEqual(guide(view, 'changes', 'add-data-worker'), [
     12,
     [
-      'changes-artifacts-add-data-worker',
+      'changes-space-add-data-worker',
       'changes-progress-add-data-worker',
+      'changes-artifacts-add-data-worker',
       'changes-group-add-data-worker:1',
       'changes-group-add-data-worker:2',
       'changes-task-add-data-worker:2:1',
@@ -1157,8 +1158,9 @@ test("guides, several changes open: each change's line runs along its own detail
   const view = await mountWith([worker(), { ...worker(4), name: 'add-sample-data' }])
   await showDetails(view, 'add-sample-data')
   const details = (name: string, open: number) => [
-    `changes-artifacts-${name}`,
+    `changes-space-${name}`,
     `changes-progress-${name}`,
+    `changes-artifacts-${name}`,
     ...[1, 2, 3].flatMap((n) => [
       `changes-group-${name}:${n}`,
       ...(n === open ? [1, 2].map((i) => `changes-task-${name}:${n}:${i}`) : []),
@@ -1263,7 +1265,6 @@ test('keeps the groups the person opened or collapsed when the panel shows again
     scopes: {
       sample: {
         changes: { 'add-data-worker': { groups: { '1. Worker entry\n0': true, '2. Load changes\n0': false } } },
-        opened: '',
       },
     },
     recent: ['sample'],

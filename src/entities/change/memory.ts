@@ -5,26 +5,27 @@ import { dataSource } from './source'
 /**
  * What the panel remembers of one change, from the person's own presses alone: whether they showed
  * (true) or hid (false) its details, the groups they opened (true) or collapsed (false), by
- * `<title>\n<index>` (the index among the groups of that title, from 0), and the tasks showing their
- * details, by `<n>:<i>`, the ith task of the nth shown group, from 1. A choice the person never made
- * has no entry, so the change and its groups follow the current change and the current group.
+ * `<title>\n<index>` (the index among the groups of that title, from 0), the tasks showing their
+ * details, by `<n>:<i>`, the ith task of the nth shown group, from 1, and the view chosen in its
+ * artifact strip, by the entry's id: an artifact's, such as `design`, or `time`. A choice the person
+ * never made has no entry, so the change and its groups follow the current change and the current
+ * group, and its view is Tasks.
  */
 export type ChangeMemory = {
   details?: boolean
   groups?: Readonly<Record<string, boolean>>
   tasks?: readonly string[]
+  view?: string
 }
 
 /**
  * What the panel remembers for the changes of one scope (see `shownScope`): each change's choices, by
- * its key (see `changeKey`), the artifact opened last, as `<change>/<artifact>` ('' for none), the tab
- * the person chose last, by its id, none until they press one, the key of the change whose page was
+ * its key (see `changeKey`), the tab the person chose last, by its id, none until they press one, the key of the change whose page was
  * left open, none while the Changes view shows, and whether rows show their busy times, from a Spent
  * cell's info button, none until one is first pressed.
  */
 export type ScopeMemory = {
   changes: Readonly<Record<string, ChangeMemory>>
-  opened: string
   tab?: string
   page?: string
   rowTimes?: boolean
@@ -62,7 +63,7 @@ export const shownScope = derived((): string => {
   return focused.id ? `worktree:${focused.id}` : `worktree-branch:${focused.branch}`
 })
 
-const emptyScope: ScopeMemory = { changes: {}, opened: '' }
+const emptyScope: ScopeMemory = { changes: {} }
 
 /** What the panel remembers for the changes that show: nothing while no scope is known. */
 export const shownMemory = derived((): ScopeMemory => {
@@ -74,11 +75,12 @@ export const shownMemory = derived((): ScopeMemory => {
  * A change's memory with only the choices it holds, as plain JSON for Orca to store: no field left
  * undefined or empty. Null when it holds none, so it can go.
  */
-function compact({ details, groups, tasks }: ChangeMemory): ChangeMemory | null {
+function compact({ details, groups, tasks, view }: ChangeMemory): ChangeMemory | null {
   const memory: ChangeMemory = {
     ...(details === undefined ? {} : { details }),
     ...(groups && Object.keys(groups).length > 0 ? { groups } : {}),
     ...(tasks && tasks.length > 0 ? { tasks } : {}),
+    ...(view ? { view } : {}),
   }
   return Object.keys(memory).length > 0 ? memory : null
 }
@@ -152,11 +154,6 @@ export function rememberTab(tab: string): void {
 /** Remembers whether rows show their busy times (see `toggleRowTimes`), among the changes that show. */
 export function rememberRowTimes(rowTimes: boolean): void {
   writeScope((memory) => ({ ...memory, rowTimes }))
-}
-
-/** Remembers the artifact opened last, as `<change>/<artifact>`, among the changes that show. */
-export function rememberOpened(opened: string): void {
-  writeScope((memory) => ({ ...memory, opened }))
 }
 
 /**

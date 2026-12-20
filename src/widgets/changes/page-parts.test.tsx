@@ -34,14 +34,14 @@ test("shows the change's details on its page as the list shows them, with the pr
 
   await openPage(view, 'add-data-worker')
   const page = detailKeys(view, 'change-page')
-  // The list's rows: the artifacts, the progress line, then the groups. On the page the line comes
-  // first, in the dashboard.
-  const [artifacts, progress, ...groups] = inline
+  // The list's rows: the progress line, the artifacts, then the groups, in the same order as on the
+  // page, where the line is in the dashboard.
+  const [progress, artifacts, ...groups] = inline
   assert.deepEqual(
-    [artifacts, progress, groups[0]],
-    ['artifacts-add-data-worker', 'progress-add-data-worker', 'group-add-data-worker:1']
+    [progress, artifacts, groups[0]],
+    ['progress-add-data-worker', 'artifacts-add-data-worker', 'group-add-data-worker:1']
   )
-  assert.deepEqual(page, [progress, artifacts, ...groups], 'the same rows')
+  assert.deepEqual(page, inline, 'the same rows')
   assert.equal(text(view, 'change-page-artifacts-add-data-worker'), strip)
   assert.equal(text(view, 'change-page-progress-add-data-worker'), '3/6 · 50%')
   assert.ok(page.includes('task-add-data-worker:2:1'), 'the current group open')
@@ -279,11 +279,12 @@ test('steps the groups from the title row: collapsed, then the first incomplete 
   // with only group 2 open: the middle mode.
   await openPage(view, 'add-data-worker')
   assert.deepEqual([open('change-page'), describe()], [['2'], expandAll])
-  // At the right end of the artifacts' row, after Design and a divider: an `xs` ghost icon button, 24px.
+  // At the right end of the artifacts' row, after Design, a divider and the Time button: an `xs` ghost
+  // icon button, 24px.
   assert.deepEqual(stripEnd(view, 'change-page-artifacts-add-data-worker'), [
-    33,
+    61,
     false,
-    ['Separator', 'change-page-groups-add-data-worker'],
+    ['Separator', 'change-page-time-view-add-data-worker', 'change-page-groups-add-data-worker'],
   ])
   assert.deepEqual([toggle('add-data-worker')?.props.size, toggle('add-data-worker')?.props.variant], ['xs', 'ghost'])
   await press()
@@ -332,10 +333,14 @@ test('steps the groups from the title row: collapsed, then the first incomplete 
   assert.deepEqual(open('change-page', 'one-group'), ['1'])
   await view.press({ testId: 'change-page-back' })
 
-  // A change without groups has no groups button, nor a divider, but the artifacts keep their room:
-  // the tabs are where every change's are. The title row holds only the back button and the name.
+  // A change without groups has no groups button, but its room stays empty after the Time button: the
+  // tabs are where every change's are. The title row holds only the back button and the name.
   await openPage(view, 'add-view-switcher')
-  assert.deepEqual(stripEnd(view, 'change-page-artifacts-add-view-switcher'), [33, false, []])
+  assert.deepEqual(stripEnd(view, 'change-page-artifacts-add-view-switcher'), [
+    61,
+    false,
+    ['Separator', 'change-page-time-view-add-view-switcher', 'Box'],
+  ])
   const row = boxes(nodes(view).find((node) => node.key === 'change-page-title')?.children)
   assert.deepEqual(
     row.map((child) => child.type),

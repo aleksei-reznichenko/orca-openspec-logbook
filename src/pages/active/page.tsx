@@ -113,7 +113,6 @@ export function activePage({
     body: changesContent({
       id: 'changes',
       changes: listed,
-      archived: false,
       list,
       state,
       onOpen,

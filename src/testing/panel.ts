@@ -23,7 +23,7 @@ export function scopeMemory(
   { tab, page }: { tab?: 'active' | 'archived' | 'specs'; page?: string },
   ...scopes: string[]
 ) {
-  const scope = { changes: {}, opened: '', ...(tab ? { tab } : {}), ...(page ? { page } : {}) }
+  const scope = { changes: {}, ...(tab ? { tab } : {}), ...(page ? { page } : {}) }
   return { memory: { scopes: Object.fromEntries(scopes.map((item) => [item, scope])), recent: scopes } }
 }
 
@@ -162,11 +162,11 @@ export const pressEmptySwitch = (view: TestPanel) => view.press({ testId: 'chang
 
 // The rows of the list, and a change's details there and on its page.
 
-/** The keys, in drawing order, of the list's rows: changes, artifact strips, progress bars, groups, tasks. */
+/** The keys, in drawing order, of the list's rows: changes, artifact strips, progress bars, groups, tasks, views. */
 export function rowKeys(view: TestPanel): string[] {
   return nodes(view)
     .map((node) => node.key ?? '')
-    .filter((key) => /^changes-(row|artifacts|progress|group|task|no-tasks)-/.test(key))
+    .filter((key) => /^changes-(row|artifacts|progress|group|task|no-tasks|view)-/.test(key))
 }
 
 /** The changes listed, by key, in order. */
@@ -180,7 +180,7 @@ export const listed = (view: TestPanel) =>
 
 /** The keys, in drawing order, of the detail rows keyed under `prefix`, with `prefix` taken off. */
 export function detailKeys(view: TestPanel, prefix: string): string[] {
-  const row = new RegExp(`^${prefix}-(artifacts|progress|group|task|no-tasks)-`)
+  const row = new RegExp(`^${prefix}-(artifacts|progress|group|task|no-tasks|view)-`)
   return nodes(view)
     .map((node) => node.key ?? '')
     .filter((key) => row.test(key))
