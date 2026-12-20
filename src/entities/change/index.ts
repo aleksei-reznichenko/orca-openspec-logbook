@@ -21,13 +21,14 @@ export {
 export { changeKey, readChangeKey } from './keys'
 export {
   archiveDate,
+  archivedDayText,
   archiveMonth,
   changeTimeLabel,
   changeTimeText,
-  progressStartText,
+  costTotal,
   spentTotal,
 } from './labels'
-export type { ChangeMemory, FocusedWorktree, PanelMemory, ScopeMemory, TimeMeasure } from './memory'
+export type { ChangeMemory, FocusedWorktree, PanelMemory, RowAmount, ScopeMemory, TimeMeasure } from './memory'
 export {
   changeView,
   focusedWorktree,
@@ -36,9 +37,8 @@ export {
   rememberChange,
   rememberChanges,
   rememberedScopes,
-  rememberMeasure,
-  rememberRowTimes,
   rememberTab,
+  rowAmountChoice,
   shownMemory,
   shownPage,
   shownScope,

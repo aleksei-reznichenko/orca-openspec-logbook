@@ -543,6 +543,36 @@ test("reads an archived change's archive time from its `timing.jsonl`, and none 
   )
 })
 
+test("gives each task ticked in a change's `timing.jsonl` its cost", async () => {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 11, 19, 10, minutes)).toISOString()
+  // Two million output tokens at $20 a million in 1.1's item.
+  const use = [{ model: 'claude-opus-5-5', req: 1, out: 2_000_000 }]
+  const log = [
+    { t: at(0), s: 'a', e: 'phase', phase: 'apply' },
+    { t: at(5), s: 'a', e: 'task', id: '1.1', done: true, use },
+    { t: at(12), s: 'a', e: 'task', id: '1.2', done: true },
+  ]
+    .map((event) => JSON.stringify(event))
+    .join('\n')
+  await withChanges(
+    {
+      'logged/timing.jsonl': [log, 1],
+      'logged/tasks.md': ['## 1. Work\n\n- [x] 1.1 First\n- [x] 1.2 Second\n', 1],
+    },
+    async (changesDir) => {
+      assert.deepEqual(
+        (await readChanges(changesDir))[0]?.taskGroups.flatMap((group) =>
+          group.tasks.map((task) => [task.id, task.cost])
+        ),
+        [
+          ['1.1', 40],
+          ['1.2', undefined],
+        ]
+      )
+    }
+  )
+})
+
 test("gives each task ticked in a change's `timing.jsonl` its busy time", async () => {
   const at = (minutes: number) => new Date(Date.UTC(2026, 11, 19, 10, minutes)).toISOString()
   const log = [
@@ -577,6 +607,30 @@ test("gives each task ticked in a change's `timing.jsonl` its busy time", async 
         ],
         ['no-log', [['1.1', undefined]]],
       ])
+    }
+  )
+})
+
+test("reads a change's cost from the requests its `timing.jsonl` records", async () => {
+  const line = (time: string, use?: unknown) =>
+    JSON.stringify({ t: `2026-12-19T${time}:00.000Z`, s: 'a', e: 'stop', ...(use ? { use } : {}) })
+  const opus = [{ model: 'claude-opus-5-5', req: 1, out: 1_000_000 }]
+  await withChanges(
+    {
+      'priced/timing.jsonl': [[line('10:00', opus), line('10:05', opus)].join('\n'), 1],
+      'unpriced/timing.jsonl': [line('10:00', [{ model: 'claude-unknown', req: 1, out: 10 }]), 1],
+      'unrecorded/timing.jsonl': [timingLog([0, 20]), 1],
+    },
+    async (changesDir) => {
+      // Two million output tokens at $20 a million.
+      assert.deepEqual(
+        (await readChanges(changesDir)).map((change) => [change.name, change.cost]),
+        [
+          ['priced', 40],
+          ['unpriced', undefined],
+          ['unrecorded', undefined],
+        ]
+      )
     }
   )
 })

@@ -2,7 +2,7 @@ import { assert, test } from 'orca/testing'
 import { splitArchiveName } from '../../shared/openspec'
 import { pinTimeZone } from '../../testing'
 import { changeKey } from './keys'
-import { changeTimeText, progressStartText } from './labels'
+import { archivedDayText, changeTimeText } from './labels'
 import { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
 
 // Archive times are read in a known zone (see `pinTimeZone`).
@@ -44,7 +44,7 @@ test('the sample changes cover each case of the change list, newest first', () =
 })
 
 test("the archived sample changes cover each case of an archived change's row, newest first", () => {
-  // Every task checked, one left unchecked, and no tasks.
+  // Every task checked, without a log and with a priced one, one left unchecked, and no tasks.
   assert.deepEqual(
     sampleArchivedChanges.map((change) => [
       change.name,
@@ -53,6 +53,7 @@ test("the archived sample changes cover each case of an archived change's row, n
     ]),
     [
       ['2026-12-11-pin-header-and-scroll-body', true, '5/5'],
+      ['2026-12-10-show-archive-dates', true, '3/3'],
       ['2026-12-09-try-html-panel', true, '2/3'],
       ['2026-12-08-note-panel-limits', true, '0/0'],
     ]
@@ -80,6 +81,7 @@ test('the sample changes show each kind of time: a busy time, a rough span, unde
       ['show-change-time', '13m'],
       ['update-readme', undefined],
       ['2026-12-11-pin-header-and-scroll-body', '<1d'],
+      ['2026-12-10-show-archive-dates', '8m 40s'],
       ['2026-12-09-try-html-panel', '2m 05s'],
     ]
   )
@@ -91,14 +93,16 @@ test("one archived sample change was archived on the day after its folder's date
   assert.deepEqual(
     sampleArchivedChanges.map((change) => [
       change.name,
-      withoutYear(progressStartText(change)),
-      withoutYear(progressStartText(change, { withTime: true })),
+      withoutYear(archivedDayText(change)),
+      withoutYear(archivedDayText(change, { withTime: true })),
     ]),
     [
-      ['2026-12-11-pin-header-and-scroll-body', 'Dec 11 · Spent <1d', 'Dec 11 · Spent <1d'],
-      ['2026-12-09-try-html-panel', 'Dec 9 → Dec 10 · Spent 2m 05s', 'Dec 9 → Dec 10, 14:00 · Spent 2m 05s'],
+      // Without a log, so without an archive time.
+      ['2026-12-11-pin-header-and-scroll-body', 'Dec 11', 'Dec 11'],
+      ['2026-12-10-show-archive-dates', 'Dec 10', 'Dec 10, 14:00'],
+      ['2026-12-09-try-html-panel', 'Dec 9 → Dec 10', 'Dec 9 → Dec 10, 14:00'],
       // No tasks, so no progress row shows this.
-      ['2026-12-08-note-panel-limits', 'Dec 8', 'Dec 8'],
+      ['2026-12-08-note-panel-limits', 'Dec 8', 'Dec 8, 14:00'],
     ]
   )
 })
@@ -111,6 +115,8 @@ test("every sample change's time breakdown adds up to its busy time and its task
   for (const [key, breakdown] of Object.entries(sampleTimings)) {
     const change = all.find((item) => changeKey(item) === key)
     assert.equal(breakdown.ms, change?.busyMs, `${key}: total`)
+    // The cost its list row and the dashboards add up is the one its Spent view shows.
+    assert.equal(change?.cost, breakdown.cost, `${key}: cost`)
     assert.equal(
       breakdown.phases.reduce((sum, phase) => sum + phase.ms, 0),
       breakdown.ms,
@@ -132,10 +138,12 @@ test("every sample change's time breakdown adds up to its busy time and its task
       const cost = breakdown.phases.reduce((sum, phase) => sum + (phase.cost ?? 0), 0)
       assert.ok(near(cost, breakdown.cost), `${key}: costs, ${cost} for ${breakdown.cost}`)
     }
-    // Each task item's time is its task's.
-    const tasks = new Map(change?.taskGroups.flatMap((group) => group.tasks.map((task) => [task.id, task.busyMs])))
+    // Each task item's time and cost are its task's.
+    const tasks = new Map(change?.taskGroups.flatMap((group) => group.tasks.map((task) => [task.id, task])))
     for (const item of breakdown.phases.flatMap((phase) => phase.items)) {
-      if (item.kind === 'task') assert.equal(item.ms, tasks.get(item.id), `${key}: task ${item.id}`)
+      if (item.kind !== 'task') continue
+      assert.equal(item.ms, tasks.get(item.id)?.busyMs, `${key}: task ${item.id}`)
+      assert.equal(item.cost, tasks.get(item.id)?.cost, `${key}: task ${item.id}'s cost`)
     }
   }
 })

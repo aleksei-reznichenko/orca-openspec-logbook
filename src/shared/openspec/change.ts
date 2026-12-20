@@ -21,6 +21,11 @@ export type Task = {
    * in `timing.ts`): set only when the log holds a tick of the task done.
    */
   busyMs?: number
+  /**
+   * Its cost in dollars, from the change's `timing.jsonl` at the rates in `rates.ts` (see `taskCosts()` in
+   * `timing.ts`): set only when the log holds a tick of the task done and the rates price its requests.
+   */
+  cost?: number
 }
 
 /** One `## …` section of `tasks.md`; a section of plain notes has no tasks. */
@@ -48,6 +53,11 @@ export type Change = {
    * `busyTime()` in `timing.ts`): set only when the log holds a turn.
    */
   busyMs?: number
+  /**
+   * The price in dollars of the requests its `timing.jsonl` records, at the rates in `rates.ts` (see
+   * `logCost()` in `timing.ts`): set only when the log records a request and the rates price every one.
+   */
+  cost?: number
   /**
    * When an archived change was archived, ISO 8601, from the `timing.jsonl` in its folder (see
    * `archiveTime()` in `timing.ts`): the latest start of its archive phase, or, in a log without one,

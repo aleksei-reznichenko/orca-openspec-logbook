@@ -2,40 +2,45 @@ import type { OrcaNode } from 'orca'
 import { read } from 'orca'
 import {
   archiveDate,
+  archivedDayText,
   archiveListState,
   changeKey,
   changeTimeText,
   isUnread,
   panelData,
-  progressStartText,
 } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
-import { splitArchiveName } from '../../shared/openspec'
+import { costText, splitArchiveName } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
-import { countLabel, dashboard, slot, tonedValue } from '../../shared/ui'
+import { countCell, dashboard, slot } from '../../shared/ui'
 import type { ChangeListState } from '../../widgets/changes'
 import {
   changePageArtifacts,
   changePageContent,
   changePageReading,
   changePageTitle,
-  hasTaskTimes,
-  spentInfo,
+  spentCell,
+  timeAndCost,
 } from '../../widgets/changes'
 import { notFound } from './not-found'
 
 /**
  * The dashboard of an archived change's page (see `dashboard`):
  * - "Spent": the change's time (see `changeTimeText`): its busy time from its timing log, or a rough
- *   span in days without one, or a dash without either. With task times (see `hasTaskTimes`), an info
- *   button after its heading, keyed `change-page-spent-info`, shows the busy time at the end of each of
- *   its groups' and tasks' rows that has one, or hides them (see `spentInfo`);
+ *   span in days without one, or a dash without either. With a busy time, which only a timing log gives, an
+ *   info button after its heading, keyed `change-page-spent-info`, steps what its groups' and tasks' rows show at
+ *   their end: busy times, costs or nothing. With a cost, it shows at the right end of its value, in green,
+ *   as in the lists' dashboards; while rows show times or costs, the cell is "Busy" or "Cost" and shows that
+ *   alone (see `spentCell`);
  * - "Archived": the date the change's folder name starts with (see `archiveDate`);
- * - "Tasks": their number, as the change's row in the list counts them (see `countLabel`), orange,
- *   Orca's warning tone, while some are left, as the work stopped part way.
+ * - "Tasks": its checked tasks of all of them, as the lists' dashboards count them (see `countCell`): their
+ *   number alone once all are checked, else orange, the work stopped part way, then "+" and the number left
+ *   in red.
  *
  * Its progress, keyed `change-page-progress-<change>` after the change's key (see `changeKey`), is the
- * change's, starting with its time (see `progressStartText`). A change without tasks shows none.
+ * change's: under the line, its time and cost at the start (see `timeAndCost`), the days it was archived on
+ * with its archive time in the middle (see `archivedDayText`), and its tasks' count at the end, as its row in
+ * the list shows them. A change without tasks shows none.
  *
  * Its cells start half a `slot` in, as the lists' do: a line before "Spent" under the middle of the
  * title row's back button and over the middle of the chevrons that start the groups' rows, and the
@@ -45,20 +50,17 @@ import { notFound } from './not-found'
 function archivedChangeDashboard(change: Change, state: ChangeListState): OrcaNode {
   const { completedTasks: checked, totalTasks: total } = change
   const cells: DashboardCell[] = [
-    // With task times, an info button that shows them at the end of the groups' and tasks' rows (see
-    // `spentInfo`).
-    {
-      cell: 'spent',
-      heading: 'Spent',
-      value: changeTimeText(change) ?? '–',
-      ...(hasTaskTimes(change) ? { info: spentInfo('change-page-spent-info', state) } : {}),
-    },
+    // With a busy time, an info button that steps what the groups' and tasks' rows show at their end, and
+    // with them this cell and the Spent view (see `spentInfo`), even without task times: else a change
+    // whose log ticked no task would leave its page on whatever was chosen elsewhere.
+    spentCell({
+      time: changeTimeText(change),
+      cost: change.cost === undefined ? undefined : costText(change.cost),
+      infoKey: change.busyMs === undefined ? undefined : 'change-page-spent-info',
+      state,
+    }),
     { cell: 'archived', heading: 'Archived', value: archiveDate(splitArchiveName(change.name).date) },
-    {
-      cell: 'tasks',
-      heading: 'Tasks',
-      value: tonedValue(countLabel(checked, total), checked < total ? 'warning' : undefined),
-    },
+    { cell: 'tasks', heading: 'Tasks', ...countCell(checked, total) },
   ]
   const progress =
     total > 0
@@ -66,7 +68,8 @@ function archivedChangeDashboard(change: Change, state: ChangeListState): OrcaNo
           key: `change-page-progress-${changeKey(change)}`,
           checked,
           total,
-          start: progressStartText(change, { withTime: true }),
+          start: timeAndCost(change),
+          middle: archivedDayText(change, { withTime: true }),
         }
       : null
   return dashboard({ id: 'change-page', cells, progress, tabs: 'below', inset: slot / 2 })

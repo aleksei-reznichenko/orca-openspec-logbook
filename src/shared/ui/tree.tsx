@@ -13,11 +13,15 @@ const chevronInset = 10
 export const markWidth = 16
 
 /**
- * The layout nodes an open branch adds to its rows and its children's, as Orca counts them against
- * the 5,000 it accepts: the box under its row, the guide's box, the guide's line and the box that
- * holds the children (see `treeNode`).
+ * The layout nodes an open branch adds to its rows and its children's at most, as Orca counts them
+ * against the 5,000 it accepts: the box under its row, the guide's box, the guide's line and the box
+ * that holds the children, then the divider that ends them, its box and its line, and the space after
+ * it (see `treeNode`).
  */
-export const openBranchNodes = 4
+export const openBranchNodes = 7
+
+/** The space between an open branch's last child row and the divider that ends them, and after it: 4px. */
+const endSpace = 4
 
 /**
  * The tooltip every chevron and expander shares: "Expand" while what it shows is hidden and
@@ -31,17 +35,21 @@ export function expanderTooltip(open: boolean): string {
 
 /**
  * What a leaf's mark shows: `done`, a green dot when true and otherwise a muted circle, or a `kind` of
- * mark: `artifact`, a muted hollow diamond, for an artifact written, or `blank`, no mark at all, its box
- * left empty so the leaf's text still starts where its siblings' does.
+ * mark, muted: `added`, a plus (+), for a file created, `changed`, a tilde (~), for a file edited,
+ * `artifact`, a hollow diamond (◇), for a file written otherwise, or `blank`, no mark at all, its box left empty so the leaf's text still starts where its
+ * siblings' does.
  */
-export type LeafMark = { done: boolean } | { kind: 'artifact' | 'blank' }
+export type LeafMark = { done: boolean } | { kind: 'added' | 'changed' | 'artifact' | 'blank' }
+
+/** The muted marks of `LeafMark`'s kinds, by kind. */
+const kindMarks = { added: '+', changed: '~', artifact: '◇' } as const
 
 /** A leaf's mark, as `LeafMark` describes it; `null` for a blank one. */
 function leafMark(mark: LeafMark): OrcaNode {
   if ('kind' in mark) {
     return mark.kind === 'blank' ? null : (
       <Text size="xs" muted>
-        ◇
+        {kindMarks[mark.kind]}
       </Text>
     )
   }
@@ -60,14 +68,15 @@ function leafMark(mark: LeafMark): OrcaNode {
  * What starts a row of a tree:
  * - a branch's chevron: an `xs` ghost icon button keyed `key`, pointing right while the branch is
  *   closed and down while it is `open`, named `label` for screen readers, with the tooltip every
- *   chevron shares (see `expanderTooltip`), that calls `onToggle` when pressed;
+ *   chevron shares (see `expanderTooltip`), that calls `onToggle` when pressed; disabled, and pointing
+ *   right, for a branch with no children (see `treeNode`);
  * - a leaf's mark (see `LeafMark`), at the left edge of a box `markWidth` wide and as tall as a row.
  */
 export type TreeLead =
   { chevron: { key: string; open: boolean; label: string; onToggle: () => void } } | { mark: LeafMark }
 
-/** The lead itself, as `TreeLead` describes it. */
-function leadNode(lead: TreeLead): OrcaNode {
+/** The lead itself, as `TreeLead` describes it, its chevron disabled while the branch is `empty`. */
+function leadNode(lead: TreeLead, empty: boolean): OrcaNode {
   if ('mark' in lead) {
     return (
       <Box width={markWidth} height={slot} align="start" justify="center" shrink={false}>
@@ -79,12 +88,13 @@ function leadNode(lead: TreeLead): OrcaNode {
   return (
     <IconButton
       key={key}
-      icon={open ? 'expand' : 'next'}
+      icon={open && !empty ? 'expand' : 'next'}
       label={label}
-      tooltip={expanderTooltip(open)}
+      tooltip={expanderTooltip(open && !empty)}
       size="xs"
       variant="ghost"
       onPress={onToggle}
+      {...(empty ? { disabled: true } : {})}
     />
   )
 }
@@ -218,7 +228,13 @@ function wrappedText({
  * `children.rows` returns. It holds the guide, a box keyed `children.guideKey` with a vertical line
  * at its right end, under the middle of the chevron, then a box that holds those rows and takes the
  * rest of the width. So the line runs from right under the branch's row to the end of its last
- * child, in the indent before them. `children.rows` is called with `labelStart`, where the label
+ * child, in the indent before them. With `children.end`, the rows end with a divider, Orca's Separator, in a box keyed
+ * `children.end.key`, 4px under the last of them, and a 4px box keyed `children.end.spaceKey` follows
+ * the box under the row, before whatever comes next. The divider is the last of the rows beside the
+ * guide, so the guide runs down to it and meets its left end: a corner, the divider running from the
+ * guide to the right edge. Without it, as for the last row of a parent that ends with its own divider,
+ * so two never stand together, the rows end with the last of them. While `children.rows` returns none,
+ * the branch draws its row alone, its chevron disabled and pointing right, open or not. `children.rows` is called with `labelStart`, where the label
  * starts, measured from the rows' box, so they start where they would without the guide: a child
  * places its lead from there with `childInset`. A leaf has no children: whatever shows under it, its
  * caller adds after it, its text starting `markWidth` after the leaf's inset.
@@ -226,7 +242,8 @@ function wrappedText({
  * Returns the row, and while a branch is open the box under it, for the caller to put in its box.
  *
  * Keys: `key` for the row, `wrap.key` for the column of a wrapped label, `children.key` and
- * `children.guideKey` for the boxes under an open branch, and those of the lead, `trailing`, `end`
+ * `children.guideKey` for the boxes under an open branch, `children.end.key` and `children.end.spaceKey`
+ * for the divider that ends its rows and the space after them, and those of the lead, `trailing`, `end`
  * and the rows.
  */
 export function treeNode({
@@ -252,7 +269,12 @@ export function treeNode({
   wrap?: { key: string; after?: string }
   trailing?: OrcaNode
   end?: readonly OrcaNode[]
-  children?: { key: string; guideKey: string; rows: (at: { labelStart: number }) => OrcaNode[] }
+  children?: {
+    key: string
+    guideKey: string
+    end?: { key: string; spaceKey: string }
+    rows: (at: { labelStart: number }) => OrcaNode[]
+  }
 }): OrcaNode[] {
   const label = wrap
     ? wrappedText({ key: wrap.key, prefix, text, ...(wrap.after === undefined ? {} : { after: wrap.after }) })
@@ -285,17 +307,21 @@ export function treeNode({
         </Row>
       </Box>
     )
+  // The guide's box reaches from the row's left edge to the middle of the chevron's button, and 1px
+  // on for the line at its right end.
+  const guide = (inset ?? 0) + slot / 2 + 1
+  const rows = children?.rows({ labelStart: (inset ?? 0) + slot - guide }) ?? []
+  // A branch with nothing under it, such as a phase without items, has nothing to open: its chevron is
+  // disabled, and it draws no guide or divider.
+  const empty = children !== undefined && rows.length === 0
   // One array, the row's only child: Orca keeps its elements' keys only then, and numbers the
   // unkeyed ones by their place in it.
   const row = (
     <Box key={key} direction="row" align={wrap ? 'start' : 'center'} gap="none">
-      {[...(inset === undefined ? [] : [indent(inset)]), leadNode(lead), body, ...end]}
+      {[...(inset === undefined ? [] : [indent(inset)]), leadNode(lead, empty), body, ...end]}
     </Box>
   )
-  if (!('chevron' in lead) || !lead.chevron.open || !children) return [row]
-  // The guide's box reaches from the row's left edge to the middle of the chevron's button, and 1px
-  // on for the line at its right end.
-  const guide = (inset ?? 0) + slot / 2 + 1
+  if (!('chevron' in lead) || !lead.chevron.open || !children || empty) return [row]
   return [
     row,
     <Box key={children.key} direction="row" align="stretch" gap="none">
@@ -304,9 +330,19 @@ export function treeNode({
           <Separator orientation="vertical" />
         </Box>,
         <Box grow width={0} gap="none">
-          {children.rows({ labelStart: (inset ?? 0) + slot - guide })}
+          {[
+            ...rows,
+            ...(children.end
+              ? [
+                  <Box key={children.end.key} height={endSpace + 1} justify="end" shrink={false}>
+                    <Separator />
+                  </Box>,
+                ]
+              : []),
+          ]}
         </Box>,
       ]}
     </Box>,
+    ...(children.end ? [<Box key={children.end.spaceKey} height={endSpace} shrink={false} />] : []),
   ]
 }

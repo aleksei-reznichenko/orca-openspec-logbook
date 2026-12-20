@@ -1,5 +1,5 @@
 import type { Change } from '../../shared/openspec'
-import { formatDuration, isCalendarDate, splitArchiveName } from '../../shared/openspec'
+import { costText, formatDuration, isCalendarDate, splitArchiveName } from '../../shared/openspec'
 import type { ChangeTime } from './time'
 import { changeTime } from './time'
 
@@ -19,23 +19,13 @@ export function changeTimeText(change: Change, today = new Date()): string | und
 }
 
 /**
- * The start of a change's progress row: its time (see `changeTimeText`) after a label, as "Spent 1h 13m".
- * An archived change's starts with the date its folder's name starts with, as `archiveDate` writes it,
- * then a dot: "Dec 17 · Spent 1h 13m", or the date alone without a time. Where its archive time falls on
- * another day (see `archiveDays`), an arrow and that day follow the date: "Dec 19 → Dec 20 · Spent 1h 13m".
- * `withTime`, as a change's page asks, adds the archive time after a comma: "Dec 19, 13:57 · Spent 1h 13m"
- * or "Dec 19 → Dec 20, 00:03 · Spent 1h 13m", and the day and time alone for a folder without a date.
+ * The days of an archived change as the middle of its progress row shows them: the date its folder's name
+ * starts with, as `archiveDate` writes it, "Dec 17", or "Dec 19 → Dec 20" where its archive time falls on
+ * another day (see `archiveDays`), with that time after a comma for `withTime`, as a change's page asks:
+ * "Dec 19, 13:57" or "Dec 19 → Dec 20, 00:03", and the day and time alone for a folder without a date. `undefined` for a folder without a date, unless `withTime` and it has an archive time.
  */
-export function progressStartText(
-  change: Change,
-  { withTime = false, today = new Date() }: { withTime?: boolean; today?: Date } = {}
-): string | undefined {
-  const text = changeTimeText(change, today)
-  const parts = [
-    change.archived ? archiveDayText(archiveDays(change), withTime) : undefined,
-    text === undefined ? undefined : `Spent ${text}`,
-  ].filter((part) => part !== undefined)
-  return parts.length === 0 ? undefined : parts.join(' · ')
+export function archivedDayText(change: Change, { withTime = false }: { withTime?: boolean } = {}): string | undefined {
+  return archiveDayText(archiveDays(change), withTime)
 }
 
 /** Two digits, as the hours and minutes of "00:03". */
@@ -80,6 +70,15 @@ function archiveDayText({ folder, day, other, time }: ArchiveDays, withTime: boo
 export function spentTotal(changes: readonly Change[]): string {
   const logged = changes.flatMap(({ busyMs }) => (busyMs === undefined ? [] : [busyMs]))
   return logged.length === 0 ? '–' : formatDuration(logged.reduce((sum, ms) => sum + ms, 0))
+}
+
+/**
+ * The costs of `changes` added up, as the Spent view writes one (see `costText`), such as "$13", or
+ * `undefined` when none has one.
+ */
+export function costTotal(changes: readonly Change[]): string | undefined {
+  const priced = changes.flatMap(({ cost }) => (cost === undefined ? [] : [cost]))
+  return priced.length === 0 ? undefined : costText(priced.reduce((sum, dollars) => sum + dollars, 0))
 }
 
 /**

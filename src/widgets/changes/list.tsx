@@ -2,8 +2,10 @@ import type { IconName, OrcaNode } from 'orca'
 import { Box, Button, Callout, EmptyState, IconButton, read, Separator, Spinner, Text } from 'orca'
 import type { ListState } from '../../entities/change'
 import {
+  archivedDayText,
   archiveMonth,
   changeKey,
+  costTotal,
   currentChange,
   currentGroup,
   isUnread,
@@ -20,7 +22,7 @@ import {
   chooseGroups,
   hasTaskTimes,
   isOpen,
-  rowTime,
+  rowAmountText,
   shownView,
   stripViews,
   taskText,
@@ -28,12 +30,6 @@ import {
 import { isPhaseOpen } from './spent-view'
 import type { ChangeListState } from './state'
 import { chooseDetails } from './state'
-
-/** The space between an open change's last detail row and the divider that ends them, and after it: 4px. */
-const endSpace = 4
-
-/** The divider's box at the end of an open change's details: the space above the 1px line, then the line. */
-const endHeight = endSpace + 1
 
 /** A row's height: 24px, as tall as a change's row. */
 const rowHeight = 24
@@ -70,13 +66,14 @@ function monthStarts(changes: readonly Change[]): Map<number, MonthRun> {
 
 /**
  * A month's divider keyed `key`, as tall as a row: the month of `run` in muted 12px text, then, after a
- * dot, the busy times of its changes with a timing log added up (see `spentTotal`), between two lines
- * that fill the rest of the row, from edge to edge, as in "── Dec 2026 · 2h 05m ──". Without a logged
- * change, the month alone. In a narrow panel the lines give way first, then the text ends in an ellipsis.
+ * dot, the busy times of its changes with a timing log added up (see `spentTotal`), and after another their
+ * costs added up when some have one (see `costTotal`), between two lines that fill the rest of the row, from
+ * edge to edge, as in "── Dec 2026 · 2h 05m · $13 ──". Without a logged change, the month alone. In a narrow panel the lines give way first, then the text ends in an ellipsis.
  */
 function monthDivider(key: string, run: MonthRun): OrcaNode {
   const spent = spentTotal(run.changes)
-  const time = spent === '–' ? '' : ` · ${spent}`
+  const cost = costTotal(run.changes)
+  const time = `${spent === '–' ? '' : ` · ${spent}`}${cost === undefined ? '' : ` · ${cost}`}`
   return (
     <Box key={key} direction="row" align="center" gap="sm" height={rowHeight} shrink={false}>
       <Box grow width={0}>
@@ -103,18 +100,18 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
 
 /**
  * What a change's Spent view draws at most, as Orca counts a layout (see `countThatFit` and `spentView`):
- * its measure row, 23, each phase's row, 13 with its amount, and each open phase's guide
- * (`openBranchNodes`) and items, 17 each at most, a task's with its mark, number, text and amount. Until
+ * each phase's row, 13 with its amount, each open phase's guide (`openBranchNodes`) and items, 17 each at
+ * most, a task's with its mark, number, text and amount, and the wall time's row, drawn as an item, 17. Until
  * its time is read, as many as it could show: 6 phases, all open, and an item for each of its tasks and
  * 12 more, for the artifacts written and the time after the tasks, so an answer landing after a press
  * can't take the layout past what Orca accepts. "Reading the time…" and the other lines draw fewer.
  */
 function spentViewNodes(change: Change, phaseChoices: Readonly<Record<string, boolean>>): number {
-  const [measureNodes, phaseNodes, itemNodes] = [23, 13, 17]
+  const [wallNodes, phaseNodes, itemNodes] = [17, 13, 17]
   const key = changeKey(change)
   const answer = timingOf(key)?.answer
   if (answer?.kind !== 'timing') {
-    return measureNodes + 6 * (phaseNodes + openBranchNodes) + (change.totalTasks + 12) * itemNodes
+    return wallNodes + 6 * (phaseNodes + openBranchNodes) + (change.totalTasks + 12) * itemNodes
   }
   const { breakdown } = answer
   return breakdown.phases.reduce(
@@ -124,7 +121,7 @@ function spentViewNodes(change: Change, phaseChoices: Readonly<Record<string, bo
       + (isPhaseOpen({ choices: phaseChoices, key, breakdown, phase })
         ? openBranchNodes + phase.items.length * itemNodes
         : 0),
-    measureNodes
+    wallNodes
   )
 }
 
@@ -176,13 +173,16 @@ function countThatFit({
     const openGroups = groups.filter((group) => isOpen(groupChoices, change, group))
     const openTasks = openGroups.flatMap(({ tasks }) => tasks)
     // 7 for each of the strip's tabs (see `stripViews`: a change without artifacts has none), 15 for each
-    // group and 11 for each task, and 10 for the rest: the boxes around the tabs, the open and groups
-    // buttons, and the divider at the end with the space after it. Then 11 for the progress row with the
+    // group and 11 for each task, and 7 for the rest: the boxes around the tabs, and the open and groups
+    // buttons. Then 11 for the progress row with the
     // change's time and the space by it, which only a change with tasks shows; one without shows "No tasks
-    // yet." on Tasks instead, 4. Then the guides: the change's own, and each open group's (see
-    // `openBranchNodes`).
-    const progressNodes = change.totalTasks > 0 ? 11 : onTasks ? 4 : 0
-    room -= 10 + progressNodes + 7 * stripViews(change).length + 15 * groups.length + 11 * openTasks.length
+    // yet." on Tasks instead, 4. Then the guides, with the dividers that end them: the change's own, and
+    // each open group's (see `openBranchNodes`).
+    // An archived change's days in the middle of its progress row add 5: the three boxes that hold its parts,
+    // and the middle's Text and words (see `archivedDayText` and `progressRow`).
+    const middleNodes = change.archived && archivedDayText(change) !== undefined ? 5 : 0
+    const progressNodes = change.totalTasks > 0 ? 11 + middleNodes : onTasks ? 4 : 0
+    room -= 7 + progressNodes + 7 * stripViews(change).length + 15 * groups.length + 11 * openTasks.length
     // And with task times to show, 3 for each group's, a box and a text, and 5 for each open group's
     // task's, as the task's row then wraps its label and the time in a box and a row (see `treeNode`).
     if (hasTaskTimes(change)) room -= 3 * groups.length + 5 * openTasks.length
@@ -316,7 +316,8 @@ function emptyState(id: string, { icon, title, description, button, onPress }: E
  * change's details end with a divider, Orca's Separator, with 4px of space above and below it,
  * before the next change's row. The divider is the last of the rows beside the guide, so the guide
  * runs down to it and meets its left end: a corner, the divider running from the guide to the right
- * edge.
+ * edge. Every open branch ends so, an open group's tasks and an open phase's items too (see `treeNode`),
+ * but for the last group, whose divider would stand right on the change's: that one ends both.
  * The first incomplete change (see `currentChange`) starts with its details shown, and in them its
  * current group open, so the list opens on the work to do next. A change whose details the person
  * shows or hides stays that way; the others follow the work, so once a reload finds the current
@@ -354,20 +355,20 @@ export function changeList({
 }): OrcaNode {
   if (changes.length === 0 && older === 0) return emptyState(id, empty)
   const choices = read(state.detailChoices)
-  const timesShown = read(state.rowTimes)
+  const amount = read(state.rowAmount)
 
   // A change's row and, while they show, its details, its children in the tree, ending with the
   // divider, and the space after it. The button that starts the row shows or hides the details, and
   // the open button in the details' strip opens the change's page. A change without tasks shows no
   // count. An archived change's row shows its name without the date its folder's name starts with,
-  // which its progress row shows (see `progressStartText`). While the archive's times show (see
-  // `toggleRowTimes`), a change's busy time comes before its count, muted, and a dot after
+  // which its progress row shows (see `archivedDayText`). While the archive's times show (see
+  // `stepRowAmount`), a change's busy time, or its cost, comes before its count, muted, and a dot after
   // it, or alone without a count, when it has a timing log.
   const changeRows = (change: Change): OrcaNode[] => {
     const key = changeKey(change)
     const detailsOpen = showsDetails(choices, changes, change)
     const { name } = readChangeKey(key)
-    const time = timesShown ? rowTime([change.busyMs]) : undefined
+    const time = rowAmountText(amount, [change])
     const count =
       change.totalTasks === 0
         ? null
@@ -398,13 +399,13 @@ export function changeList({
         children: {
           key: `${id}-children-${key}`,
           guideKey: `${id}-guide-${key}`,
-          // The divider ends the details beside the guide, so the guide runs down to it and turns into it.
           rows: ({ labelStart }) => [
             ...changeDetails({
               id,
               change,
               state,
               labelStart,
+              closed: true,
               openButton: (
                 <IconButton
                   key={`${id}-open-${key}`}
@@ -417,13 +418,10 @@ export function changeList({
                 />
               ),
             }),
-            <Box key={`${id}-end-${key}`} height={endHeight} justify="end" shrink={false}>
-              <Separator />
-            </Box>,
           ],
+          end: { key: `${id}-end-${key}`, spaceKey: `${id}-end-space-${key}` },
         },
       }),
-      ...(detailsOpen ? [<Box key={`${id}-end-space-${key}`} height={endSpace} shrink={false} />] : []),
     ]
   }
 

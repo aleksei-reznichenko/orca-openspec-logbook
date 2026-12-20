@@ -16,8 +16,11 @@ export type {
 export {
   archiveTime,
   busyTime,
+  costText,
   formatDuration,
+  logCost,
   readTimingLog,
+  taskCosts,
   taskTimes,
   timingBreakdown,
   workingTimes,

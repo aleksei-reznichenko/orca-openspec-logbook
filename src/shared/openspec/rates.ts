@@ -2,7 +2,7 @@
  * The prices a change's cost is worked out with, by `pnpm run timing` and by the worker for the panel's Time
  * view: dollars per million tokens, by model, for input (`in`), output (`out`, thinking included), tokens
  * read from the cache (`read`) and tokens written to the 5-minute and the 1-hour cache (`w5m`, `w1h`). The
- * cost is the API's price for the tokens a log's lines record, so it shows with "~": it leaves out what
+ * cost is the API's price for the tokens a log's lines record, so the report shows it with "~": it leaves out what
  * isn't tokens, such as web searches, and the requests the lines don't record, such as subagents', and it
  * is no bill on a subscription. `scripts/openspec-timing.mjs` imports this file by Node's type stripping,
  * so it stays erasable TypeScript that imports nothing.

@@ -1,54 +1,55 @@
 import type { OrcaNode } from 'orca'
 import { read } from 'orca'
-import { activeListState, hasTasksLeft, isDone, panelData, spentTotal, taskCounts } from '../../entities/change'
+import {
+  activeListState,
+  costTotal,
+  hasTasksLeft,
+  isDone,
+  panelData,
+  spentTotal,
+  taskCounts,
+} from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
-import { countLabel, dashboard, slot, tonedValue } from '../../shared/ui'
+import { countCell, dashboard, slot } from '../../shared/ui'
 import type { ChangeListState } from '../../widgets/changes'
-import { changesContent, changesToggle, spentInfo } from '../../widgets/changes'
+import { changesContent, changesToggle, spentCell } from '../../widgets/changes'
 
 /** The Active tab's states, as its page is given them (see `activePage`). */
 type Listing = 'all' | 'todo' | 'done'
 
 /**
- * The dashboard of the active changes that the list shows, `listed`, for the tab's state `listing`
- * (see `dashboard`), under the tabs that switch the lists:
+ * The dashboard of the active changes that the list shows, `listed`, whichever of the tab's states lists
+ * them (see `dashboard`), under the tabs that switch the lists:
  * - "Spent": the busy times of those with a timing log added up (see `spentTotal`). With a time, an info
- *   button after its heading, keyed `changes-spent-info`, shows the busy time at the end of each change's,
- *   group's and task's row that has one, or hides them (see `spentInfo`);
- * - "Changes": their number;
- * - a cell of the state's own: on "Active", "Done", the number of those with every task checked, which
- *   can be archived; on "Todo", "Left", the number of their unchecked tasks; and none on "Done";
- * - "Tasks": the number of all their tasks, as a change's row counts its own (see `countLabel`), orange,
- *   Orca's warning tone, while some are left, as in the archived changes' dashboard.
+ *   button after its heading, keyed `changes-spent-info`, steps what each change's, group's and task's row
+ *   shows at its end: busy times, costs or nothing. When some have a cost, their costs added up show at the
+ *   right end of its value, in green, Orca's success tone (see `costTotal`); while rows show times or costs,
+ *   it is "Busy" or "Cost" and shows that alone (see `spentCell`);
+ * - "Changes": those with every task checked, which can be archived, of their number;
+ * - "Tasks": their checked tasks of all their tasks.
+ *
+ * Both count as a change's row counts its tasks, as in the archived changes' dashboard (see `countCell`):
+ * their number alone once every one is done, else orange, then "+" and the number left in red.
  *
  * Unlike a change's dashboard, it has no progress line. An empty list, or one without a logged change,
  * shows a dash for the time spent. It starts half a `slot` in, with
  * a line before "Spent" over the middle of the chevrons that start the
  * list's rows below it, and the text of its first cell over the rows' names (see `changesContent`).
  */
-function activeDashboard(listing: Listing, listed: readonly Change[], state: ChangeListState): OrcaNode {
+function activeDashboard(listed: readonly Change[], state: ChangeListState): OrcaNode {
   const spent = spentTotal(listed)
   const { checked, total } = taskCounts(listed)
-  const ownCell = (): DashboardCell[] => {
-    if (listing === 'todo') return [{ cell: 'left', heading: 'Left', value: `${total - checked}` }]
-    if (listing === 'done') return []
-    return [{ cell: 'done', heading: 'Done', value: `${listed.filter(isDone).length}` }]
-  }
+  const done = listed.filter(isDone).length
   const cells: DashboardCell[] = [
-    {
-      cell: 'spent',
-      heading: 'Spent',
-      value: spent,
-      ...(spent === '–' ? {} : { info: spentInfo('changes-spent-info', state) }),
-    },
-    { cell: 'changes', heading: 'Changes', value: `${listed.length}` },
-    ...ownCell(),
-    {
-      cell: 'tasks',
-      heading: 'Tasks',
-      value: tonedValue(countLabel(checked, total), checked < total ? 'warning' : undefined),
-    },
+    spentCell({
+      time: spent === '–' ? undefined : spent,
+      cost: costTotal(listed),
+      infoKey: spent === '–' ? undefined : 'changes-spent-info',
+      state,
+    }),
+    { cell: 'changes', heading: 'Changes', ...countCell(done, listed.length) },
+    { cell: 'tasks', heading: 'Tasks', ...countCell(checked, total) },
   ]
   return dashboard({ id: 'changes', cells, progress: null, tabs: 'above', inset: slot / 2 })
 }
@@ -109,7 +110,7 @@ export function activePage({
   } as const
   return {
     end: changesToggle({ id: 'changes', changes: listed, state }),
-    dashboard: list.kind === 'changes' ? [activeDashboard(listing, listed, state)] : [],
+    dashboard: list.kind === 'changes' ? [activeDashboard(listed, state)] : [],
     body: changesContent({
       id: 'changes',
       changes: listed,

@@ -762,9 +762,17 @@ test("puts an archived change under its folder's month, whatever month its archi
 test('groups archived changes by month, each run under a divider with its month and year', async () => {
   const view = await mountArchive(
     [
-      { ...archived('2026-12-17-f', [group('1. Work', task('1.1', true), task('1.2', true))]), busyMs: 125_000 },
-      { ...archived('2026-12-01-e', [group('1. Work', task('1.1', true))]), busyMs: 60 * 60_000 },
-      archived('2026-01-31-d', [group('1. Work', task('1.1', true), task('1.2', false))]),
+      {
+        ...archived('2026-12-17-f', [group('1. Work', task('1.1', true), task('1.2', true))]),
+        busyMs: 125_000,
+        cost: 0.5,
+      },
+      { ...archived('2026-12-01-e', [group('1. Work', task('1.1', true))]), busyMs: 60 * 60_000, cost: 12.25 },
+      // A logged change without a cost, as when the rates can't price a request: its time alone.
+      {
+        ...archived('2026-01-31-d', [group('1. Work', task('1.1', true), task('1.2', false))]),
+        busyMs: 60_000,
+      },
       archived('2025-12-31-c'),
       archived('2025-13-01-b'),
       archived('old-experiment'),
@@ -786,11 +794,11 @@ test('groups archived changes by month, each run under a divider with its month 
     'changes-month-none',
     'changes-row-archive/old-experiment',
   ])
-  // Each month, then the busy times of its changes with a log added up, after a dot; the month alone
-  // without a logged change.
+  // Each month, then the busy times of its changes with a log added up, after a dot, and their costs added
+  // up after another; the month alone without a logged change.
   assert.deepEqual(
     ['2026-12', '2026-01', '2025-12', '2025-13', 'none'].map((month) => text(view, `changes-month-${month}`)),
-    ['Dec 2026 · 1h 02m', 'Jan 2026', 'Dec 2025', '2025-13', 'No date']
+    ['Dec 2026 · 1h 02m · $13', 'Jan 2026 · 1m 00s', 'Dec 2025', '2025-13', 'No date']
   )
   // A row's height: muted 12px words between two lines that grow to fill the rest of it.
   const divider = nodes(view).find((node) => node.key === 'changes-month-2026-12')
@@ -1111,11 +1119,17 @@ test('draws `openBranchNodes` layout nodes for each open change or group beyond 
   const rows = treeRows(view, key)
   assert.equal(
     rows.length,
-    9,
-    "the space, the progress row, the strip, the three groups, the open group's two tasks and the divider's box"
+    11,
+    "the space, the progress row, the strip, the three groups, the open group's two tasks, its divider's box and the space after it, and the change's divider's box"
   )
-  // All else under the change's row: the boxes and the lines of two guides, the change's and its group's.
-  assert.equal(sizeOf(box) - rows.reduce((sum, row) => sum + sizeOf(row), 0), 2 * openBranchNodes)
+  // All else under the change's row: the boxes and the lines of two guides, the change's and its group's,
+  // and the dividers that end them with the spaces after them, the change's after its box.
+  const space = nodes(view).find((node) => node.key === 'changes-end-space-add-data-worker')
+  const content = rows.filter((row) => !row.key?.startsWith('changes-end-'))
+  assert.equal(
+    sizeOf(box) + (space ? sizeOf(space) : 0) - content.reduce((sum, row) => sum + sizeOf(row), 0),
+    2 * openBranchNodes
+  )
   await done(view)
 })
 
@@ -1182,6 +1196,7 @@ test('guides, an open change: a line under its details button runs along its det
       'changes-group-add-data-worker:2',
       'changes-task-add-data-worker:2:1',
       'changes-task-add-data-worker:2:2',
+      // The last group, open, has no divider of its own: the change's ends both.
       'changes-end-add-data-worker',
     ],
   ])
@@ -1197,13 +1212,14 @@ test("guides, an open group: a second line runs under the group's chevron along 
   const view = await mountWith([worker()])
   // Group 2 holds the first unchecked task, so it is open. Its chevron's button starts 14px in, so
   // its line is 26px in, under the middle of it.
+  // Its line runs down to the divider that ends its tasks, as the change's to its own.
   assert.deepEqual(guide(view, 'changes', 'add-data-worker:2'), [
     26,
-    ['changes-task-add-data-worker:2:1', 'changes-task-add-data-worker:2:2'],
+    ['changes-task-add-data-worker:2:1', 'changes-task-add-data-worker:2:2', 'changes-end-add-data-worker:2'],
   ])
   assert.deepEqual(around(view, 'changes-children-add-data-worker:2'), [
     'changes-group-add-data-worker:2',
-    'changes-group-add-data-worker:3',
+    'changes-end-space-add-data-worker:2',
   ])
   assert.deepEqual(guideKeys(view), ['changes-guide-add-data-worker', 'changes-guide-add-data-worker:2'])
   await done(view)
@@ -1215,6 +1231,7 @@ test("guides, a task's details: the group's line runs past them, and none runs u
   assert.deepEqual(guide(view, 'changes', 'add-data-worker:2')?.[1], [
     'changes-task-add-data-worker:2:1',
     'changes-task-add-data-worker:2:2',
+    'changes-end-add-data-worker:2',
   ])
   assert.ok(
     view
@@ -1251,6 +1268,8 @@ test("guides, several changes open: each change's line runs along its own detail
     ...[1, 2, 3].flatMap((n) => [
       `changes-group-${name}:${n}`,
       ...(n === open ? [1, 2].map((i) => `changes-task-${name}:${n}:${i}`) : []),
+      // A divider of its own but for the last group, which the change's ends.
+      ...(n === open && n < 3 ? [`changes-end-${name}:${n}`, `changes-end-space-${name}:${n}`] : []),
     ]),
     `changes-end-${name}`,
   ]

@@ -105,7 +105,7 @@ function line(view: TestPanel, key: string) {
 
 // The artifact strip: change-list's "Artifact strip".
 
-test('shows Tasks, Artifacts and Spent after the progress row, as list rows on one row, then the open and groups buttons', async () => {
+test('shows Tasks, Spent and Artifacts after the progress row, as list rows on one row, then the open and groups buttons', async () => {
   // "Artifacts in progress".
   const states = artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'ready' })
   // With a timing log, so Spent is enabled too.
@@ -127,12 +127,12 @@ test('shows Tasks, Artifacts and Spent after the progress row, as list rows on o
     strip(view, 'add-data-worker'),
     [
       ['Tasks', true, false],
-      ['Artifacts', false, false],
       ['Spent', false, false],
+      ['Artifacts', false, false],
     ],
     'Tasks comes first and is the current entry, as nobody chose a view'
   )
-  assert.equal(text(view, 'changes-artifacts-add-data-worker'), 'Tasks Artifacts Spent')
+  assert.equal(text(view, 'changes-artifacts-add-data-worker'), 'Tasks Spent Artifacts')
   // After the divider, the open and groups buttons, and no zap button any more.
   assert.deepEqual(stripEnd(view, 'changes-artifacts-add-data-worker'), [
     61,
@@ -151,8 +151,8 @@ test('shows Tasks, Artifacts and Spent after the progress row, as list rows on o
       .map((slot) => [slot.key, (slot.children?.[0] as TreeSnapshot | undefined)?.props?.label]),
     [
       ['changes-artifact-slot-add-data-worker:tasks', 'Tasks'],
-      ['changes-artifact-slot-add-data-worker:artifacts', 'Artifacts'],
       ['changes-artifact-slot-add-data-worker:spent', 'Spent'],
+      ['changes-artifact-slot-add-data-worker:artifacts', 'Artifacts'],
     ]
   )
 
@@ -165,16 +165,16 @@ test('shows Tasks, Artifacts and Spent after the progress row, as list rows on o
   assert.equal(entries?.props?.wrap, undefined, 'no wrapping')
   // "A narrow panel": once the names don't fit, the longest, Artifacts, is shortened first: the others
   // keep their width, until that is more than a third of the row.
-  assert.deepEqual(entryWidths(view, 'changes-artifacts-add-data-worker'), [keepsWidth(3), shortens, keepsWidth(3)])
+  assert.deepEqual(entryWidths(view, 'changes-artifacts-add-data-worker'), [keepsWidth(3), keepsWidth(3), shortens])
   const names = view.findAll({ type: 'Text' }).filter((item) => item.path.includes('/changes-artifacts-'))
   assert.deepEqual(
-    names.map((item) => [item.text, item.props.size, item.props.truncate, item.props.muted]),
+    names.map((item) => [item.text, item.props.size, item.props.truncate, item.props.muted, item.props.weight]),
     [
-      ['Tasks', 'xs', true, false],
-      ['Artifacts', 'xs', true, true],
-      ['Spent', 'xs', true, true],
+      ['Tasks', 'xs', true, false, 'semibold'],
+      ['Spent', 'xs', true, true, undefined],
+      ['Artifacts', 'xs', true, true, undefined],
     ],
-    "muted, except the current entry's"
+    "muted, except the current entry's, which is semibold"
   )
   // 24px tall, as other rows: 12px of content between the list row's 6px paddings. The name keeps
   // its 16px line in a box that can't shrink, centred in its row and no wider than it.
@@ -218,13 +218,13 @@ test('disables Tasks while its artifact is blocked or skipped, and Artifacts whi
   for (const name of ['update-readme', 'all-blocked', 'only-tasks']) await showDetails(view, name)
   assert.deepEqual(strip(view, 'update-readme'), [
     ['Tasks', true, true],
-    ['Artifacts', false, false],
     ['Spent', false, true],
+    ['Artifacts', false, false],
   ])
   assert.deepEqual(strip(view, 'all-blocked'), [
     ['Tasks', true, false],
-    ['Artifacts', false, true],
     ['Spent', false, true],
+    ['Artifacts', false, true],
   ])
   assert.deepEqual(strip(view, 'only-tasks'), [
     ['Tasks', true, false],
@@ -245,7 +245,7 @@ test('enables Spent only for a change with a timing log', async () => {
   ])
   for (const name of ['logged', 'span-only', 'no-time']) await showDetails(view, name)
   assert.deepEqual(
-    ['logged', 'span-only', 'no-time'].map((name) => strip(view, name)[2]),
+    ['logged', 'span-only', 'no-time'].map((name) => strip(view, name)[1]),
     [
       ['Spent', false, false],
       ['Spent', false, true],
@@ -502,12 +502,12 @@ test('keeps the given order of artifacts other than tasks in the row, and a stri
   await showDetails(view, 'without-tasks')
   assert.deepEqual(strip(view, 'with-tasks'), [
     ['Tasks', true, false],
-    ['Artifacts', false, false],
     ['Spent', false, true],
+    ['Artifacts', false, false],
   ])
   assert.deepEqual(strip(view, 'without-tasks'), [
-    ['Artifacts', false, false],
     ['Spent', false, true],
+    ['Artifacts', false, false],
   ])
   await view.press({ testId: 'changes-artifact-with-tasks:artifacts' })
   await view.press({ testId: 'changes-artifact-without-tasks:artifacts' })
@@ -739,7 +739,7 @@ function underLine(view: TestPanel, key: string): [string | undefined, string][]
     .map((item) => [item.text, String(item.props.tone ?? (item.props.muted ? 'muted' : 'full'))])
 }
 
-test("starts a change's progress row with its busy time after a label, all muted, and the count and percentage at the end", async () => {
+test("starts a change's progress row with its busy time, all muted, and the count and percentage at the end", async () => {
   const minutes = (count: number) => count * 60_000
   const eleven = [group('1. Work', ...Array.from({ length: 11 }, (_, i) => task(`1.${i + 1}`, i < 2)))]
   const sixteen = [group('1. Work', ...Array.from({ length: 16 }, (_, i) => task(`1.${i + 1}`, true)))]
@@ -762,15 +762,15 @@ test("starts a change's progress row with its busy time after a label, all muted
     await showDetails(view, key)
   }
   assert.deepEqual(underLine(view, 'logged'), [
-    ['Spent 1h 13m', 'muted'],
+    ['1h 13m', 'muted'],
     ['2/11 · 18%', 'muted'],
   ])
   assert.deepEqual(
     ['seconds', 'minutes-and-seconds', 'minutes', 'no-log'].map((key) => underLine(view, key)[0]?.[0]),
-    ['Spent 37s', 'Spent 2m 05s', 'Spent 13m', 'Spent ~3d']
+    ['37s', '2m 05s', '13m', '~3d']
   )
   assert.deepEqual(underLine(view, 'all-done'), [
-    ['Spent 2m 05s', 'muted'],
+    ['2m 05s', 'muted'],
     ['16 · 100%', 'muted'],
   ])
   assert.deepEqual(underLine(view, 'no-time'), [['2/11 · 18%', 'muted']], 'the count alone')
@@ -787,12 +787,12 @@ test("starts a change's progress row with its busy time after a label, all muted
   await done(view)
 })
 
-test("shows the changes', groups' and tasks' busy times while a Spent cell's info button is on", async () => {
+test("shows the changes', groups' and tasks' busy times, then their costs, as a Spent cell's info button steps", async () => {
   const timed = () => [
     group(
       '1. Work',
-      { ...task('1.1', true), busyMs: 60_000 },
-      { ...task('1.2', true), busyMs: 125_000 },
+      { ...task('1.1', true), busyMs: 60_000, cost: 0.5 },
+      { ...task('1.2', true), busyMs: 125_000, cost: 1.25 },
       task('1.3', false)
     ),
     group('2. Later', task('2.1', false)),
@@ -800,9 +800,9 @@ test("shows the changes', groups' and tasks' busy times while a Spent cell's inf
   const name = '2026-12-17-logged'
   const key = `archive/${name}`
   const view = await mountWith(
-    [{ ...change('active-logged', timed()), busyMs: 185_000 }],
+    [{ ...change('active-logged', timed()), busyMs: 185_000, cost: 1.75 }],
     [
-      { ...archived(name, timed()), busyMs: 185_000 },
+      { ...archived(name, timed()), busyMs: 185_000, cost: 1.75 },
       archived('2026-12-16-no-log', [group('1. Work', task('1.1', true), task('1.2', false))]),
     ]
   )
@@ -820,8 +820,9 @@ test("shows the changes', groups' and tasks' busy times while a Spent cell's inf
   assert.deepEqual(spentInfo(), ['info', 'Show times', 'ghost'])
   assert.deepEqual(times(), [], 'no times until it is pressed')
 
+  // Its first press shows the times, and its name says the next one shows the costs.
   await view.press({ testId: 'changes-spent-info' })
-  assert.deepEqual([spentInfo(), view.errors], [['info', 'Hide times', 'outline'], []])
+  assert.deepEqual([spentInfo(), view.errors], [['info', 'Show costs', 'outline'], []])
   // The change's time, its group's, its tasks' added up, then a dot, before their counts; each ticked
   // task's time at the end of its row, before its expander. Rows without one show none.
   assert.deepEqual(times(), [
@@ -863,12 +864,12 @@ test("shows the changes', groups' and tasks' busy times while a Spent cell's inf
   // An archived change's page shows them too, as the list does, and its Spent cell has the same button.
   await openPage(view, key)
   assert.equal(text(view, `change-page-group-${key}:1`), '1. Work 3m 05s · 2/3')
-  assert.deepEqual(pageInfo(), ['info', 'Hide times', 'outline'])
+  assert.deepEqual(pageInfo(), ['info', 'Show costs', 'outline'])
   await goBack(view)
   // The active list shows them too, with the same button in its Spent cell.
   await showTab(view, 'active')
   await showDetails(view, 'active-logged')
-  assert.deepEqual(spentInfo(), ['info', 'Hide times', 'outline'])
+  assert.deepEqual(spentInfo(), ['info', 'Show costs', 'outline'])
   assert.equal(text(view, 'changes-row-active-logged'), 'active-logged 3m 05s · 2/4')
   assert.deepEqual(times(), [
     'changes-time-active-logged',
@@ -876,34 +877,105 @@ test("shows the changes', groups' and tasks' busy times while a Spent cell's inf
     'changes-task-time-active-logged:1:1',
     'changes-task-time-active-logged:1:2',
   ])
+  // The second press shows the costs in the same places, as the Spent views write them; a row without one
+  // shows none.
+  await view.press({ testId: 'changes-spent-info' })
+  assert.deepEqual(spentInfo(), ['info', 'Hide costs', 'outline'])
+  assert.equal(text(view, 'changes-row-active-logged'), 'active-logged $2 · 2/4')
+  assert.equal(text(view, 'changes-group-active-logged:1'), '1. Work $2 · 2/3')
+  assert.deepEqual(
+    ['1:1', '1:2', '1:3'].map((n) => text(view, `changes-task-active-logged:${n}`)),
+    ['● 1.1 Task 1.1 $0.50', '● 1.2 Task 1.2 $1', '○ 1.3 Task 1.3']
+  )
+  // The third hides them all.
   await view.press({ testId: 'changes-spent-info' })
   assert.deepEqual([spentInfo(), times()], [['info', 'Show times', 'ghost'], []])
-  await view.press({ testId: 'changes-spent-info' })
-  // And on an active change's page, whose button hides them, everywhere.
+  // And on an active change's page, whose button steps them too, everywhere.
   await openPage(view, 'active-logged')
+  await view.press({ testId: 'change-page-spent-info' })
+  assert.deepEqual(pageInfo(), ['info', 'Show costs', 'outline'])
   assert.equal(text(view, 'change-page-group-active-logged:1'), '1. Work 3m 05s · 2/3')
   await view.press({ testId: 'change-page-spent-info' })
-  assert.deepEqual([pageInfo(), times()], [['info', 'Show times', 'ghost'], []])
+  assert.deepEqual(pageInfo(), ['info', 'Hide costs', 'outline'])
+  assert.equal(text(view, 'change-page-group-active-logged:1'), '1. Work $2 · 2/3')
   await view.press({ testId: 'change-page-spent-info' })
-  assert.deepEqual(pageInfo(), ['info', 'Hide times', 'outline'])
+  assert.deepEqual([pageInfo(), times()], [['info', 'Show times', 'ghost'], []])
   await goBack(view)
-  // Hidden again with a press in the archived list.
+  // The archived list's button reads the same choice.
   await showTab(view, 'archived')
-  await view.press({ testId: 'changes-spent-info' })
   assert.deepEqual([spentInfo(), times()], [['info', 'Show times', 'ghost'], []])
-  // A page without task times has no button: the change without a log.
+  // A page without a busy time has no button: the change without a log.
   await openPage(view, 'archive/2026-12-16-no-log')
   assert.equal(pageInfo() ?? undefined, undefined)
   await done(view)
 })
 
-test('remembers whether the times show across a hidden panel, for the changes of each scope apart', async () => {
+test("shows the Spent cell's button on the page of a change whose log ticked no task", async () => {
+  const name = '2026-12-15-no-ticks'
+  const view = await mountWith(
+    [],
+    [{ ...archived(name, [group('1. Work', task('1.1', true))]), busyMs: 60_000, cost: 0.5 }]
+  )
+  await showTab(view, 'archived')
+  await openPage(view, `archive/${name}`)
+  // Without task times, it still steps the cell and the Spent view, as everywhere.
+  const button = view.find({ testId: 'change-page-spent-info' })
+  assert.equal(button?.label, 'Show times')
+  await view.press({ testId: 'change-page-spent-info' })
+  assert.equal(text(view, 'change-page-dashboard-spent'), 'Busy 1m 00s')
+  await view.press({ testId: 'change-page-spent-info' })
+  assert.equal(text(view, 'change-page-dashboard-spent'), 'Cost $0.50')
+  await done(view)
+})
+
+test('names a Spent cell for what rows show, and shows that alone in it: Busy, the time; Cost, the cost', async () => {
+  const work = () => [group('1. Work', { ...task('1.1', true), busyMs: 60_000, cost: 0.5 }, task('1.2', false))]
+  const view = await mountWith(
+    [{ ...change('active-logged', work()), busyMs: 60_000, cost: 0.5 }],
+    [{ ...archived('2026-12-17-logged', work()), busyMs: 125_000, cost: 1.25 }]
+  )
+  await showAll(view)
+  const cell = (id: string) => text(view, `${id}-dashboard-spent`)
+  // Nothing at the rows' ends: the time, and the cost small at the cell's end.
+  assert.equal(cell('changes'), 'Spent 1m 00s $0.50')
+  await view.press({ testId: 'changes-spent-info' })
+  assert.equal(cell('changes'), 'Busy 1m 00s')
+  await openPage(view, 'active-logged')
+  assert.equal(cell('change-page'), 'Busy 1m 00s')
+  await view.press({ testId: 'change-page-spent-info' })
+  assert.equal(cell('change-page'), 'Cost $0.50')
+  await goBack(view)
+  assert.equal(cell('changes'), 'Cost $0.50')
+  // The archived changes' dashboard and an archived change's page follow the same choice.
+  await showTab(view, 'archived')
+  assert.equal(cell('changes'), 'Cost $1')
+  await openPage(view, 'archive/2026-12-17-logged')
+  assert.equal(cell('change-page'), 'Cost $1')
+  await view.press({ testId: 'change-page-spent-info' })
+  assert.equal(cell('change-page'), 'Spent 2m 05s $1')
+  await goBack(view)
+  assert.equal(cell('changes'), 'Spent 2m 05s $1')
+  await done(view)
+  // With neither a time nor a cost, "Spent" and a dash, whatever rows show.
+  const empty = await mountWith([], [], { persisted: { plugin: { rowAmount: 'cost' } } })
+  assert.equal(text(empty, 'changes-dashboard-spent'), 'Spent –')
+  await done(empty)
+})
+
+test('remembers what rows show across a hidden panel, one choice for the whole panel, and reads the old choice of a scope until then', async () => {
   const timed = [group('1. Work', { ...task('1.1', true), busyMs: 60_000 }, task('1.2', false))]
   const logged = { ...archived('2026-12-17-logged', timed), busyMs: 60_000 }
   const shownTimes = (view: TestPanel) =>
     nodes(view).some((node) => node.key === 'changes-time-archive/2026-12-17-logged')
-  // "Two worktrees": the times shown among another scope's changes only.
+  // Times shown among the sample changes before it was one choice: shown still.
   let view = await mountWith([], [logged], {
+    persisted: { plugin: { memory: { scopes: { sample: { changes: {}, rowTimes: true } }, recent: ['sample'] } } },
+  })
+  await showTab(view, 'archived')
+  assert.deepEqual([shownTimes(view), view.find({ testId: 'changes-spent-info' })?.label], [true, 'Show costs'])
+  await done(view)
+  // Among another scope's changes only: hidden among the sample changes.
+  view = await mountWith([], [logged], {
     persisted: {
       plugin: {
         memory: {
@@ -915,15 +987,13 @@ test('remembers whether the times show across a hidden panel, for the changes of
   })
   await showTab(view, 'archived')
   assert.equal(shownTimes(view), false, 'hidden among the sample changes, where nobody showed them')
-  // "Hidden and shown again".
+  // "Hidden and shown again": a press chooses for the whole panel, kept as one value.
   await view.press({ testId: 'changes-spent-info' })
   assert.equal(shownTimes(view), true)
   view = await remount(view)
   await showTab(view, 'archived')
-  assert.deepEqual([shownTimes(view), view.find({ testId: 'changes-spent-info' })?.label], [true, 'Hide times'])
-  // The other scope's choice is still its own.
-  const memory = view.persisted.plugin?.memory as { scopes?: Record<string, { rowTimes?: boolean }> } | undefined
-  assert.equal(memory?.scopes?.['worktree:workspace-1']?.rowTimes, true)
+  assert.deepEqual([shownTimes(view), view.find({ testId: 'changes-spent-info' })?.label], [true, 'Show costs'])
+  assert.equal(view.persisted.plugin?.rowAmount, 'time')
   await done(view)
 })
 
@@ -944,7 +1014,7 @@ test('rounds the percentage in the progress row to a whole number, but never to 
   }
 })
 
-test('starts an archived change\'s progress row with its archive date and "Spent <1d" when it was archived the day it was created', async () => {
+test('starts an archived change\'s progress row with "<1d" when it was archived the day it was created, and its archive date in the middle', async () => {
   // "Less than a day". The date as Orca writes its own, without the year while it is the current one.
   const year = new Date().getFullYear()
   const name = `${year}-12-17-quick-fix`
@@ -955,7 +1025,8 @@ test('starts an archived change\'s progress row with its archive date and "Spent
   await showTab(view, 'archived')
   await showDetails(view, `archive/${name}`)
   assert.deepEqual(underLine(view, `archive/${name}`), [
-    ['Dec 17 · Spent <1d', 'muted'],
+    ['<1d', 'muted'],
+    ['Dec 17', 'muted'],
     ['1 · 100%', 'muted'],
   ])
   await done(view)
@@ -983,9 +1054,66 @@ test("adds the day an archived change was archived to its progress row only when
   for (const name of [`${year}-12-19-show-spent-times`, `${year}-12-19-tidy-up`, 'old-logged']) {
     await showDetails(view, `archive/${name}`)
   }
-  assert.deepEqual(underLine(view, `archive/${year}-12-19-show-spent-times`)[0], ['Dec 19 · Spent 1h 13m', 'muted'])
-  assert.deepEqual(underLine(view, `archive/${year}-12-19-tidy-up`)[0], ['Dec 19 → Dec 20 · Spent 1h 13m', 'muted'])
-  assert.deepEqual(underLine(view, 'archive/old-logged')[0], ['Spent 1h 13m', 'muted'])
+  const start = (key: string) => underLine(view, key).slice(0, 2)
+  assert.deepEqual(start(`archive/${year}-12-19-show-spent-times`), [
+    ['1h 13m', 'muted'],
+    ['Dec 19', 'muted'],
+  ])
+  assert.deepEqual(start(`archive/${year}-12-19-tidy-up`), [
+    ['1h 13m', 'muted'],
+    ['Dec 19 → Dec 20', 'muted'],
+  ])
+  assert.deepEqual(start('archive/old-logged'), [
+    ['1h 13m', 'muted'],
+    ['1 · 100%', 'muted'],
+  ])
+  await done(view)
+})
+
+test("starts a change's progress row with its time and cost, a dot apart, and an archived change's with its days in the middle", async () => {
+  const year = new Date().getFullYear()
+  const name = `${year}-12-19-show-spent-times`
+  const tidy = [group('1. Tidy', task('1.1', true))]
+  const view = await mountWith(
+    // An active change's row shows its cost too.
+    [{ ...change('add-notes', tidy), busyMs: 73 * 60_000, cost: 2 }],
+    [
+      { ...archived(name, tidy), busyMs: 73 * 60_000, cost: 12.345 },
+      // Without a cost, as when the rates can't price a request, its time alone.
+      { ...archived(`${year}-12-18-unpriced`, tidy), busyMs: 60_000 },
+    ]
+  )
+  await showDetails(view, 'add-notes')
+  assert.deepEqual(underLine(view, 'add-notes'), [
+    ['1h 13m · $2', 'muted'],
+    ['1 · 100%', 'muted'],
+  ])
+  await showTab(view, 'archived')
+  await showDetails(view, `archive/${name}`)
+  await showDetails(view, `archive/${year}-12-18-unpriced`)
+  // Its time and cost at the start, its days in the middle, and its count at the end, all muted.
+  assert.deepEqual(underLine(view, `archive/${name}`), [
+    ['1h 13m · $12', 'muted'],
+    ['Dec 19', 'muted'],
+    ['1 · 100%', 'muted'],
+  ])
+  // The two ends take equal shares of the row and the middle its own width, so it stands in the middle.
+  assert.deepEqual(
+    view
+      .findAll({ type: 'Box' })
+      .filter((item) => item.path.includes(`/changes-progress-archive/${name}/`))
+      .map(({ props }) => [props.grow, props.width, props.shrink, props.justify])
+      .slice(-3),
+    [
+      [true, 0, undefined, undefined],
+      [undefined, undefined, false, undefined],
+      [true, 0, undefined, 'end'],
+    ]
+  )
+  assert.deepEqual(underLine(view, `archive/${year}-12-18-unpriced`).slice(0, 2), [
+    ['1m 00s', 'muted'],
+    ['Dec 18', 'muted'],
+  ])
   await done(view)
 })
 
@@ -1009,9 +1137,9 @@ test("starts an archived change's progress row with its archive date alone witho
   ])
   // A name without a date: the count alone.
   assert.deepEqual(underLine(view, 'archive/old-experiment'), [['1 · 100%', 'muted']])
-  // A name without a date, but a time: it starts as an active change's does.
+  // A name without a date, but a time: the time alone.
   assert.deepEqual(underLine(view, 'archive/old-logged'), [
-    ['Spent 13m', 'muted'],
+    ['13m', 'muted'],
     ['1 · 100%', 'muted'],
   ])
   await done(view)
@@ -1467,8 +1595,8 @@ test("shows the sample changes' details as the spec's cases", async () => {
   assert.deepEqual(openGroups(view, 'update-readme'), [1])
   assert.deepEqual(strip(view, 'update-readme'), [
     ['Tasks', true, false],
-    ['Artifacts', false, false],
     ['Spent', false, true],
+    ['Artifacts', false, false],
   ])
   await view.press({ testId: 'changes-artifact-update-readme:artifacts' })
   assert.deepEqual(
