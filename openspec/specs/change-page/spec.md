@@ -149,7 +149,7 @@ While a change has a busy time, even with no task ticked in its log, an info but
 #### Scenario: Showing the times on a page
 - **GIVEN** the page of an active change whose group "1. Work" has tasks with 3 minutes 5 seconds of busy time added up, with 2 of its 3 tasks checked, and rows show nothing at their end
 - **WHEN** the person presses the button labeled "Show times" after "Spent"
-- **THEN** the group's row ends with "3m 05s · 2/3"
+- **THEN** the group's row ends with "3m · 2/3"
 - **AND** the button's accessible name reads "Show costs"
 
 #### Scenario: The same choice as the list's

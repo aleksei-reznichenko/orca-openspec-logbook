@@ -52,9 +52,10 @@ test('takes the busy time over any span', () => {
   assert.deepEqual(time({ ...open, busyMs: 0 }), { busyMs: 0 }, 'a log of a prompt alone')
 })
 
-test('writes a busy time as the report does, and marks a span as rough', () => {
+test('writes a busy time in whole minutes, and marks a span as rough', () => {
   assert.equal(changeTimeLabel({ busyMs: 73 * 60_000 }), '1h 13m')
-  assert.equal(changeTimeLabel({ busyMs: 125_000 }), '2m 05s')
+  assert.equal(changeTimeLabel({ busyMs: 125_000 }), '2m')
+  assert.equal(changeTimeLabel({ busyMs: 520_000 }), '9m')
   assert.equal(changeTimeLabel({ days: 3 }), '~3d')
   assert.equal(changeTimeLabel({ days: 0 }), '<1d')
 })

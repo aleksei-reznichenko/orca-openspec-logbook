@@ -212,6 +212,29 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}m`
 }
 
+/**
+ * A time span in whole minutes, as the rows of a tree end in one: under an hour, rounded to the nearest
+ * minute but never up to 60, as `formatDuration` rounds from ten minutes on, "2m" for 2m 05s; "<1m" under
+ * half a minute, and "0m" for no time at all; from an hour on, as `formatDuration` writes it, "1h 13m".
+ */
+export function minuteDuration(ms: number): string {
+  const seconds = Math.round(ms / 1000)
+  if (seconds === 0) return '0m'
+  if (seconds < 30) return '<1m'
+  if (seconds < 3600) return `${Math.min(59, Math.round(seconds / 60))}m`
+  return formatDuration(ms)
+}
+
+/**
+ * A busy time in whole hours, rounded to the nearest, as a dashboard's Spent cell shows it beside a cost:
+ * "14h" for 13h 55m. Only from 10h up, where the minutes it leaves out are 5% of the time at most; under
+ * that, `undefined`, as the time keeps its minutes.
+ */
+export function roundedHours(ms: number): string | undefined {
+  const seconds = Math.round(ms / 1000)
+  return seconds < 36_000 ? undefined : `${Math.round(seconds / 3600)}h`
+}
+
 /** What a part of a change's time breakdown spent: its working time, its requests' usage and their price. */
 export type TimingAmounts = {
   /** The working time of its lines in milliseconds (see `workingTimes`). */

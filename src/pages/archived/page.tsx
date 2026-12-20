@@ -1,6 +1,14 @@
 import type { OrcaNode } from 'orca'
 import { read } from 'orca'
-import { archiveListState, costTotal, isDone, panelData, spentTotal, taskCounts } from '../../entities/change'
+import {
+  archiveListState,
+  busyTotal,
+  costTotal,
+  isDone,
+  panelData,
+  spentTotal,
+  taskCounts,
+} from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
 import { countCell, dashboard, slot } from '../../shared/ui'
@@ -31,6 +39,7 @@ function archivedDashboard(changes: readonly Change[], state: ChangeListState): 
   const cells: DashboardCell[] = [
     spentCell({
       time: spent === '–' ? undefined : spent,
+      busyMs: busyTotal(changes),
       cost: costTotal(changes),
       infoKey: spent === '–' ? undefined : 'changes-spent-info',
       state,

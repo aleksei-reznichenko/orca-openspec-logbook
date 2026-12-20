@@ -16,6 +16,13 @@ const afterLine = slot / 2 - 1
 /** The height of a cell's heading, its 12px text's line: 16px. */
 const headingHeight = 16
 
+/**
+ * The least a wide cell takes of its row (see `DashboardCell.wide`): a third of the whole row, lines and
+ * spaces included, which leaves it about 40% of the cells' own room among three cells, and changes nothing
+ * among two, whose equal halves are wider.
+ */
+const wideShare = '33%'
+
 /** The info button after a cell's heading (see `dashboard`), outlined while `on`. */
 export type CellInfo = { key: string; label: string; onPress: () => void; on?: boolean }
 
@@ -24,9 +31,17 @@ export type CellAddition = { text: string; tone: Tone }
 
 /**
  * A dashboard's cell: a heading over its value, an info button after the heading and an addition at the
- * right end of the value when it has them (see `dashboard`).
+ * right end of the value when it has them (see `dashboard`). A `wide` cell takes more of the row than the
+ * others, for a value and an addition that need the room.
  */
-export type DashboardCell = { cell: string; heading: string; value: OrcaNode; info?: CellInfo; addition?: CellAddition }
+export type DashboardCell = {
+  cell: string
+  heading: string
+  value: OrcaNode
+  info?: CellInfo
+  addition?: CellAddition
+  wide?: boolean
+}
 
 /** A cell's addition (see `CellAddition`) of `text` in `tone`, to spread into the cell: none without `text`. */
 export function cellAddition(text: string | undefined, tone: Tone): Pick<DashboardCell, 'addition'> {
@@ -71,7 +86,9 @@ export function countCell(count: number, of: number): Pick<DashboardCell, 'value
  *
  * The cells are equally wide: each starts from nothing and takes an equal share of the row, whatever
  * its text, so the lines between them are evenly spaced and stay still while a value such as
- * "Updated" changes. A text too long for its cell ends in an ellipsis.
+ * "Updated" changes. A `wide` cell takes at least a third of the whole row (see `wideShare`), and the
+ * others share what is left equally; the lines still stay still, as the share doesn't follow the text.
+ * A text too long for its cell ends in an ellipsis.
  *
  * A line keeps 8px from the text before it, and the text after it starts half a `slot` from it, 11px
  * past its 1px (see `afterLine`). Each cell keeps 8px of space above and below its two lines of text,
@@ -90,9 +107,11 @@ export function countCell(count: number, of: number): Pick<DashboardCell, 'value
  * into the cell's padding above and below it, and every cell's value stays on one level.
  *
  * A cell with an `addition` ends its value's line with it: `addition.text` in 12px text of its tone, keyed
- * `<id>-dashboard-addition-<cell>`, at the right end of the cell, on the value's bottom line, 4px or more
- * after the value. The value keeps its width, and the addition ends in an ellipsis first when the cell is
- * too narrow for both.
+ * `<id>-dashboard-addition-<cell>`, at the right end of the cell, 4px or more after the value, on the
+ * value's baseline. Orca's rows line up their items' bottoms, not their baselines, so the 12px text is drawn
+ * inside a 16px Text of the same tone: its line is the value's, 24px tall with the baseline at the same
+ * height, and the two baselines meet whatever the font. The value keeps its width, and the addition ends in
+ * an ellipsis first when the cell is too narrow for both.
  *
  * With `inset`, the left offset, the row of cells starts `inset` px in, and its first cell has a line
  * before it as the others do, so that line can stand over a column of what comes below, such as the
@@ -129,7 +148,7 @@ export function dashboard({
       <Box key={`${id}-dashboard-cells`} direction="row" gap="none">
         {inset === undefined ? null : indent(inset)}
         <Box grow width={0} direction="row" gap="none" height={56}>
-          {cells.flatMap(({ cell, heading, value, info, addition }, index) => [
+          {cells.flatMap(({ cell, heading, value, info, addition, wide }, index) => [
             ...(index > 0 ? [spacer(`before-line-${cell}`, beforeLine)] : []),
             ...(index > 0 || inset !== undefined
               ? [
@@ -137,7 +156,14 @@ export function dashboard({
                   spacer(`after-line-${cell}`, afterLine),
                 ]
               : []),
-            <Box key={`${id}-dashboard-${cell}`} grow width={0} minWidth={0} paddingY="sm" gap="none">
+            <Box
+              key={`${id}-dashboard-${cell}`}
+              grow
+              width={0}
+              minWidth={wide ? wideShare : 0}
+              paddingY="sm"
+              gap="none"
+            >
               {info === undefined ? (
                 <Text size="xs" muted truncate>
                   {heading}
@@ -178,8 +204,10 @@ export function dashboard({
                     direction="row"
                     justify="end"
                   >
-                    <Text size="xs" tone={addition.tone} truncate>
-                      {addition.text}
+                    <Text size="md" tone={addition.tone} truncate>
+                      <Text size="xs" tone={addition.tone}>
+                        {addition.text}
+                      </Text>
                     </Text>
                   </Box>
                 </Box>

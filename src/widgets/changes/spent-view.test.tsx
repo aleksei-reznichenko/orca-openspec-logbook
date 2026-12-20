@@ -253,7 +253,7 @@ test('starts with the lines before the first phase, as "Before a phase", which h
     }
     const { view } = await mountTimed({ changes: [logged()], timings: { logged: early } })
     await showTime(view, 'logged', beat)
-    assert.equal(text(view, 'changes-phase-logged:1'), 'Before a phase 2m 00s')
+    assert.equal(text(view, 'changes-phase-logged:1'), 'Before a phase 2m')
     // Without items, it has nothing to open: its chevron is disabled, pointing right, whatever was chosen,
     // and the phases button leaves it out.
     const chevron = () => {
@@ -282,7 +282,7 @@ test('shows busy times with lines filled to their share, and the wall time last,
     assert.deepEqual([wall?.text, wall?.props.muted], ['Wall time', true], 'muted, with no mark')
     assert.deepEqual(amount(view, 'changes-phase-amount-logged:2'), ['24m', ['75% of the busy time', 75]])
     await view.press({ testId: 'changes-phase-chevron-logged:2' })
-    assert.deepEqual(amount(view, 'changes-time-amount-logged:2:1'), ['1m 54s', ['6% of the busy time', 6]])
+    assert.deepEqual(amount(view, 'changes-time-amount-logged:2:1'), ['2m', ['6% of the busy time', 6]])
     // Nothing after the amounts: no `end` (see `treeNode`), so their lines end at the right edge, in the
     // column of the groups' count lines, whose rows have none either.
     const parts = (key: string) => boxes(nodes(view).find((node) => node.key === key)?.children).length
@@ -339,7 +339,7 @@ test("fills a tiny share's line a little", async () => {
     }
     const { view } = await mountTimed({ changes: [{ ...logged(), busyMs: minutes(120) }], timings: { logged: long } })
     await showTime(view, 'logged', beat)
-    assert.deepEqual(amount(view, 'changes-phase-amount-logged:2'), ['4s', ['1% of the busy time', 1]])
+    assert.deepEqual(amount(view, 'changes-phase-amount-logged:2'), ['<1m', ['1% of the busy time', 1]])
   })
 })
 
@@ -369,7 +369,7 @@ test('shows a task item with its mark, number and first line, an artifact with a
       ['●', 'success'],
       ['1.1', 'muted'],
     ])
-    assert.equal(text(view, 'changes-time-item-logged:2:1'), '● 1.1 Add the rows of the Spent view 1m 54s')
+    assert.equal(text(view, 'changes-time-item-logged:2:1'), '● 1.1 Add the rows of the Spent view 2m')
     // Its mark says how it was written, "+" created, "~" edited, "◇" any other way, as the text after a dot does.
     assert.deepEqual(
       ['1:1', '1:2', '1:3'].map((at) => texts(`logged:${at}`)[0]),
@@ -381,11 +381,11 @@ test('shows a task item with its mark, number and first line, an artifact with a
     )
     assert.deepEqual(
       ['1:1', '1:2', '1:3'].map((at) => text(view, `changes-time-item-logged:${at}`)),
-      ['+ proposal.md · created 3m 00s', '~ design.md · edited 2m 00s', '◇ notes.md · moved 0s']
+      ['+ proposal.md · created 3m', '~ design.md · edited 2m', '◇ notes.md · moved 0m']
     )
-    assert.equal(text(view, 'changes-time-item-logged:2:4'), 'After the last of these 1m 11s')
+    assert.equal(text(view, 'changes-time-item-logged:2:4'), 'After the last of these 1m')
     assert.deepEqual(texts('logged:2:4')[0], ['After the last of these', 'muted'], 'muted, with no mark')
-    assert.deepEqual(amount(view, 'changes-time-amount-logged:2:4'), ['1m 11s', ['4% of the busy time', 4]])
+    assert.deepEqual(amount(view, 'changes-time-amount-logged:2:4'), ['1m', ['4% of the busy time', 4]])
     // Task 1.3, ticked with 1.2: "with 1.2", muted, and no line.
     assert.deepEqual(amount(view, 'changes-time-amount-logged:2:3'), ['with 1.2', null])
   })

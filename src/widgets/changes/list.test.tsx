@@ -798,7 +798,7 @@ test('groups archived changes by month, each run under a divider with its month 
   // up after another; the month alone without a logged change.
   assert.deepEqual(
     ['2026-12', '2026-01', '2025-12', '2025-13', 'none'].map((month) => text(view, `changes-month-${month}`)),
-    ['Dec 2026 · 1h 02m · $13', 'Jan 2026 · 1m 00s', 'Dec 2025', '2025-13', 'No date']
+    ['Dec 2026 · 1h 02m · $13', 'Jan 2026 · 1m', 'Dec 2025', '2025-13', 'No date']
   )
   // A row's height: muted 12px words between two lines that grow to fill the rest of it.
   const divider = nodes(view).find((node) => node.key === 'changes-month-2026-12')

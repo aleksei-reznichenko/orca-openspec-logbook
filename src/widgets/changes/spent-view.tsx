@@ -3,7 +3,7 @@ import { IconButton, read } from 'orca'
 import type { RowAmount, TimeMeasure } from '../../entities/change'
 import { changeKey, noteSpentView, timingOf } from '../../entities/change'
 import type { Change, TimingAmounts, TimingBreakdown, TimingItem, TimingPhase, TimingUse } from '../../shared/openspec'
-import { costText, formatDuration } from '../../shared/openspec'
+import { costText, minuteDuration } from '../../shared/openspec'
 import { childInset, mutedLine, progressPercent, shareBadge, slot, treeNode } from '../../shared/ui'
 import type { ChangeListState } from './state'
 import { choosePhase, choosePhaseStates } from './state'
@@ -99,7 +99,7 @@ function amountBadge({
   const percent = progressPercent(share, 1)
   return shareBadge({
     key,
-    text: shareOnly ? shareText(part, percent) : measure === 'busy' ? formatDuration(amount) : costText(amount),
+    text: shareOnly ? shareText(part, percent) : measure === 'busy' ? minuteDuration(amount) : costText(amount),
     share,
     label: `${percent}% of the ${what}`,
   })
@@ -258,7 +258,7 @@ export function spentView({
     lead: { mark: { kind: 'blank' } },
     prefix: 'Wall time',
     text: '',
-    trailing: shareBadge({ key: `${id}-wall-amount-${key}`, text: formatDuration(breakdown.wallMs) }),
+    trailing: shareBadge({ key: `${id}-wall-amount-${key}`, text: minuteDuration(breakdown.wallMs) }),
   })
   return [...breakdown.phases.flatMap((phase, index) => phaseNode(phase, index + 1)), ...wall]
 }

@@ -1,14 +1,15 @@
 import type { Change } from '../../shared/openspec'
-import { costText, formatDuration, isCalendarDate, splitArchiveName } from '../../shared/openspec'
+import { costText, isCalendarDate, minuteDuration, splitArchiveName } from '../../shared/openspec'
 import type { ChangeTime } from './time'
 import { changeTime } from './time'
 
 /**
- * A change's time in words (see `changeTime`): a busy time as `pnpm run timing` writes it, such as
- * "1h 13m", and a rough span marked as one, "~3d", or "<1d" under a whole day.
+ * A change's time in words (see `changeTime`): a busy time in whole minutes, as the panel writes every
+ * one (see `minuteDuration`), such as "8m" or "1h 13m", and a rough span marked as one, "~3d", or "<1d"
+ * under a whole day.
  */
 export function changeTimeLabel(time: ChangeTime): string {
-  if ('busyMs' in time) return formatDuration(time.busyMs)
+  if ('busyMs' in time) return minuteDuration(time.busyMs)
   return time.days === 0 ? '<1d' : `~${time.days}d`
 }
 
@@ -63,13 +64,21 @@ function archiveDayText({ folder, day, other, time }: ArchiveDays, withTime: boo
 }
 
 /**
- * The busy times of `changes` added up, as `pnpm run timing` writes one (see `formatDuration`), such as
- * "4h 26m", or "–" when none has a timing log. Only changes with a log count: the rough span in days
- * that the others show can't be added to a busy time.
+ * The busy times of `changes` added up in milliseconds, or `undefined` when none has a timing log. Only
+ * changes with a log count: the rough span in days that the others show can't be added to a busy time.
+ */
+export function busyTotal(changes: readonly Change[]): number | undefined {
+  const logged = changes.flatMap(({ busyMs }) => (busyMs === undefined ? [] : [busyMs]))
+  return logged.length === 0 ? undefined : logged.reduce((sum, ms) => sum + ms, 0)
+}
+
+/**
+ * The busy times of `changes` added up (see `busyTotal`), in whole minutes (see `minuteDuration`), such
+ * as "4h 26m", or "–" when none has a timing log.
  */
 export function spentTotal(changes: readonly Change[]): string {
-  const logged = changes.flatMap(({ busyMs }) => (busyMs === undefined ? [] : [busyMs]))
-  return logged.length === 0 ? '–' : formatDuration(logged.reduce((sum, ms) => sum + ms, 0))
+  const total = busyTotal(changes)
+  return total === undefined ? '–' : minuteDuration(total)
 }
 
 /**

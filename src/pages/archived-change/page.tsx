@@ -55,6 +55,7 @@ function archivedChangeDashboard(change: Change, state: ChangeListState): OrcaNo
     // whose log ticked no task would leave its page on whatever was chosen elsewhere.
     spentCell({
       time: changeTimeText(change),
+      busyMs: change.busyMs,
       cost: change.cost === undefined ? undefined : costText(change.cost),
       infoKey: change.busyMs === undefined ? undefined : 'change-page-spent-info',
       state,
