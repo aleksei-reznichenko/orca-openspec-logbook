@@ -1,5 +1,6 @@
 {
   "name": "openspec-logbook",
+  "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@12.30.1",
   "scripts": {
@@ -14,10 +15,14 @@
     "check": "orca plugin check .",
     "validate": "orca plugin validate .",
     "timing": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/openspec-timing.mjs",
-    "timing:rebuild": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/openspec-timing-rebuild.mjs"
+    "timing:rebuild": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/openspec-timing-rebuild.mjs",
+    "changeset": "changeset",
+    "release:version": "changeset version && node scripts/sync-version.mjs",
+    "release:check": "node scripts/sync-version.mjs --check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@changesets/cli": "3.2.0",
     "@dvashim/biome-config": "1.23.0",
     "typescript": "7.1.2"
   }
