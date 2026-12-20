@@ -462,7 +462,7 @@ A change's progress row SHALL start, under its line, with the change's time, mut
 #### Scenario: Short spans of work
 - **GIVEN** changes with 37 seconds, 125 seconds and 13 minutes of busy time, whose requests can't be priced
 - **WHEN** the person shows their details
-- **THEN** their progress rows start with "37s", "2m 05s" and "13m"
+- **THEN** their progress rows start with "1m", "2m" and "13m"
 
 #### Scenario: No log
 - **GIVEN** a change with no busy time and a rough span of 3 days
@@ -477,7 +477,7 @@ A change's progress row SHALL start, under its line, with the change's time, mut
 #### Scenario: Every task checked
 - **GIVEN** a change with 16 of its 16 tasks checked and 2 minutes 5 seconds of busy time, costing $0.36
 - **WHEN** the person shows its details
-- **THEN** "16 · 100%" and "2m 05s · $0.36" are both muted
+- **THEN** "16 · 100%" and "2m · $0.36" are both muted
 
 #### Scenario: No time at all
 - **GIVEN** a change with 2 of its 11 tasks checked, no timing log and no creation date
@@ -490,7 +490,7 @@ An archived change's progress row SHALL show its archive date, written as "Archi
 #### Scenario: Date and time
 - **GIVEN** the year is 2026, and an archived change in the folder `2026-12-11-show-change-time` with 4 minutes 50 seconds of busy time, costing $1.35
 - **WHEN** the person shows its details in the Archived tab
-- **THEN** its progress row reads "4m 50s · $1" at the start and "Dec 11" in the middle
+- **THEN** its progress row reads "5m · $1" at the start and "Dec 11" in the middle
 
 #### Scenario: No time
 - **GIVEN** the year is 2026, and an archived change in the folder `2026-12-11-tidy-up` with no timing log and no creation date
@@ -872,9 +872,9 @@ While rows show busy times, a change's row with a busy time SHALL show it before
 #### Scenario: A change, a group and a task
 - **GIVEN** the times show, and an archived change with 3 minutes 5 seconds of busy time and 2 of its 4 tasks checked, whose details show a group "1. Work" with 2 of 3 tasks checked, of which task 1.1 has 1 minute and task 1.2 2 minutes 5 seconds of busy time
 - **WHEN** its group is open
-- **THEN** the change's row ends with "3m 05s · 2/4"
-- **AND** the group's row ends with "3m 05s · 2/3"
-- **AND** task 1.1's row ends with "1m 00s", task 1.2's with "2m 05s", and task 1.3's with no time
+- **THEN** the change's row ends with "3m · 2/4"
+- **AND** the group's row ends with "3m · 2/3"
+- **AND** task 1.1's row ends with "1m", task 1.2's with "2m", and task 1.3's with no time
 - **AND** every time is muted
 
 #### Scenario: A change without a log
@@ -893,7 +893,7 @@ While rows show times or costs, a task whose details show SHALL end its full tex
 #### Scenario: A task's details
 - **GIVEN** the times show, and task 1.1 has 1 minute 25 seconds of busy time and the text "Draw the change list. Verify that it shows in Orca."
 - **WHEN** the person shows task 1.1's details
-- **THEN** its full text ends with "Verify that it shows in Orca. · 1m 25s", " · 1m 25s" muted
+- **THEN** its full text ends with "Verify that it shows in Orca. · 1m", " · 1m" muted
 - **AND** no time shows before its details expander
 
 #### Scenario: Wrapping
@@ -1086,7 +1086,7 @@ While rows show times or costs at their end, each phase and item row SHALL end w
 - **GIVEN** a change with 32 minutes of busy time, whose apply phase took 24 minutes and whose task 1.1 took 1 minute 54 seconds
 - **WHEN** its Spent view shows busy times, with apply open
 - **THEN** the "Apply" row ends with "24m" and a line filled to 75%
-- **AND** task 1.1's row ends with "1m 54s" and a line filled to 6%
+- **AND** task 1.1's row ends with "2m" and a line filled to 6%
 
 #### Scenario: Costs
 - **GIVEN** a change costing $17.27, whose apply phase cost $13.36
@@ -1120,7 +1120,7 @@ An item that ticks a task SHALL show the done mark, the task's number, muted, an
 #### Scenario: Time after the last item
 - **GIVEN** an apply phase with 1 minute 11 seconds of busy time after its last task was ticked, and rows showing busy times
 - **WHEN** the phase is open
-- **THEN** its last row reads "After the last of these", muted, and ends with "1m 11s"
+- **THEN** its last row reads "After the last of these", muted, and ends with "1m"
 
 #### Scenario: Ticked in the same edit
 - **GIVEN** an apply phase whose tasks 1.2 and 1.3 were ticked in one edit, and rows showing busy times
@@ -1269,7 +1269,7 @@ Wherever the panel shows a cost, it SHALL write it as "$" and the dollars: whole
 - **THEN** they read "$0.50", "$0.99", "$1", "$1", "$2", "$12" and "$341"
 
 ### Requirement: Spent cell by what rows show
-A dashboard's "Spent" cell SHALL follow what rows show at their end (see "Times button in a list's Spent cell"). While they show nothing, it SHALL read "Spent" over the time, with the cost, when there is one, small and in the success color at the cell's right end. While they show busy times, it SHALL read "Busy" over the time alone, and while they show costs, "Cost" over the cost alone, or "–" without one. A cell without the button SHALL read "Spent", whatever rows show.
+A dashboard's "Spent" cell SHALL follow what rows show at their end (see "Times button in a list's Spent cell"). While they show nothing, it SHALL read "Spent" over the time, with the cost, when there is one, small and in the success color at the cell's right end, on the time's baseline. While they show busy times, it SHALL read "Busy" over the time alone, and while they show costs, "Cost" over the cost alone, or "–" without one. A cell without the button SHALL read "Spent", whatever rows show.
 
 #### Scenario: Time and cost
 - **GIVEN** the Archived tab lists changes with 4 hours 26 minutes of busy time costing $12.35, and rows show nothing at their end
@@ -1280,6 +1280,7 @@ A dashboard's "Spent" cell SHALL follow what rows show at their end (see "Times 
 - **GIVEN** the same changes, and rows show busy times
 - **WHEN** the Archived tab is shown
 - **THEN** its first cell shows "4h 26m" under "Busy", with no cost
+
 
 #### Scenario: Costs
 - **GIVEN** the same changes, and rows show costs
@@ -1300,6 +1301,22 @@ A dashboard's "Spent" cell SHALL follow what rows show at their end (see "Times 
 - **GIVEN** a panel too narrow for the time and the cost in the Spent cell
 - **WHEN** the Archived tab is shown
 - **THEN** the time keeps its width and the cost ends in an ellipsis
+
+### Requirement: Long times in the Spent cell
+Under "Spent", a dashboard's "Spent" cell SHALL show a busy time of 10 hours or more in whole hours, rounded to the nearest, after a small muted "≈", such as "≈14h"; under "Busy" it SHALL keep its minutes. Under "Spent", with a cost and a busy time of an hour or more, the cell SHALL take at least a third of the dashboard's row, the other cells sharing the rest equally; otherwise every cell SHALL take an equal share.
+
+#### Scenario: A long time, rounded
+- **GIVEN** the Archived tab lists changes with 13 hours 55 minutes of busy time costing $374, and rows show nothing at their end
+- **WHEN** it is shown
+- **THEN** its first cell shows "≈14h" under "Spent", "≈" small and muted, and "$374" at its right end
+- **AND** the cell takes at least a third of the dashboard's row
+- **WHEN** rows show busy times
+- **THEN** the cell shows "13h 55m" under "Busy", and takes an equal share of the row
+
+#### Scenario: A short time and a cost
+- **GIVEN** the Active tab lists changes with 13 minutes of busy time costing $6, and rows show nothing at their end
+- **WHEN** it is shown
+- **THEN** its first cell shows "13m" under "Spent" and "$6" at its right end, and takes an equal share of the row
 
 ### Requirement: Dashboard counts
 A list dashboard's "Changes" and "Tasks", and a change dashboard's "Tasks", SHALL count as a change's row counts its tasks: the number alone, in the default color, once every one is done, else `<done>/<total>` in the warning color, with "+" and the number left at the cell's right end, small and in the danger color. A count of nothing SHALL read "0".
@@ -1416,12 +1433,12 @@ A change's Spent view SHALL end with a row for its wall time (see panel-data's "
 - **THEN** its last row reads "Wall time" and ends with "59m"
 
 ### Requirement: Times in words
-A busy time (see panel-data's "A change's busy time") SHALL read in whole seconds under a minute, minutes and two-digit seconds under ten minutes, whole minutes under an hour, and hours and two-digit minutes from an hour on. A rough span (see panel-data's "A change's rough span") SHALL read "~<days>d", or "<1d" under a whole day.
+A busy time (see panel-data's "A change's busy time") SHALL read in whole minutes, with no seconds: "<1m" under half a minute, the minutes rounded to the nearest under an hour, but never to 60, and hours and two-digit minutes from an hour on. A rough span (see panel-data's "A change's rough span") SHALL read "~<days>d", or "<1d" under a whole day.
 
 #### Scenario: Busy times
-- **GIVEN** busy times of 37 seconds, 125 seconds, 13 minutes and 73 minutes
+- **GIVEN** busy times of 20 seconds, 37 seconds, 125 seconds, 13 minutes, 59 minutes 50 seconds and 73 minutes
 - **WHEN** the panel shows them
-- **THEN** they read "37s", "2m 05s", "13m" and "1h 13m"
+- **THEN** they read "<1m", "1m", "2m", "13m", "59m" and "1h 13m"
 
 #### Scenario: Rough spans
 - **GIVEN** rough spans of 3 days and of less than a day
