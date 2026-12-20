@@ -1,8 +1,9 @@
 import { assert, test } from 'orca/testing'
 import { splitArchiveName } from '../../shared/openspec'
 import { pinTimeZone } from '../../testing'
+import { changeKey } from './keys'
 import { changeTimeText, progressStartText } from './labels'
-import { sampleArchivedChanges, sampleChanges } from './samples'
+import { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
 
 // Archive times are read in a known zone (see `pinTimeZone`).
 pinTimeZone()
@@ -100,4 +101,41 @@ test("one archived sample change was archived on the day after its folder's date
       ['2026-12-08-note-panel-limits', 'Dec 8', 'Dec 8'],
     ]
   )
+})
+
+test("every sample change's time breakdown adds up to its busy time and its tasks' times", () => {
+  const all = [...sampleChanges, ...sampleArchivedChanges]
+  const timed = all.filter((change) => change.busyMs !== undefined).map(changeKey)
+  assert.deepEqual(Object.keys(sampleTimings).sort(), timed.sort(), 'one for each sample change with a busy time')
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.0005
+  for (const [key, breakdown] of Object.entries(sampleTimings)) {
+    const change = all.find((item) => changeKey(item) === key)
+    assert.equal(breakdown.ms, change?.busyMs, `${key}: total`)
+    assert.equal(
+      breakdown.phases.reduce((sum, phase) => sum + phase.ms, 0),
+      breakdown.ms,
+      `${key}: phases`
+    )
+    for (const phase of breakdown.phases) {
+      if (phase.items.length === 0) continue
+      assert.equal(
+        phase.items.reduce((sum, item) => sum + item.ms, 0),
+        phase.ms,
+        `${key}: ${phase.phase}'s items`
+      )
+      if (phase.cost !== undefined) {
+        const cost = phase.items.reduce((sum, item) => sum + (item.cost ?? 0), 0)
+        assert.ok(near(cost, phase.cost), `${key}: ${phase.phase}'s costs, ${cost} for ${phase.cost}`)
+      }
+    }
+    if (breakdown.cost !== undefined) {
+      const cost = breakdown.phases.reduce((sum, phase) => sum + (phase.cost ?? 0), 0)
+      assert.ok(near(cost, breakdown.cost), `${key}: costs, ${cost} for ${breakdown.cost}`)
+    }
+    // Each task item's time is its task's.
+    const tasks = new Map(change?.taskGroups.flatMap((group) => group.tasks.map((task) => [task.id, task.busyMs])))
+    for (const item of breakdown.phases.flatMap((phase) => phase.items)) {
+      if (item.kind === 'task') assert.equal(item.ms, tasks.get(item.id), `${key}: task ${item.id}`)
+    }
+  }
 })

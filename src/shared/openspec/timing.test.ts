@@ -1,5 +1,15 @@
 import { assert, test } from 'orca/testing'
-import { archiveTime, busyTime, formatDuration, itemEnds, readTimingLog, taskTimes, workingTimes } from './timing'
+import { costOf } from './rates'
+import {
+  archiveTime,
+  busyTime,
+  formatDuration,
+  itemEnds,
+  readTimingLog,
+  taskTimes,
+  timingBreakdown,
+  workingTimes,
+} from './timing'
 
 /** A log of `[time, session, kind, more]` lines, the times as `HH:MM` on one day and `more` a line's other fields. */
 function log(...events: [string, string, string, Record<string, unknown>?][]): string {
@@ -280,4 +290,188 @@ test('gives no archive time for a log without a timed event, passing over lines 
   assert.equal(archiveTime(['not json', JSON.stringify({ t: 'yesterday', s: 'a', e: 'phase' })].join('\n')), undefined)
   const unreadable = ['not json', archivePhase('09:00'), '42'].join('\n')
   assert.equal(archiveTime(unreadable), at('09:00'))
+})
+
+// panel-data, "A change's time breakdown", "A change's wall time" and "A change's cost"
+
+/** A breakdown of `text` priced by the rates table. */
+const breakdown = (text: string) => timingBreakdown(readTimingLog(text), costOf)
+/** A breakdown's phases and their items, without usage or costs: each phase's name, time and items. */
+const shape = (text: string) =>
+  breakdown(text)?.phases.map(({ phase, ms, items }) => ({
+    phase,
+    ms,
+    items: items.map(({ use: _use, cost: _cost, ...item }) => item),
+  }))
+/** A line's fields when it records `count` output tokens on `model`. */
+const tokens = (count: number, model = 'claude-opus-5-5', more: Record<string, unknown> = {}) => ({
+  use: [{ model, req: 1, out: count, ...more }],
+})
+
+test('splits a change by phase and item', () => {
+  const text = log(
+    ['10:00', 'a', 'prompt', spent(0)],
+    ['10:01', 'a', 'phase', { phase: 'explore', ...spent(0) }],
+    ['10:04', 'a', 'artifact', { file: 'proposal.md', op: 'created', ...spent(3) }],
+    ['10:05', 'a', 'phase', { phase: 'apply', ...spent(0) }],
+    ['10:09', 'a', 'task', { id: '1.1', done: true, ...spent(4) }],
+    ['10:10', 'a', 'stop', spent(1)]
+  )
+  assert.deepEqual(shape(text), [
+    { phase: undefined, ms: 0, items: [] },
+    {
+      phase: 'explore',
+      ms: minutes(3),
+      items: [{ kind: 'artifact', file: 'proposal.md', op: 'created', ms: minutes(3) }],
+    },
+    {
+      phase: 'apply',
+      ms: minutes(5),
+      items: [
+        { kind: 'task', id: '1.1', ms: minutes(4) },
+        { kind: 'rest', ms: minutes(1) },
+      ],
+    },
+  ])
+  assert.equal(breakdown(text)?.current, 'apply')
+})
+
+test('leaves out the phase before the first when the log starts with a phase line', () => {
+  const text = log(
+    ['10:00', 'a', 'phase', { phase: 'apply', ...spent(0) }],
+    ['10:01', 'a', 'prompt', spent(0)],
+    ['10:04', 'a', 'stop', spent(3)]
+  )
+  assert.deepEqual(
+    breakdown(text)?.phases.map(({ phase, ms }) => ({ phase, ms })),
+    [{ phase: 'apply', ms: minutes(3) }]
+  )
+})
+
+test('adds a phase started again to its first span, in its first place', () => {
+  const text = log(
+    ['10:00', 'a', 'phase', { phase: 'apply', ...spent(0) }],
+    ['10:01', 'a', 'prompt', spent(0)],
+    ['10:05', 'a', 'stop', spent(4)],
+    ['10:06', 'a', 'phase', { phase: 'verify', ...spent(0) }],
+    ['10:08', 'a', 'stop', spent(2)],
+    ['10:09', 'a', 'phase', { phase: 'apply', ...spent(0) }],
+    ['10:15', 'a', 'stop', spent(6)]
+  )
+  assert.deepEqual(
+    breakdown(text)?.phases.map(({ phase, ms, wallMs }) => ({ phase, ms, wallMs })),
+    [
+      { phase: 'apply', ms: minutes(10), wallMs: minutes(12) },
+      { phase: 'verify', ms: minutes(2), wallMs: minutes(3) },
+    ]
+  )
+  assert.equal(breakdown(text)?.current, 'apply')
+})
+
+test('keeps the lines before the first phase in a phase without a name', () => {
+  const text = log(
+    ['10:00', 'a', 'prompt', spent(0)],
+    ['10:02', 'a', 'stop', spent(2)],
+    ['10:05', 'a', 'phase', { phase: 'explore', ...spent(0) }],
+    ['10:06', 'a', 'stop', spent(1)]
+  )
+  assert.deepEqual(
+    breakdown(text)?.phases.map(({ phase, ms }) => ({ phase, ms })),
+    [
+      { phase: undefined, ms: minutes(2) },
+      { phase: 'explore', ms: minutes(1) },
+    ]
+  )
+})
+
+test('names the task ticked in the same edit before a task with no time of its own', () => {
+  const text = log(
+    ['10:00', 'a', 'phase', { phase: 'apply', ...spent(0) }],
+    ['10:01', 'a', 'prompt', spent(0)],
+    ['10:07', 'a', 'task', { id: '1.2', done: true, ...spent(6) }],
+    ['10:07', 'a', 'task', { id: '1.3', done: true, ...spent(0) }]
+  )
+  assert.deepEqual(shape(text)?.[0]?.items, [
+    { kind: 'task', id: '1.2', ms: minutes(6) },
+    { kind: 'task', id: '1.3', with: '1.2', ms: 0 },
+  ])
+})
+
+test('shows no rest under a second, nor in a phase without items', () => {
+  const text = log(
+    ['10:00', 'a', 'phase', { phase: 'apply', ...spent(0) }],
+    ['10:01', 'a', 'prompt', spent(0)],
+    ['10:05', 'a', 'task', { id: '1.1', done: true, ...spent(4) }],
+    ['10:06', 'a', 'stop', { ms: 999 }],
+    ['10:07', 'a', 'phase', { phase: 'verify', ...spent(0) }],
+    ['10:09', 'a', 'stop', spent(2)]
+  )
+  assert.deepEqual(
+    shape(text)?.map(({ phase, items }) => ({ phase, items: items.map((item) => item.kind) })),
+    [
+      { phase: 'apply', items: ['task'] },
+      { phase: 'verify', items: [] },
+    ]
+  )
+})
+
+test("gives a change's wall time from its log's first line to its last", () => {
+  const text = log(['12:24', 'a', 'prompt', spent(0)], ['13:23', 'a', 'stop', spent(30)])
+  assert.equal(breakdown(text)?.wallMs, minutes(59))
+})
+
+test('prices the tokens its lines record', () => {
+  const text = log(
+    ['10:00', 'a', 'phase', { phase: 'apply', ...spent(0) }],
+    ['10:01', 'a', 'prompt', spent(0)],
+    ['10:05', 'a', 'stop', { ...spent(4), ...tokens(1_000_000) }]
+  )
+  const result = breakdown(text)
+  assert.equal(result?.cost, 20)
+  assert.equal(result?.phases[0]?.cost, 20)
+  assert.equal(result?.pricedCost, 20)
+  assert.equal(result?.anyPriced, true)
+})
+
+test('gives no cost to a part, nor to the change, with a request on a model the rates do not list', () => {
+  const text = log(
+    ['10:00', 'a', 'phase', { phase: 'explore', ...spent(0) }],
+    ['10:01', 'a', 'prompt', spent(0)],
+    ['10:05', 'a', 'stop', { ...spent(4), ...tokens(1_000_000) }],
+    ['10:06', 'a', 'phase', { phase: 'verify', ...spent(0) }],
+    ['10:08', 'a', 'stop', { ...spent(2), ...tokens(1_000, 'some-other-model') }]
+  )
+  const result = breakdown(text)
+  assert.equal(result?.phases[0]?.cost, 20)
+  assert.equal(result?.phases[1]?.cost, undefined)
+  assert.equal(result?.cost, undefined)
+  assert.equal(result?.pricedCost, 20)
+})
+
+test('gives no cost to an item with a request in fast mode', () => {
+  const text = log(
+    ['10:00', 'a', 'phase', { phase: 'apply', ...spent(0) }],
+    ['10:01', 'a', 'prompt', spent(0)],
+    ['10:05', 'a', 'task', { id: '1.1', done: true, ...spent(4), ...tokens(1_000, 'claude-opus-5-5', { fast: true }) }],
+    ['10:07', 'a', 'task', { id: '1.2', done: true, ...spent(2), ...tokens(1_000_000) }]
+  )
+  const items = breakdown(text)?.phases[0]?.items
+  assert.equal(items?.[0]?.cost, undefined)
+  assert.equal(items?.[1]?.cost, 20)
+})
+
+test('gives no costs at all when no request can be priced', () => {
+  const text = log(
+    ['10:00', 'a', 'phase', { phase: 'apply', ...spent(0) }],
+    ['10:01', 'a', 'prompt', spent(0)],
+    ['10:05', 'a', 'stop', spent(4)]
+  )
+  const result = breakdown(text)
+  assert.equal(result?.anyPriced, false)
+  assert.equal(result?.cost, undefined)
+  assert.equal(result?.phases[0]?.cost, undefined)
+})
+
+test('gives no breakdown for a log without events', () => {
+  assert.equal(breakdown('not json'), undefined)
 })

@@ -1,5 +1,24 @@
 export type { ArtifactStatus, Change, Task, TaskGroup } from './change'
 export { isCalendarDate, splitArchiveName } from './change'
-export type { ArchiveAnswer, ChangesAnswer } from './protocol'
-export type { TimingEvent, TimingUse } from './timing'
-export { archiveTime, busyTime, formatDuration, readTimingLog, taskTimes, workingTimes } from './timing'
+export type { ArchiveAnswer, ChangesAnswer, TimingAnswer } from './protocol'
+export type { PricedRow, Rate } from './rates'
+export { costOf, rates } from './rates'
+export type {
+  Price,
+  TimingAmounts,
+  TimingBreakdown,
+  TimingEvent,
+  TimingItem,
+  TimingItemKind,
+  TimingPhase,
+  TimingUse,
+} from './timing'
+export {
+  archiveTime,
+  busyTime,
+  formatDuration,
+  readTimingLog,
+  taskTimes,
+  timingBreakdown,
+  workingTimes,
+} from './timing'

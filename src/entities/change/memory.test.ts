@@ -6,6 +6,7 @@ import {
   panelMemory,
   rememberChange,
   rememberedScopes,
+  rememberMeasure,
   shownMemory,
   shownScope,
 } from './memory'
@@ -101,4 +102,28 @@ test(`remembers the ${rememberedScopes} scopes written last, and forgets the one
   rememberChange('add-data-worker', () => ({ view: 'tasks' }))
   assert.equal(read(panelMemory).recent[0], 'worktree:wt-1')
   assert.equal(read(panelMemory).recent.length, rememberedScopes)
+})
+
+test("remembers a change's phase choices with its other choices, and forgets them with it", () => {
+  reset()
+  rememberChange('add-data-worker', () => ({ phases: { explore: true, apply: false } }))
+  rememberChange('update-readme', () => ({ phases: {} }))
+  assert.deepEqual(
+    read(shownMemory).changes,
+    { 'add-data-worker': { phases: { explore: true, apply: false } } },
+    'none: gone'
+  )
+  forgetGone({ found: [], archived: false })
+  assert.deepEqual(read(shownMemory).changes, {})
+})
+
+test('remembers the measure the Time views show for each scope', () => {
+  reset()
+  rememberMeasure('cost')
+  assert.equal(read(shownMemory).measure, 'cost')
+  set(dataSource, 'worktree')
+  set(focusedWorktree, { id: 'wt-1', branch: 'main' })
+  assert.equal(read(shownMemory).measure, undefined, 'another scope: none chosen yet')
+  set(dataSource, 'sample')
+  assert.equal(read(shownMemory).measure, 'cost')
 })

@@ -53,7 +53,11 @@ export function countBadge({ key, checked, total }: { key: string; checked: numb
   return (
     <Box key={key} direction="row" align="center" gap="sm" shrink={false}>
       {countText(checked, total)}
-      {progressLine(checked, total, { width: slot })}
+      {progressLine({
+        percent: progressPercent(checked, total),
+        label: tasksLabel(checked, total),
+        size: { width: slot },
+      })}
     </Box>
   )
 }
@@ -70,16 +74,23 @@ export function progressPercent(checked: number, total: number): number {
 }
 
 /**
- * A progress line sized by `size`, 8px tall: once any task is checked, Orca's Progress, its white
- * fill on a muted grey track with no border, named "<checked> of <total> tasks done" for screen
- * readers; before then, a plain box of muted background, darker than Progress's track, because
- * Progress leaves a white hairline at the left end of an empty track, where its hidden fill meets
- * the rounded edge. A full line stays white, as the count beside it turns: no box can draw an
- * even, clear green this tall, as a green background is only a faint tint, and green borders
- * nested to fill the height leave uneven seams at a fractional zoom.
+ * A progress line sized by `size`, 8px tall, filled to `percent` (see `progressPercent`): above 0, Orca's
+ * Progress, its white fill on a muted grey track with no border, named `label` for screen readers; at 0,
+ * a plain box of muted background, darker than Progress's track, because Progress leaves a white
+ * hairline at the left end of an empty track, where its hidden fill meets the rounded edge. A full line
+ * stays white, as the count beside it turns: no box can draw an even, clear green this tall, as a green
+ * background is only a faint tint, and green borders nested to fill the height leave uneven seams at a
+ * fractional zoom.
  */
-function progressLine(checked: number, total: number, size: Pick<BoxProps, 'width' | 'grow'>): OrcaNode {
-  const percent = progressPercent(checked, total)
+function progressLine({
+  percent,
+  label,
+  size,
+}: {
+  percent: number
+  label: string
+  size: Pick<BoxProps, 'width' | 'grow'>
+}): OrcaNode {
   if (percent === 0) {
     return (
       <Box
@@ -94,7 +105,44 @@ function progressLine(checked: number, total: number, size: Pick<BoxProps, 'widt
   }
   return (
     <Box grow={size.grow} width={size.width} shrink={false}>
-      <Progress label={`${checked} of ${total} tasks done`} labelHidden value={percent} />
+      <Progress label={label} labelHidden value={percent} />
+    </Box>
+  )
+}
+
+/** A line's accessible name for `checked` of `total` tasks: "<checked> of <total> tasks done". */
+function tasksLabel(checked: number, total: number): string {
+  return `${checked} of ${total} tasks done`
+}
+
+/**
+ * An amount keyed `key` with its share of a whole, laid out as a count is (see `countBadge`): `text` in
+ * muted 12px text, then, 8px on, a progress line as wide as a task's details expander filled to `share`, a
+ * fraction of 1, by the rule of a count's line (see `progressPercent`), and named `label` for screen
+ * readers. Without a `share`, the text alone, and the line's place left empty, so the text still ends
+ * where the others do.
+ */
+export function shareBadge({
+  key,
+  text,
+  share,
+  label = '',
+}: {
+  key: string
+  text: string
+  share?: number
+  label?: string
+}): OrcaNode {
+  return (
+    <Box key={key} direction="row" align="center" gap="sm" shrink={false}>
+      <Text size="xs" muted>
+        {text}
+      </Text>
+      {share === undefined ? (
+        <Box width={slot} shrink={false} />
+      ) : (
+        progressLine({ percent: progressPercent(share, 1), label, size: { width: slot } })
+      )}
     </Box>
   )
 }
@@ -128,7 +176,11 @@ export function progressRow({
     <Box key={key} direction="row" align="center" gap="none" paddingY={paddingY}>
       {indent(inset)}
       <Box grow width={0} gap="xs">
-        {progressLine(checked, counted, { width: '100%' })}
+        {progressLine({
+          percent: progressPercent(checked, counted),
+          label: tasksLabel(checked, counted),
+          size: { width: '100%' },
+        })}
         <Box direction="row" justify={start === undefined ? 'end' : 'between'} gap="sm">
           {start === undefined ? null : (
             <Text size="xs" muted>

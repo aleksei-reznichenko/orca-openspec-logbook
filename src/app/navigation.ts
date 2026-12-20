@@ -6,6 +6,7 @@ import {
   panelData,
   readArchived,
   readWorktree,
+  refreshTimes,
   rememberTab,
   sampleArchivedChanges,
   sampleChanges,
@@ -13,6 +14,7 @@ import {
   shownPage,
   shownScope,
   showPage,
+  staleTimes,
 } from '../entities/change'
 
 /**
@@ -103,11 +105,14 @@ export const showGallery = atom(false)
 
 /**
  * Reads the focused worktree's changes: its archived ones while the Archived tab shows, and its
- * active ones whichever tab does, so a press on Active shows them at once, as they are now. It ends
- * once both reads have.
+ * active ones whichever tab does, so a press on Active shows them at once, as they are now, and then
+ * the time of each change whose Time view shows (see `refreshTimes`), all of them read again. It ends
+ * once both reads of the changes have.
  */
 export async function readShown(): Promise<void> {
+  staleTimes()
   await Promise.all([readWorktree(), ...(read(shownTab) === 'archived' ? [readArchived()] : [])])
+  refreshTimes()
 }
 
 /**

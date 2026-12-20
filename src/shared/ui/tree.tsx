@@ -29,9 +29,23 @@ export function expanderTooltip(open: boolean): string {
   return open ? 'Collapse' : 'Expand'
 }
 
-/** A leaf's mark: a green dot when done, otherwise a muted circle. */
-function doneMark(done: boolean): OrcaNode {
-  return done ? (
+/**
+ * What a leaf's mark shows: `done`, a green dot when true and otherwise a muted circle, or a `kind` of
+ * mark: `artifact`, a muted hollow diamond, for an artifact written, or `blank`, no mark at all, its box
+ * left empty so the leaf's text still starts where its siblings' does.
+ */
+export type LeafMark = { done: boolean } | { kind: 'artifact' | 'blank' }
+
+/** A leaf's mark, as `LeafMark` describes it; `null` for a blank one. */
+function leafMark(mark: LeafMark): OrcaNode {
+  if ('kind' in mark) {
+    return mark.kind === 'blank' ? null : (
+      <Text size="xs" muted>
+        ◇
+      </Text>
+    )
+  }
+  return mark.done ? (
     <Text size="xs" tone="success">
       ●
     </Text>
@@ -47,18 +61,17 @@ function doneMark(done: boolean): OrcaNode {
  * - a branch's chevron: an `xs` ghost icon button keyed `key`, pointing right while the branch is
  *   closed and down while it is `open`, named `label` for screen readers, with the tooltip every
  *   chevron shares (see `expanderTooltip`), that calls `onToggle` when pressed;
- * - a leaf's mark, a green dot when `done` and otherwise a muted circle, at the left edge of a box
- *   `markWidth` wide and as tall as a row.
+ * - a leaf's mark (see `LeafMark`), at the left edge of a box `markWidth` wide and as tall as a row.
  */
 export type TreeLead =
-  { chevron: { key: string; open: boolean; label: string; onToggle: () => void } } | { mark: { done: boolean } }
+  { chevron: { key: string; open: boolean; label: string; onToggle: () => void } } | { mark: LeafMark }
 
 /** The lead itself, as `TreeLead` describes it. */
 function leadNode(lead: TreeLead): OrcaNode {
   if ('mark' in lead) {
     return (
       <Box width={markWidth} height={slot} align="start" justify="center" shrink={false}>
-        {doneMark(lead.mark.done)}
+        {leafMark(lead.mark)}
       </Box>
     )
   }
@@ -188,7 +201,8 @@ function wrappedText({
  * - the label: `text` in 12px, shortened with an ellipsis when it is too long, after `prefix`, which
  *   is muted and keeps its width (see `prefixedText`). With `inlinePrefix`, `prefix` and `text` are
  *   one line of text instead, the prefix muted and a space after it (see `inlineLine`), so the space
- *   between them is the same as in a wrapped label. With `wrap`, the label shows `text` whole
+ *   between them is the same as in a wrapped label, and `after`, when given, ends the line, muted,
+ *   after a dot, as in "proposal.md · created". With `wrap`, the label shows `text` whole
  *   instead, in one block with `prefix`: each of its lines in a Text of its own, as Orca's Text draws
  *   a line break as a space, wrapping onto the next line where it doesn't fit, the first starting
  *   with `prefix`, muted, and a space, so the lines after it start under `prefix`. They sit in a column
@@ -222,6 +236,7 @@ export function treeNode({
   prefix,
   text,
   inlinePrefix = false,
+  after,
   wrap,
   trailing,
   end = [],
@@ -233,6 +248,7 @@ export function treeNode({
   prefix?: string
   text: string
   inlinePrefix?: boolean
+  after?: string
   wrap?: { key: string; after?: string }
   trailing?: OrcaNode
   end?: readonly OrcaNode[]
@@ -241,7 +257,15 @@ export function treeNode({
   const label = wrap
     ? wrappedText({ key: wrap.key, prefix, text, ...(wrap.after === undefined ? {} : { after: wrap.after }) })
     : inlinePrefix
-      ? prefixedText(undefined, inlineLine({ ...(prefix === undefined ? {} : { prefix }), line: text, truncate: true }))
+      ? prefixedText(
+          undefined,
+          inlineLine({
+            ...(prefix === undefined ? {} : { prefix }),
+            line: text,
+            truncate: true,
+            ...(after === undefined ? {} : { after }),
+          })
+        )
       : prefixedText(
           prefix,
           <Text size="xs" truncate>

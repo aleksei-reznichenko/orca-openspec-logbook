@@ -10,12 +10,14 @@ import {
   readChangeKey,
   shownGroups,
   spentTotal,
+  timingOf,
 } from '../../entities/change'
 import type { Change, ChangesAnswer } from '../../shared/openspec'
 import { countBadge, mutedLine, openBranchNodes, slot, treeNode, wrappedLineNodes, wrappedLines } from '../../shared/ui'
 import { changeDetails, chooseGroups, hasTaskTimes, isOpen, rowTime, shownView, taskText } from './details'
 import type { ChangeListState } from './state'
 import { chooseDetails } from './state'
+import { isPhaseOpen } from './time-view'
 
 /** The space between an open change's last detail row and the divider that ends them, and after it: 4px. */
 const endSpace = 4
@@ -90,6 +92,33 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
 }
 
 /**
+ * What a change's Time view draws at most, as Orca counts a layout (see `countThatFit` and `timeView`):
+ * its measure row, 23, each phase's row, 13 with its amount, and each open phase's guide
+ * (`openBranchNodes`) and items, 17 each at most, a task's with its mark, number, text and amount. Until
+ * its time is read, as many as it could show: 6 phases, all open, and an item for each of its tasks and
+ * 12 more, for the artifacts written and the time after the tasks, so an answer landing after a press
+ * can't take the layout past what Orca accepts. "Reading the time…" and the other lines draw fewer.
+ */
+function timeViewNodes(change: Change, phaseChoices: Readonly<Record<string, boolean>>): number {
+  const [measureNodes, phaseNodes, itemNodes] = [23, 13, 17]
+  const key = changeKey(change)
+  const answer = timingOf(key)?.answer
+  if (answer?.kind !== 'timing') {
+    return measureNodes + 6 * (phaseNodes + openBranchNodes) + (change.totalTasks + 12) * itemNodes
+  }
+  const { breakdown } = answer
+  return breakdown.phases.reduce(
+    (sum, phase) =>
+      sum
+      + phaseNodes
+      + (isPhaseOpen({ choices: phaseChoices, key, breakdown, phase })
+        ? openBranchNodes + phase.items.length * itemNodes
+        : 0),
+    measureNodes
+  )
+}
+
+/**
  * How many of `changes`, from the first, can show their details at once in a list of them all, their
  * groups open or collapsed as `groupChoices` has them: at least one. Orca refuses a layout of more
  * than 5,000 elements and texts and keeps showing the last one it accepted, so a press that goes past
@@ -98,7 +127,8 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
  * drawn here (see `changeList`), and the details, drawn in details.tsx (see `changeDetails`): the
  * progress line and the space by it, the artifacts' strip with its groups button (`artifactStrip`,
  * `groupsToggle`), and the view the change shows, as `views` has it (see `shownView`): for Tasks, each
- * group's row and each open group's tasks, and for another view, its one line or nothing; and the boxes and the line of the guide beside the details
+ * group's row and each open group's tasks, for Time, its tree, its phases open as `phaseChoices` has
+ * them (see `timeViewNodes`), and for another view, its one line; and the boxes and the line of the guide beside the details
  * and beside each open group's tasks, drawn in tree.tsx (see `treeNode`); and the lines after the
  * first of each open task whose details show, as `taskDetails` has them, whose full text can run to
  * any number of lines (see `wrappedLines`); and the busy times at the end of the changes' rows, their
@@ -110,11 +140,13 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
 function countThatFit({
   changes,
   groupChoices,
+  phaseChoices,
   taskDetails,
   views,
 }: {
   changes: readonly Change[]
   groupChoices: Readonly<Record<string, boolean>>
+  phaseChoices: Readonly<Record<string, boolean>>
   taskDetails: readonly string[]
   views: Readonly<Record<string, string>>
 }): number {
@@ -123,10 +155,12 @@ function countThatFit({
   const timedRows = changes.filter((change) => change.busyMs !== undefined).length
   let room = 5000 - 500 - 100 - 12 * changes.length - 3 * timedRows - monthDividerNodes * monthStarts(changes).size
   for (const [index, change] of changes.entries()) {
-    // Only the Tasks view draws the groups; another one draws 5 for its line, in a box with the indent
-    // before its text (see `mutedLine`).
-    const onTasks = shownView(change, views[changeKey(change)]) === 'tasks'
-    if (!onTasks) room -= 5
+    // Only the Tasks view draws the groups; the Time view its tree (see `timeViewNodes`), and another one
+    // 5 for its line, in a box with the indent before its text (see `mutedLine`).
+    const view = shownView(change, views[changeKey(change)])
+    const onTasks = view === 'tasks'
+    if (view === 'time') room -= timeViewNodes(change, phaseChoices)
+    else if (!onTasks) room -= 5
     const groups = onTasks ? shownGroups(change) : []
     const openGroups = groups.filter((group) => isOpen(groupChoices, change, group))
     const openTasks = openGroups.flatMap(({ tasks }) => tasks)
@@ -200,6 +234,7 @@ export function changesToggle({
     countThatFit({
       changes,
       groupChoices: read(state.groupChoices),
+      phaseChoices: read(state.phaseChoices),
       taskDetails: read(state.taskDetails),
       views: read(state.views),
     })

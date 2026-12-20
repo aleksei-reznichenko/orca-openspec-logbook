@@ -1,4 +1,4 @@
-import type { ArtifactStatus, Change } from '../../shared/openspec'
+import type { ArtifactStatus, Change, TimingAmounts, TimingBreakdown, TimingItem } from '../../shared/openspec'
 import { localDate } from './time'
 
 const minute = 60_000
@@ -506,4 +506,143 @@ function showChangeTimeGroups(): Change['taskGroups'] {
       ],
     },
   ]
+}
+
+/**
+ * A part of a sample change's time breakdown: `ms` of working time, and `cost` dollars when given, else
+ * no cost, as for requests the rates can't price. No usage rows: the panel draws none.
+ */
+function amounts(ms: number, cost?: number): TimingAmounts {
+  return { ms, use: [], ...(cost === undefined ? {} : { cost }) }
+}
+
+/** A task item of a sample breakdown: its id, `ms` and `cost` (see `amounts`). */
+const taskItem = (id: string, ms: number, cost?: number): TimingItem => ({ kind: 'task', id, ...amounts(ms, cost) })
+
+/** An artifact item of a sample breakdown: its file, how it was written, `ms` and `cost` (see `amounts`). */
+const artifactItem = (file: string, op: string, ms: number, cost?: number): TimingItem => ({
+  kind: 'artifact',
+  file,
+  op,
+  ...amounts(ms, cost),
+})
+
+/** The rest of a sample breakdown's phase: `ms` and `cost` (see `amounts`). */
+const restItem = (ms: number, cost?: number): TimingItem => ({ kind: 'rest', ...amounts(ms, cost) })
+
+/**
+ * The sample changes' time breakdowns, by key, which their Time views show in place of reading the
+ * worktree, for each sample change with a busy time, and with it:
+ * - `show-change-time`: real data, the breakdown of this repository's archived change of that name cut
+ *   at its tick of task 4.2, costs rounded to a hundredth of a cent;
+ * - `add-openspec-panel`: made up to fit its task times, every request priced;
+ * - `archive/2026-12-09-try-html-panel`: its two tasks, with requests the rates can't price, so its
+ *   Cost entry is disabled.
+ */
+export const sampleTimings: Readonly<Record<string, TimingBreakdown>> = {
+  'show-change-time': {
+    ...amounts(800_102, 5.8579),
+    wallMs: 9_919_730,
+    pricedCost: 5.8579,
+    anyPriced: true,
+    current: 'apply',
+    phases: [
+      { ...amounts(8_146, 0.0351), wallMs: 8_267, items: [] },
+      { phase: 'propose', ...amounts(7_836, 0.107), wallMs: 35_180, items: [] },
+      {
+        phase: 'explore',
+        ...amounts(374_887, 2718 / 1000),
+        wallMs: 9_466_210,
+        items: [
+          artifactItem('proposal.md', 'created', 167_529, 1.5928),
+          artifactItem('specs/change-list/spec.md', 'created', 35_611, 0.1399),
+          artifactItem('specs/change-page/spec.md', 'created', 7_869, 0.067),
+          artifactItem('specs/panel-data/spec.md', 'created', 12_845, 0.0616),
+          artifactItem('specs/change-list/spec.md', 'edited', 31_081, 0.2144),
+          artifactItem('specs/change-page/spec.md', 'edited', 0, 0),
+          artifactItem('design.md', 'created', 62_483, 0.3256),
+          artifactItem('tasks.md', 'created', 43_159, 0.2109),
+          restItem(14_310, 0.1058),
+        ],
+      },
+      {
+        phase: 'apply',
+        ...amounts(409_233, 2.9979),
+        wallMs: 410_073,
+        items: [
+          taskItem('2.1', 50_270, 0.3714),
+          taskItem('2.2', 37_833, 0.2023),
+          taskItem('3.1', 45_518, 0.3359),
+          taskItem('3.2', 54_678, 0.4874),
+          taskItem('4.1', 50_908, 0.3177),
+          taskItem('4.2', 170_026, 1.2832),
+        ],
+      },
+    ],
+  },
+  'add-openspec-panel': {
+    ...amounts(73 * minute, 36.5),
+    wallMs: 5 * 60 * minute,
+    pricedCost: 36.5,
+    anyPriced: true,
+    current: 'archive',
+    phases: [
+      {
+        phase: 'explore',
+        ...amounts(18 * minute, 9.9),
+        wallMs: 70 * minute,
+        items: [
+          artifactItem('proposal.md', 'created', 6 * minute, 3.3),
+          artifactItem('specs/sidebar-panel/spec.md', 'created', 4 * minute, 2.2),
+          artifactItem('design.md', 'created', 5 * minute, 2.75),
+          artifactItem('tasks.md', 'created', 3 * minute, 1.65),
+        ],
+      },
+      {
+        phase: 'apply',
+        ...amounts(2_175_000, 18.9),
+        wallMs: 3 * 60 * minute,
+        items: [
+          ...(
+            [
+              ['1.1', 95, 0.9],
+              ['1.2', 40, 0.3],
+              ['1.3', 210, 1.8],
+              ['1.4', 125, 1.1],
+              ['1.5', 300, 2.6],
+              ['2.1', 65, 0.6],
+              ['2.2', 180, 1.6],
+              ['2.3', 45, 0.4],
+              ['3.1', 240, 2.1],
+              ['3.2', 90, 0.8],
+              ['4.1', 150, 1.3],
+              ['4.2', 30, 0.2],
+              ['4.3', 270, 2.3],
+              ['5.1', 60, 0.5],
+              ['6.1', 120, 1.1],
+              ['6.2', 35, 0.3],
+            ] as const
+          ).map(([id, seconds, cost]) => taskItem(id, seconds * 1000, cost)),
+          restItem(2 * minute, 1),
+        ],
+      },
+      { phase: 'verify', ...amounts(10 * minute, 4.9), wallMs: 25 * minute, items: [] },
+      { phase: 'archive', ...amounts(525_000, 2.8), wallMs: 25 * minute, items: [] },
+    ],
+  },
+  'archive/2026-12-09-try-html-panel': {
+    ...amounts(2 * minute + 5_000),
+    wallMs: 40 * minute,
+    pricedCost: 0,
+    anyPriced: false,
+    current: 'apply',
+    phases: [
+      {
+        phase: 'apply',
+        ...amounts(2 * minute + 5_000),
+        wallMs: 40 * minute,
+        items: [taskItem('1.1', 85_000), taskItem('1.2', 40_000)],
+      },
+    ],
+  },
 }

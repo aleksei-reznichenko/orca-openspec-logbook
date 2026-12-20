@@ -1,5 +1,6 @@
 // The panel <-> worker contract, declared once: src/panel.tsx asks and src/worker.ts answers.
 import type { Change } from './change'
+import type { TimingBreakdown } from './timing'
 
 /** What the worker found in the worktree focused in Orca. */
 export type ChangesAnswer =
@@ -22,11 +23,25 @@ export type ArchiveAnswer =
   /** Nowhere to read from, for the same reasons as the active changes. */
   | Exclude<ChangesAnswer, { kind: 'changes' }>
 
+/** What the worker found of one change's time in that worktree. */
+export type TimingAnswer =
+  /** The change's time split by phase and item, from its `timing.jsonl` (see `timingBreakdown`). */
+  | { kind: 'timing'; breakdown: TimingBreakdown }
+  /** The worktree holds no change of that key, or the change has no log with a timed event. */
+  | { kind: 'no-log' }
+  /** Nowhere to read from, for the same reasons as the active changes. */
+  | Exclude<ChangesAnswer, { kind: 'changes' }>
+
 declare module 'orca' {
   interface PluginRequests {
     /** Reads the active changes of the worktree focused in Orca. */
     'openspec.changes': { output: ChangesAnswer }
     /** Reads its archived changes. A request of its own, so a long archive can't hold the active ones back. */
     'openspec.archive': { output: ArchiveAnswer }
+    /**
+     * Reads one change's time, by its key: its folder's name, or `archive/` and its folder's name for an
+     * archived change. A request of its own, as only the Time views that show need it.
+     */
+    'openspec.timing': { input: { key: string }; output: TimingAnswer }
   }
 }

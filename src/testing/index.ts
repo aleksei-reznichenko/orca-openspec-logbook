@@ -1,3 +1,4 @@
+export { deferred, withHeartbeats } from './async'
 export {
   archived,
   artifacts,

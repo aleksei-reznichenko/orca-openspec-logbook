@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os'
 import { assert, test } from 'orca/testing'
 import type { Change } from '../shared/openspec'
-import { artifactStates, parseTasks, readArchive, readChanges, readMetadata } from './scan'
+import { artifactStates, parseTasks, readArchive, readChanges, readMetadata, readTiming } from './scan'
 
 /** Each task as `id done text`, the group's title first: what a test compares. */
 function outline(text: string): string[][] {
@@ -895,4 +895,69 @@ test('stops at an archived change too large for any answer, counting it and the 
     { ...archiveOf([newest], `- [x] 1.1 ${'a'.repeat(1_000_001)}\n`), ...archiveOf([next], '- [x] 1.1 Done\n') },
     async (changesDir) => assert.deepEqual(await readArchive(changesDir), { changes: [], older: 2 })
   )
+})
+
+// panel-data, "Reading one change's time"
+
+/** A breakdown's phases as `[name, ms]`, or the answer's kind when there is none. */
+function phasesOf(answer: Awaited<ReturnType<typeof readTiming>>): unknown {
+  return answer.kind === 'timing' ? answer.breakdown.phases.map((phase) => [phase.phase, phase.ms]) : answer.kind
+}
+
+test("reads an active or an archived change's time breakdown by its key", async () => {
+  const log = [
+    logLine('10:00', 'prompt', { ms: 0 }),
+    logLine('10:01', 'phase', { phase: 'apply', ms: 0 }),
+    logLine('10:05', 'task', { id: '1.1', done: true, ms: 4 * 60_000 }),
+  ].join('\n')
+  await withChanges(
+    {
+      'active/timing.jsonl': [log, 1],
+      'archive/2026-12-20-done/timing.jsonl': [log, 1],
+      'no-log/proposal.md': ['# Proposal', 1],
+      'no-events/timing.jsonl': ['not json', 1],
+    },
+    async (changesDir) => {
+      // The prompt before the phase line starts a phase without a name, as `pnpm run timing` shows it.
+      const phases = [
+        [undefined, 0],
+        ['apply', 4 * 60_000],
+      ]
+      assert.deepEqual(phasesOf(await readTiming(changesDir, 'active')), phases)
+      // "An archived change"
+      assert.deepEqual(phasesOf(await readTiming(changesDir, 'archive/2026-12-20-done')), phases)
+      assert.equal(phasesOf(await readTiming(changesDir, '2026-12-20-done')), 'no-log')
+      assert.equal(phasesOf(await readTiming(changesDir, 'no-log')), 'no-log')
+      assert.equal(phasesOf(await readTiming(changesDir, 'no-events')), 'no-log')
+      assert.equal(phasesOf(await readTiming(changesDir, 'missing')), 'no-log')
+    }
+  )
+})
+
+test('reads nothing outside the changes for a key that names no change folder', async () => {
+  await withChanges({ 'active/proposal.md': ['# Proposal', 1] }, async (changesDir) => {
+    const log = logLine('10:00', 'prompt', { ms: 0 })
+    // Logs a key could reach if it were joined into a path.
+    await mkdir(`${changesDir}/../specs`, { recursive: true })
+    await writeFile(`${changesDir}/../specs/timing.jsonl`, log)
+    await writeFile(`${changesDir}/timing.jsonl`, log)
+    await mkdir(`${changesDir}/archive`, { recursive: true })
+    await writeFile(`${changesDir}/archive/timing.jsonl`, log)
+    // "A name outside the changes"
+    for (const key of ['../specs', 'archive/../../specs', '.', 'archive', 'archive/', 'active/..', '']) {
+      assert.equal(phasesOf(await readTiming(changesDir, key)), 'no-log', key)
+    }
+  })
+})
+
+test('follows no link to a change folder or its log', async () => {
+  await withChanges({ 'real/proposal.md': ['# Proposal', 1] }, async (changesDir) => {
+    const outside = `${changesDir}/../outside`
+    await mkdir(outside, { recursive: true })
+    await writeFile(`${outside}/timing.jsonl`, logLine('10:00', 'prompt', { ms: 0 }))
+    await symlink(outside, `${changesDir}/linked`)
+    await symlink(`${outside}/timing.jsonl`, `${changesDir}/real/timing.jsonl`)
+    assert.equal(phasesOf(await readTiming(changesDir, 'linked')), 'no-log')
+    assert.equal(phasesOf(await readTiming(changesDir, 'real')), 'no-log')
+  })
 })

@@ -3,8 +3,8 @@
 // the focused worktree's `openspec` folder: it writes nothing and starts no process.
 import { stat } from 'node:fs/promises'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { readArchive, readChanges } from './openspec-reader'
-import type { ArchiveAnswer, ChangesAnswer } from './shared/openspec'
+import { readArchive, readChanges, readTiming } from './openspec-reader'
+import type { ArchiveAnswer, ChangesAnswer, TimingAnswer } from './shared/openspec'
 
 /** Whether `path` is a folder: `false` when nothing is there or it is a file. */
 async function isFolder(path: string): Promise<boolean> {
@@ -51,5 +51,15 @@ export default function activate(orca: OrcaWorkerApi): void {
     const openspec = await findOpenspec('openspec.archive')
     if (typeof openspec !== 'string') return openspec
     return { kind: 'changes', ...(await readArchive(`${openspec}/changes`)) }
+  })
+  // A change's key, `<name>` or `archive/<name>`, names a folder only when the reader finds it among the
+  // change folders, so a key from the panel never becomes a path of its own (see `readTiming`).
+  orca.panels.handle('openspec.timing', async (input): Promise<TimingAnswer> => {
+    const key = (input as { key?: unknown } | null)?.key
+    if (typeof key !== 'string')
+      throw Object.assign(new Error('openspec.timing needs a change key'), { code: 'invalid_params' })
+    const openspec = await findOpenspec('openspec.timing')
+    if (typeof openspec !== 'string') return openspec
+    return readTiming(`${openspec}/changes`, key)
   })
 }

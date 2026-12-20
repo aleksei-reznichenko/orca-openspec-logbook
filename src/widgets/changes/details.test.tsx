@@ -252,7 +252,8 @@ test('marks the chosen entry or the Time button, and Tasks while the chosen one 
   // The Time button: outlined and named to hide the time, and no entry current.
   await view.press({ testId: 'changes-time-view-logged' })
   assert.deepEqual([current(), timeButton(view, 'logged')], [[], ['Hide time', 'outline', false]])
-  assert.equal(text(view, 'changes-view-logged'), 'Time will show here.')
+  // Its Time view: no sample breakdown is kept for this change (see `sampleTimings`).
+  assert.equal(text(view, 'changes-time-none-logged'), 'No timing log.')
   // A disabled entry can't be pressed.
   await assert.rejects(view.press({ testId: 'changes-artifact-logged:specs' }), /disabled/)
   assert.deepEqual(current(), [])
@@ -334,11 +335,11 @@ test("shows a change's view on its page too, and the view chosen on one on the o
   assert.equal(view.find({ testId: 'change-page-group-logged:1' }), null, 'in place of the groups')
   assert.ok(view.find({ testId: 'change-page-progress-logged' }), 'the dashboard keeps its progress row')
   await view.press({ testId: 'change-page-time-view-logged' })
-  assert.equal(text(view, 'change-page-view-logged'), 'Time will show here.')
+  assert.equal(text(view, 'change-page-time-none-logged'), 'No timing log.', 'its Time view')
   assert.deepEqual(timeButton(view, 'logged', 'change-page'), ['Hide time', 'outline', false])
   await goBack(view)
   await showDetails(view, 'logged')
-  assert.equal(text(view, 'changes-view-logged'), 'Time will show here.', 'the same view in the list')
+  assert.equal(text(view, 'changes-time-none-logged'), 'No timing log.', 'the same view in the list')
   await done(view)
 })
 

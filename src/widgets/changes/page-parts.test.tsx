@@ -68,6 +68,35 @@ test("shows the change's details on its page as the list shows them, with the pr
   await done(view)
 })
 
+test("shows a change's time tree on its page under the strip, in place of its groups, the dashboard as it was", async () => {
+  // A sample change with a breakdown of its own (see `sampleTimings`), so nothing is read.
+  const key = 'show-change-time'
+  const view = await mountWith([
+    { ...change(key, [group('1. Work', task('1.1', true), task('1.2', false))]), busyMs: 800_102 },
+  ])
+  await openPage(view, key)
+  const progress = text(view, `change-page-progress-${key}`)
+  await view.press({ testId: `change-page-time-view-${key}` })
+  const rows = nodes(view)
+    .map((node) => node.key ?? '')
+    .filter((nodeKey) =>
+      new RegExp(`^change-page-(artifacts|progress|group|measure|phase)-${key}(:\\d|$)`).test(nodeKey)
+    )
+  assert.deepEqual(rows, [
+    `change-page-progress-${key}`,
+    `change-page-artifacts-${key}`,
+    `change-page-measure-${key}`,
+    ...[1, 2, 3, 4].map((n) => `change-page-phase-${key}:${n}`),
+  ])
+  assert.equal(text(view, `change-page-progress-${key}`), progress, 'the progress row as it was')
+  assert.equal(
+    view.find({ testId: `change-page-measure-${key}` })?.path.includes('/change-page-body/'),
+    true,
+    'it scrolls'
+  )
+  await done(view)
+})
+
 test("starts the page's details at the left edge, without the list's indent under the name", async () => {
   const view = await mountWith([worker(3), change('add-view-switcher')])
   // "Active", as "Todo" lists only the changes with tasks left.
