@@ -402,7 +402,7 @@ While the sample changes show, the Archived tab SHALL list archived sample chang
 - **THEN** no archived sample change shows
 
 ### Requirement: A change's busy time
-Each of the worktree's changes, active and archived, whose folder holds a `timing.jsonl` with at least one prompt, the line that starts a turn, SHALL have a busy time: the sum of the working time of its log's lines, as `npm run timing` reports it. A line that records its working time, in milliseconds as `ms`, SHALL count that time. Sessions that work at the same time SHALL each count. A line of the log that isn't a timed event SHALL be passed over.
+Each of the worktree's changes, active and archived, whose folder holds a `timing.jsonl` with at least one prompt, the line that starts a turn, SHALL have a busy time: the sum of the working time of its log's lines, as `pnpm run timing` reports it. A line that records its working time, in milliseconds as `ms`, SHALL count that time. Sessions that work at the same time SHALL each count. A line of the log that isn't a timed event SHALL be passed over.
 
 #### Scenario: Two turns
 - **GIVEN** a change whose `timing.jsonl` holds a turn whose lines record 12 and 8 minutes, then a turn whose one line records 5 minutes
@@ -440,7 +440,7 @@ Each of the worktree's changes, active and archived, whose folder holds a `timin
 - **THEN** the change's busy time is 1 hour 13 minutes
 
 ### Requirement: A task's busy time
-Each task of a change with a busy time SHALL have a busy time of its own once its log records the task ticked done: the working time of the log's lines after the item before it, or after the start of its phase, up to and including the tick's line, as `npm run timing` splits it. An item is a task ticked done or, outside the apply and verify phases, an artifact written. A task ticked more than once SHALL add its times up; a task never ticked SHALL have none.
+Each task of a change with a busy time SHALL have a busy time of its own once its log records the task ticked done: the working time of the log's lines after the item before it, or after the start of its phase, up to and including the tick's line, as `pnpm run timing` splits it. An item is a task ticked done or, outside the apply and verify phases, an artifact written. A task ticked more than once SHALL add its times up; a task never ticked SHALL have none.
 
 #### Scenario: Tasks ticked in turn
 - **GIVEN** a change whose log starts the apply phase, then ticks task 1.1 done on a line that records 4 minutes and task 1.2 done on a line that records 7 minutes

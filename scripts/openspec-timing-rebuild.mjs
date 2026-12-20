@@ -1,4 +1,4 @@
-// Rebuilds, for `npm run timing`, the timing events of a session's turns that no timing.jsonl kept, from
+// Rebuilds, for `pnpm run timing`, the timing events of a session's turns that no timing.jsonl kept, from
 // the session's transcript, Claude Code's own record of it. The hook in .claude/hooks/openspec-timing.mjs
 // keeps a session's turns only while a change is current in this worktree, or once the session starts an
 // OpenSpec phase, so direct edits made before either and recorded as a change afterwards leave no events.
@@ -28,10 +28,10 @@
 // prints each log's busy time as it is and with the amounts; --write rewrites the lines, adding the two
 // fields and changing nothing else. The turns it rebuilds carry their amounts, read the same way.
 //
-// Usage: npm run timing:rebuild -- [<change> <session>] [--tick <task>=<turn>]... [--phase <phase>]
+// Usage: pnpm run timing:rebuild [<change> <session>] [--tick <task>=<turn>]... [--phase <phase>]
 //          [--transcript <file>] [--write]
-//        npm run timing:rebuild -- --amounts [--write]
-// <change> is a part of a change's name, as for `npm run timing`, and <session> the session's id, or its
+//        pnpm run timing:rebuild --amounts [--write]
+// <change> is a part of a change's name, as for `pnpm run timing`, and <session> the session's id, or its
 // first 8 characters as the logs give them. Without a session, it lists this folder's sessions, newest
 // first. --transcript gives the session's transcript when it isn't among this folder's, as for a session
 // run in another worktree.
@@ -43,8 +43,8 @@ import { spentIn } from '../.claude/hooks/openspec-transcript.mjs'
 import { formatDuration as duration, readTimingLog, workingTimes } from '../src/shared/openspec/timing.ts'
 
 const usage = [
-  'Usage: npm run timing:rebuild -- [<change> <session>] [--tick <task>=<turn>]... [--phase <phase>] [--transcript <file>] [--write]',
-  '       npm run timing:rebuild -- --amounts [--write]',
+  'Usage: pnpm run timing:rebuild [<change> <session>] [--tick <task>=<turn>]... [--phase <phase>] [--transcript <file>] [--write]',
+  '       pnpm run timing:rebuild --amounts [--write]',
 ].join('\n')
 const phases = ['explore', 'propose', 'apply', 'verify', 'archive']
 const root = process.cwd()
@@ -154,7 +154,7 @@ function main() {
     `  ${turns.length} turn${turns.length === 1 ? '' : 's'}, ${duration(busy)} busy: ${events.length} events, in the phase "${values.phase}".`,
     ...unsure.map((reason) => `  Some of them carry no amounts, and count by the clock: ${reason}.`),
     values.write
-      ? `Appended them to ${relative(root, log)}: \`npm run timing -- ${change}\` reports them.`
+      ? `Appended them to ${relative(root, log)}: \`pnpm run timing ${change}\` reports them.`
       : `Dry run: --write appends them to ${relative(root, log)}.`,
   ]
   process.stdout.write(`${lines.join('\n')}\n`)

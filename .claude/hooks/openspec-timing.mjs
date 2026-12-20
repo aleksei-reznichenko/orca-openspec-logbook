@@ -1,5 +1,5 @@
 // Claude Code hook (see .claude/settings.json): records where the agent's time and tokens go on an
-// OpenSpec change, for `npm run timing`. Each event is a line in openspec/changes/<name>/timing.jsonl,
+// OpenSpec change, for `pnpm run timing`. Each event is a line in openspec/changes/<name>/timing.jsonl,
 // which the archive moves along with the change:
 //   prompt    a turn starts                    stop      a turn ends, by itself or interrupted
 //   phase     /openspec-<skill> or a Skill call: explore, propose, apply, verify or archive
