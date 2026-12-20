@@ -4,6 +4,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
+import { readMode } from './worker'
 
 /** The context `workspace.readContext` answers for a focused workspace with the given id. */
 function focused(workspaceId?: string) {
@@ -205,4 +206,18 @@ test("still answers the active changes when it can't read the archive", async ()
       }
     }
   )
+})
+
+test('answers openspec.mode with dev while the marker `pnpm run dev` writes is a file', async () => {
+  await withWorktree({ '.orca/dev-tools': 'marker\n', '.orca/shots/panel.png': '' }, async (root) => {
+    assert.deepEqual(await readMode(`${root}/.orca/dev-tools`), { dev: true })
+    assert.deepEqual(await readMode(`${root}/.orca/gone`), { dev: false }, 'no marker')
+    assert.deepEqual(await readMode(`${root}/.orca/shots`), { dev: false }, 'a folder')
+    assert.deepEqual(await readMode(`${root}/nowhere/dev-tools`), { dev: false }, 'no .orca')
+  })
+  // The worker looks in its own plugin folder, whose marker a `pnpm run dev` may be holding right now.
+  const worker = await mountOver(null)
+  const answer = await worker.request('openspec.mode')
+  assert.equal(typeof answer.dev, 'boolean')
+  await worker.deactivate()
 })

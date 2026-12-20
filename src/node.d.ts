@@ -28,6 +28,10 @@ declare module 'node:fs/promises' {
   export function symlink(target: string, path: string): Promise<void>
 }
 
+declare module 'node:url' {
+  export function fileURLToPath(url: string | URL): string
+}
+
 declare module 'node:os' {
   export function tmpdir(): string
 }

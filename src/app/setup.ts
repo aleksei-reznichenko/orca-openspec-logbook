@@ -14,6 +14,7 @@ import {
   refreshTimes,
   worktreeData,
 } from '../entities/change'
+import { learnMode } from './dev-tools'
 import { placeTab, readShown, shownTab } from './navigation'
 
 /**
@@ -39,12 +40,18 @@ export const worktreeName = atom('')
  * by the active changes' reads alone: while a read of the archive takes longer than those, it reads
  * the active changes as ever and leaves that one to finish.
  *
+ * It also asks the worker whether the header draws its developer tools, while `pnpm run dev` runs
+ * (see `learnMode`): when the panel opens, and every five heartbeats while it is visible, so they come
+ * and go with that command while the panel shows.
+ *
  * Each heartbeat while the panel is visible also reads the time of each change whose Spent view shows
  * and was never read, or whose busy time a read of the changes found changed (see `refreshTimes`).
  */
 export function setup(ctx: PanelContext): void {
   // The reads an earlier run of the panel left running.
   dropReads()
+  // Whether `pnpm run dev` runs: without it, the header has no developer tools and the worktree's changes show.
+  void learnMode()
   // Whether a read was due while the panel was hidden, or the panel was hidden at a heartbeat: the
   // next heartbeat that finds it visible reads.
   let missed = false
@@ -90,7 +97,13 @@ export function setup(ctx: PanelContext): void {
   // Heartbeats since the last read finished, counted rather than timed, and that read's count.
   let beats = 0
   let lastFinished = read(worktreeData).finished
+  // Heartbeats since the worker was last asked about the developer tools, on the sample changes too.
+  let modeBeats = 0
   const beat = () => {
+    if (read(ctx.visible) && ++modeBeats >= 5) {
+      modeBeats = 0
+      void learnMode()
+    }
     if (read(dataSource) !== 'worktree') return
     if (!read(ctx.visible)) {
       missed = true

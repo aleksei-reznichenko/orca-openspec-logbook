@@ -1,6 +1,6 @@
 import type { TestElement, TestPanel, TestQuery, TreeSnapshot } from 'orca/testing'
-import { assert, mount, test } from 'orca/testing'
-import * as panel from '../../panel'
+import { assert, test } from 'orca/testing'
+import { mountPanel } from '../../testing'
 import { galleryNames, iconNames } from './page'
 
 /** Every match of `query` inside the gallery sample `name`; the two chevron trees share labels. */
@@ -24,7 +24,7 @@ async function pressIn(view: TestPanel, name: string, query: TestQuery): Promise
 
 /** Mounts the panel and switches it to the component gallery with the header button. */
 async function mountGallery(): Promise<TestPanel> {
-  const view = await mount(panel)
+  const view = await mountPanel()
   await view.press({ testId: 'gallery-switch' })
   return view
 }

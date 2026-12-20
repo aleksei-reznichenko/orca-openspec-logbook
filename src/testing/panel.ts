@@ -1,15 +1,37 @@
 import { read, set } from 'orca'
-import type { MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
-import { assert, mount } from 'orca/testing'
+import type { MockHost, MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
+import { assert, mockHost, mount } from 'orca/testing'
 import { changeKey, hasTasksLeft, panelData, sampleChanges } from '../entities/change'
 import * as panel from '../panel'
 import type { Change } from '../shared/openspec'
 
 // Mounting the whole panel with chosen changes, and reading what it draws.
 
-/** Mounts the panel and replaces its changes, and its archived ones, as a reload would. */
+/**
+ * Mounts the panel as `pnpm run dev` loads it, with its developer tools (see `devTools`), as these
+ * tests stand for it: they show from the start, and a worker that doesn't answer `openspec.mode` leaves
+ * them so. Without a host of the test's own, the worker answers that request alone. `persisted.plugin`
+ * may still say otherwise. Mount with `orca/testing`'s own `mount` for a panel that waits for the answer.
+ */
+export function mountPanel(options: MountOptions = {}): Promise<TestPanel> {
+  const plugin = { devTools: true, ...options.persisted?.plugin }
+  const host = options.host ?? mockHost({ requests: { 'openspec.mode': { dev: true } } })
+  return mount(panel, { ...options, host, persisted: { ...options.persisted, plugin } })
+}
+
+/**
+ * The requests for changes, their archive or their time that the panel sent the worker, in order: all
+ * but `openspec.mode`, which each panel run sends (see `learnMode`).
+ */
+export function changeRequests(host: MockHost): { name: string; input?: unknown }[] {
+  return (host.callsOf('plugin.request') as { name: string; input?: unknown }[]).filter(
+    (call) => call.name !== 'openspec.mode'
+  )
+}
+
+/** Mounts the panel (see `mountPanel`) and replaces its changes, and its archived ones, as a reload would. */
 export async function mountWith(changes: Change[], archive: Change[] = [], options?: MountOptions): Promise<TestPanel> {
-  const view = await mount(panel, options)
+  const view = await mountPanel(options)
   await reload(view, changes, archive)
   return view
 }

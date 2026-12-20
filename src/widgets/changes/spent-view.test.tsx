@@ -1,14 +1,15 @@
 import type { MountOptions, TestPanel } from 'orca/testing'
-import { assert, hostError, mockHost, mount, test } from 'orca/testing'
-import * as panel from '../../panel'
+import { assert, hostError, mockHost, test } from 'orca/testing'
 import type { Change, TimingAmounts, TimingBreakdown, TimingItem } from '../../shared/openspec'
 import {
   boxes,
   change,
+  changeRequests,
   deferred,
   goBack,
   group,
   guide,
+  mountPanel,
   nodes,
   openPage,
   startOf,
@@ -155,7 +156,7 @@ async function mountTimed({
       },
     },
   })
-  const view = await mount(panel, { host, persisted })
+  const view = await mountPanel({ host, persisted })
   mounted.add(view)
   await focus(view, 'main')
   const again = async () => {
@@ -701,11 +702,11 @@ test("shows the Spent view on a change's page from its left edge, sharing the me
 test("shows a sample change's own breakdown, asking the worker for nothing", async () => {
   await withSpentViews(async (beat) => {
     const host = mockHost({ requests: {} })
-    const view = await mount(panel, { host })
+    const view = await mountPanel({ host })
     mounted.add(view)
     await showTime(view, 'show-change-time', beat)
     assert.ok(text(view, 'changes-wall-show-change-time')?.startsWith('Wall time '))
     assert.deepEqual(openPhases(view, 'show-change-time'), [4], 'apply, its latest')
-    assert.deepEqual(view.host.callsOf('plugin.request'), [])
+    assert.deepEqual(changeRequests(view.host), [])
   })
 })

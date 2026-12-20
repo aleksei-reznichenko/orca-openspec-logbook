@@ -32,6 +32,9 @@ export type TimingAnswer =
   /** Nowhere to read from, for the same reasons as the active changes. */
   | Exclude<ChangesAnswer, { kind: 'changes' }>
 
+/** Whether the panel draws its developer tools: while `pnpm run dev` runs (see scripts/dev.mjs). */
+export type ModeAnswer = { dev: boolean }
+
 declare module 'orca' {
   interface PluginRequests {
     /** Reads the active changes of the worktree focused in Orca. */
@@ -43,5 +46,7 @@ declare module 'orca' {
      * archived change. A request of its own, as only the Spent views that show need it.
      */
     'openspec.timing': { input: { key: string }; output: TimingAnswer }
+    /** Whether the panel draws its developer tools: while `pnpm run dev` runs (see `readMode`). */
+    'openspec.mode': { output: ModeAnswer }
   }
 }

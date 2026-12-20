@@ -2,18 +2,19 @@
 // and the header on a change's page.
 
 import type { TreeSnapshot } from 'orca/testing'
-import { assert, mount, test } from 'orca/testing'
+import { assert, test } from 'orca/testing'
 import { sampleArchivedChanges } from '../entities/change'
-import * as panel from '../panel'
 import {
   boxes,
   change,
+  changeRequests,
   done,
   emptyState,
   goBack,
   group,
   listed,
   look,
+  mountPanel,
   mountWith,
   nodes,
   openPage,
@@ -183,13 +184,13 @@ test("shows the tabs neither on a change's page nor under the component gallery"
 })
 
 test('opens on the tab the person left showing, and on the active changes until the first press', async () => {
-  const view = await mount(panel)
+  const view = await mountPanel()
   const samples = sampleTodo
   const archivedSamples = sampleArchivedChanges.map((item) => `archive/${item.name}`)
   assert.deepEqual([listed(view), tabs(view)], [samples, tabsOn('active')], '"First show"')
   await showTab(view, 'archived')
   // The archived sample changes alone, each by its name without its date, and nothing read for them.
-  assert.deepEqual([listed(view), view.host.callsOf('plugin.request')], [archivedSamples, []])
+  assert.deepEqual([listed(view), changeRequests(view.host)], [archivedSamples, []])
   assert.deepEqual(
     archivedSamples.map((key) => text(view, `changes-row-${key}`)),
     ['pin-header-and-scroll-body 5', 'show-archive-dates 3', 'try-html-panel 2/3', 'note-panel-limits']
@@ -205,7 +206,7 @@ test('opens on the tab the person left showing, and on the active changes until 
     ['archived', 'active', samples],
   ] as const
   for (const [tab, opensOn, changes] of next) {
-    const again = await mount(panel, { persisted: { plugin: kept } })
+    const again = await mountPanel({ persisted: { plugin: kept } })
     assert.deepEqual([tabs(again), listed(again)], [tabsOn(opensOn), changes])
     await showTab(again, tab)
     kept = again.persisted.plugin
