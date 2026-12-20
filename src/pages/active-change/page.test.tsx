@@ -276,23 +276,27 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
         continue
       }
       // With an addition, the value's line is a row: the value at its own width, which never shrinks,
-      // then the addition in 12px text at the right end, both on the line's bottom, the addition ending in
-      // an ellipsis when the room left is too short.
+      // then the addition at the right end, both on the line's bottom, the addition ending in an ellipsis
+      // when the room left is too short. Its 12px text sits in a 16px line, as the value does, so the
+      // bottoms that the row lines up put the two on one baseline.
       const [main, end] = boxes(value?.children)
+      const line = boxes(end?.children)[0]
       assert.deepEqual(
         [
           [value?.props?.direction, value?.props?.align, value?.props?.gap],
           [main?.props?.shrink, main?.props?.grow],
           [end?.props?.grow, end?.props?.width, end?.props?.minWidth, end?.props?.justify],
           text(boxes(main?.children)[0]),
-          text(boxes(end?.children)[0]),
+          text(line),
+          text(boxes(line?.children)[0]),
         ],
         [
           ['row', 'end', 'xs'],
           [false, undefined],
           [true, 0, 0, 'end'],
           ['Text', 'md', false, true],
-          ['Text', 'xs', false, true],
+          ['Text', 'md', false, true],
+          ['Text', 'xs', false, undefined],
         ]
       )
     }

@@ -107,9 +107,11 @@ export function countCell(count: number, of: number): Pick<DashboardCell, 'value
  * into the cell's padding above and below it, and every cell's value stays on one level.
  *
  * A cell with an `addition` ends its value's line with it: `addition.text` in 12px text of its tone, keyed
- * `<id>-dashboard-addition-<cell>`, at the right end of the cell, on the value's bottom line, 4px or more
- * after the value. The value keeps its width, and the addition ends in an ellipsis first when the cell is
- * too narrow for both.
+ * `<id>-dashboard-addition-<cell>`, at the right end of the cell, 4px or more after the value, on the
+ * value's baseline. Orca's rows line up their items' bottoms, not their baselines, so the 12px text is drawn
+ * inside a 16px Text of the same tone: its line is the value's, 24px tall with the baseline at the same
+ * height, and the two baselines meet whatever the font. The value keeps its width, and the addition ends in
+ * an ellipsis first when the cell is too narrow for both.
  *
  * With `inset`, the left offset, the row of cells starts `inset` px in, and its first cell has a line
  * before it as the others do, so that line can stand over a column of what comes below, such as the
@@ -202,8 +204,10 @@ export function dashboard({
                     direction="row"
                     justify="end"
                   >
-                    <Text size="xs" tone={addition.tone} truncate>
-                      {addition.text}
+                    <Text size="md" tone={addition.tone} truncate>
+                      <Text size="xs" tone={addition.tone}>
+                        {addition.text}
+                      </Text>
                     </Text>
                   </Box>
                 </Box>
