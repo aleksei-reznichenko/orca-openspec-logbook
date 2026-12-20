@@ -3,7 +3,7 @@ import { Box, IconButton, read, Text } from 'orca'
 import type { RowAmount } from '../../entities/change'
 import { archivedDayText, changeKey, changeTimeText, currentGroup, shownGroups } from '../../entities/change'
 import type { Change, Task, TaskGroup } from '../../shared/openspec'
-import { costText, formatDuration, roundedHours } from '../../shared/openspec'
+import { costText, minuteDuration, roundedHours } from '../../shared/openspec'
 import type { CellInfo, DashboardCell } from '../../shared/ui'
 import {
   cellAddition,
@@ -124,14 +124,14 @@ export function rowAmountText(
 }
 
 /**
- * A busy time to show at the end of a row, as `formatDuration` writes it: of the busy times in `times`,
- * those given added up, or `undefined` when none is, or they round to no time at all.
+ * A busy time to show at the end of a row, in whole minutes (see `minuteDuration`): of the busy times in
+ * `times`, those given added up, or `undefined` when none is, or they round to no time at all.
  */
 export function rowTime(times: readonly (number | undefined)[]): string | undefined {
   const timed = times.flatMap((ms) => (ms === undefined ? [] : [ms]))
   if (timed.length === 0) return undefined
-  const text = formatDuration(timed.reduce((sum, ms) => sum + ms, 0))
-  return text === '0s' ? undefined : text
+  const text = minuteDuration(timed.reduce((sum, ms) => sum + ms, 0))
+  return text === '0m' ? undefined : text
 }
 
 /**

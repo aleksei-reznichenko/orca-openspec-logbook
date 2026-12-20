@@ -124,7 +124,7 @@ test("shows an archived change's time spent, archive date, number of tasks and p
   // The busy time from its log.
   assert.equal(
     await dashboard(`${year}-03-09-try-html-panel`),
-    `Spent 2m 05s Archived Mar 9 Tasks 1/3 +2 2m 05s Mar 9 1/3 · 33%`
+    `Spent 2m Archived Mar 9 Tasks 1/3 +2 2m Mar 9 1/3 · 33%`
   )
   // Its tasks left in orange, Orca's warning tone, as its row's count.
   await openPage(view, `archive/${year}-03-09-try-html-panel`)

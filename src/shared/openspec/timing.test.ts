@@ -7,6 +7,7 @@ import {
   formatDuration,
   itemEnds,
   logCost,
+  minuteDuration,
   readTimingLog,
   roundedHours,
   taskCosts,
@@ -184,6 +185,20 @@ test('writes a time as the report does', () => {
   assert.equal(formatDuration(59 * 60_000 + 40_000), '59m')
   assert.equal(formatDuration(3_599_000), '59m')
   assert.equal(formatDuration(3_600_000), '1h 00m')
+})
+
+test('writes a time in whole minutes, as rows end in one', () => {
+  assert.equal(minuteDuration(0), '0m')
+  assert.equal(minuteDuration(4_000), '<1m')
+  assert.equal(minuteDuration(29_499), '<1m')
+  assert.equal(minuteDuration(29_500), '1m')
+  // To the nearest minute: 2m 05s down, 1m 40s up.
+  assert.equal(minuteDuration(125_000), '2m')
+  assert.equal(minuteDuration(100_000), '2m')
+  assert.equal(minuteDuration(minutes(13)), '13m')
+  // Under an hour, never up to 60; from an hour on, as formatDuration writes it.
+  assert.equal(minuteDuration(3_599_000), '59m')
+  assert.equal(minuteDuration(minutes(73)), '1h 13m')
 })
 
 test('rounds a busy time to whole hours from 10h up, to the nearest', () => {

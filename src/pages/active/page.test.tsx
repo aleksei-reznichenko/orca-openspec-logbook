@@ -121,7 +121,7 @@ test('sums up the listed changes under the tabs, active or archived, without a p
   ])
   // With every task done, their number alone, as in a change's row.
   await reload(view, active.slice(1), [finished])
-  assert.equal(dashboard(), 'Spent 2m 05s Changes 1 Tasks 2')
+  assert.equal(dashboard(), 'Spent 2m Changes 1 Tasks 2')
   assert.ok(!tasksTones().some(([, tone]) => tone === 'warning'), 'not once every task is done')
   await showTab(view, 'active')
   assert.equal(dashboard(), 'Spent 1h 13m Changes 2/3 +1 Tasks 4')
@@ -163,7 +163,7 @@ test("adds the listed changes' costs after their time spent, small and green, ac
   assert.deepEqual(costText(), ['$12', 'success', 'xs'])
   // And on the Archived tab.
   await showTab(view, 'archived')
-  assert.equal(dashboard(), 'Spent 2m 05s $0.40 Changes 1 Tasks 2')
+  assert.equal(dashboard(), 'Spent 2m $0.40 Changes 1 Tasks 2')
   assert.deepEqual(costText(), ['$0.40', 'success', 'xs'])
   await done(view)
 })

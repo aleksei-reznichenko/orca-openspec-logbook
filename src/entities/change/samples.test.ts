@@ -81,8 +81,8 @@ test('the sample changes show each kind of time: a busy time, a rough span, unde
       ['show-change-time', '13m'],
       ['update-readme', undefined],
       ['2026-12-11-pin-header-and-scroll-body', '<1d'],
-      ['2026-12-10-show-archive-dates', '8m 40s'],
-      ['2026-12-09-try-html-panel', '2m 05s'],
+      ['2026-12-10-show-archive-dates', '9m'],
+      ['2026-12-09-try-html-panel', '2m'],
     ]
   )
 })

@@ -1,14 +1,15 @@
 import type { Change } from '../../shared/openspec'
-import { costText, formatDuration, isCalendarDate, splitArchiveName } from '../../shared/openspec'
+import { costText, isCalendarDate, minuteDuration, splitArchiveName } from '../../shared/openspec'
 import type { ChangeTime } from './time'
 import { changeTime } from './time'
 
 /**
- * A change's time in words (see `changeTime`): a busy time as `pnpm run timing` writes it, such as
- * "1h 13m", and a rough span marked as one, "~3d", or "<1d" under a whole day.
+ * A change's time in words (see `changeTime`): a busy time in whole minutes, as the panel writes every
+ * one (see `minuteDuration`), such as "8m" or "1h 13m", and a rough span marked as one, "~3d", or "<1d"
+ * under a whole day.
  */
 export function changeTimeLabel(time: ChangeTime): string {
-  if ('busyMs' in time) return formatDuration(time.busyMs)
+  if ('busyMs' in time) return minuteDuration(time.busyMs)
   return time.days === 0 ? '<1d' : `~${time.days}d`
 }
 
@@ -72,12 +73,12 @@ export function busyTotal(changes: readonly Change[]): number | undefined {
 }
 
 /**
- * The busy times of `changes` added up (see `busyTotal`), as `pnpm run timing` writes one (see
- * `formatDuration`), such as "4h 26m", or "–" when none has a timing log.
+ * The busy times of `changes` added up (see `busyTotal`), in whole minutes (see `minuteDuration`), such
+ * as "4h 26m", or "–" when none has a timing log.
  */
 export function spentTotal(changes: readonly Change[]): string {
   const total = busyTotal(changes)
-  return total === undefined ? '–' : formatDuration(total)
+  return total === undefined ? '–' : minuteDuration(total)
 }
 
 /**

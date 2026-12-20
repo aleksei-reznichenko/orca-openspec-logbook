@@ -19,6 +19,7 @@ export {
   costText,
   formatDuration,
   logCost,
+  minuteDuration,
   readTimingLog,
   roundedHours,
   taskCosts,
