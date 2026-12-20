@@ -188,7 +188,7 @@ While a change with task groups shows its Tasks view on its page, its artifact s
 #### Scenario: At the end of the artifacts
 - **GIVEN** a change with the four artifacts and task groups, showing its Tasks view
 - **WHEN** its page shows
-- **THEN** a divider, the zap button and then the groups button come after "Design" in its artifact strip
+- **THEN** a divider and then the groups button come after "Spent" in its artifact strip
 
 #### Scenario: No artifacts
 - **GIVEN** a change on a schema other than spec-driven, with task groups
@@ -202,9 +202,9 @@ While a change with task groups shows its Tasks view on its page, its artifact s
 
 #### Scenario: Another view
 - **GIVEN** the page for a change with task groups
-- **WHEN** the person presses "Design" in its artifact strip
+- **WHEN** the person presses "Artifacts" in its artifact strip
 - **THEN** its strip shows no groups button
-- **AND** its entries and its zap button keep their places
+- **AND** its entries keep their places
 
 ### Requirement: Groups button's next step
 A press of the groups button SHALL move on from the groups as they show, however they were last opened or collapsed: while the group holding the first unchecked task is collapsed, it SHALL open that group and collapse the others; while that group is open and another is collapsed, it SHALL open every group; while every group is open, it SHALL collapse every group. When every task is checked, a press SHALL open every group while any is collapsed.
@@ -255,7 +255,7 @@ Pressing the back button SHALL close the change's page and show the Changes view
 - **THEN** the Archived tab shows, selected
 
 ### Requirement: Change page content
-Below its dashboard, which ends with its progress row, a change's page SHALL show the change's details as the Changes view shows them under the change's row: its artifact strip, which stays in place (see "Fixed title row and artifacts"), then the view chosen in it: for Tasks, its task groups and their tasks. The details SHALL start at the page's left edge, without the indent they have under a change's name in the list, and SHALL not end with the divider that ends them in the list.
+Below its dashboard, which ends with its progress row, a change's page SHALL show the change's details as the Changes view shows them under the change's row: its artifact strip, which stays in place (see "Fixed title row and artifacts"), then the view chosen in it, which scrolls, the Artifacts row included. The details SHALL start at the page's left edge, without the indent they have in the list, and SHALL not end with the divider that ends them in the list.
 
 #### Scenario: Details on the page
 - **GIVEN** a change with tasks, whose second group holds its first unchecked task, and whose view nobody chose
@@ -275,12 +275,18 @@ Below its dashboard, which ends with its progress row, a change's page SHALL sho
 
 #### Scenario: Another view on the page
 - **GIVEN** the page for a change with tasks and a timing log
-- **WHEN** the person presses its zap button
+- **WHEN** the person presses its "Spent" entry
 - **THEN** its time tree shows under the strip, starting with its measure row, in place of the task groups
 - **AND** the dashboard and its progress row stay as they were
 
+#### Scenario: Artifacts on the page
+- **GIVEN** the page for a change with tasks, whose artifact nobody chose
+- **WHEN** the person presses "Artifacts"
+- **THEN** its Artifacts row shows under the strip, starting at the page's left edge, then "Proposal will show here."
+- **AND** when the page scrolls, the row moves with the content while the strip stays in place
+
 ### Requirement: Choices shared with the Changes view
-A change's page SHALL share the Changes view's choices: a group opened or collapsed, with its own button or with the groups button, a task's details shown or hidden, or the view chosen in its artifact strip, on one SHALL show the same way on the other.
+A change's page SHALL share the Changes view's choices: a group opened or collapsed, with its own button or with the groups button, a task's details shown or hidden, or the view chosen in its artifact strip and the artifact chosen in its Artifacts row, on one SHALL show the same way on the other.
 
 #### Scenario: Choices carry over
 - **GIVEN** the person collapsed a group on a change's page
@@ -293,9 +299,9 @@ A change's page SHALL share the Changes view's choices: a group opened or collap
 - **THEN** every group is collapsed there too
 
 #### Scenario: The chosen view carries over
-- **GIVEN** the person chose Design on the page of "add-data-worker"
+- **GIVEN** the person chose Design in the Artifacts row on the page of "add-data-worker"
 - **WHEN** the person goes back and the change's details show in the Changes view
-- **THEN** they show "Design will show here.", with Design as the current entry
+- **THEN** they show "Design will show here.", with Artifacts as the strip's current entry and Design as its row's
 
 ### Requirement: A change no longer active
 When the page of an active change shows and a reload no longer finds the change among the active ones, the page SHALL stay open, keep its title row and show, in place of the details, a warning titled "No longer active" that reads "This change wasn't found in the last reload. It may have been archived or removed." When a later reload finds the change again, the page SHALL show its details again.
@@ -458,15 +464,15 @@ While the panel reopens a change's page of a worktree and the first read of that
 - **WHEN** the first read of the worktree's changes finishes
 - **THEN** the page shows the "No longer active" warning in place of the details
 
-### Requirement: Time view on a change's page
-A change's page SHALL show its Time view as the Changes view does (see change-list's "Time view"), from the page's left edge: the measure row, phase chevrons and their guides start there. The measure, the open phases and the reading of the change's time SHALL be shared with the Changes view.
+### Requirement: Spent view on a change's page
+A change's page SHALL show its Spent view as the Changes view does (see change-list's "Spent view"), from the page's left edge: the measure row, phase chevrons and their guides start there. The measure, the open phases and the reading of the change's time SHALL be shared with the Changes view.
 
 #### Scenario: From the left edge
-- **GIVEN** the page for a change with a timing log, showing its Time view
+- **GIVEN** the page for a change with a timing log, showing its Spent view
 - **WHEN** the page shows
 - **THEN** its measure row and its phases' chevrons start at the page's left edge
 
 #### Scenario: The measure carries over
 - **GIVEN** the person chose Cost on the page of "add-data-worker"
-- **WHEN** the person goes back and another change's Time view shows in the Changes view
+- **WHEN** the person goes back and another change's Spent view shows in the Changes view
 - **THEN** it shows costs

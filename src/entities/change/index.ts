@@ -6,7 +6,7 @@ export {
   dropReads,
   forgetWorktree,
   isUnread,
-  noteTimeView,
+  noteSpentView,
   panelData,
   readArchived,
   readChangeTime,
@@ -29,6 +29,7 @@ export {
 } from './labels'
 export type { ChangeMemory, FocusedWorktree, PanelMemory, ScopeMemory, TimeMeasure } from './memory'
 export {
+  changeView,
   focusedWorktree,
   panelMemory,
   placeOpenPage,

@@ -531,7 +531,7 @@ const artifactItem = (file: string, op: string, ms: number, cost?: number): Timi
 const restItem = (ms: number, cost?: number): TimingItem => ({ kind: 'rest', ...amounts(ms, cost) })
 
 /**
- * The sample changes' time breakdowns, by key, which their Time views show in place of reading the
+ * The sample changes' time breakdowns, by key, which their Spent views show in place of reading the
  * worktree, for each sample change with a busy time, and with it:
  * - `show-change-time`: real data, the breakdown of this repository's archived change of that name cut
  *   at its tick of task 4.2, costs rounded to a hundredth of a cent;

@@ -14,10 +14,20 @@ import {
 } from '../../entities/change'
 import type { Change, ChangesAnswer } from '../../shared/openspec'
 import { countBadge, mutedLine, openBranchNodes, slot, treeNode, wrappedLineNodes, wrappedLines } from '../../shared/ui'
-import { changeDetails, chooseGroups, hasTaskTimes, isOpen, rowTime, shownView, taskText } from './details'
+import {
+  artifactViews,
+  changeDetails,
+  chooseGroups,
+  hasTaskTimes,
+  isOpen,
+  rowTime,
+  shownView,
+  stripViews,
+  taskText,
+} from './details'
+import { isPhaseOpen } from './spent-view'
 import type { ChangeListState } from './state'
 import { chooseDetails } from './state'
-import { isPhaseOpen } from './time-view'
 
 /** The space between an open change's last detail row and the divider that ends them, and after it: 4px. */
 const endSpace = 4
@@ -92,14 +102,14 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
 }
 
 /**
- * What a change's Time view draws at most, as Orca counts a layout (see `countThatFit` and `timeView`):
+ * What a change's Spent view draws at most, as Orca counts a layout (see `countThatFit` and `spentView`):
  * its measure row, 23, each phase's row, 13 with its amount, and each open phase's guide
  * (`openBranchNodes`) and items, 17 each at most, a task's with its mark, number, text and amount. Until
  * its time is read, as many as it could show: 6 phases, all open, and an item for each of its tasks and
  * 12 more, for the artifacts written and the time after the tasks, so an answer landing after a press
  * can't take the layout past what Orca accepts. "Reading the time…" and the other lines draw fewer.
  */
-function timeViewNodes(change: Change, phaseChoices: Readonly<Record<string, boolean>>): number {
+function spentViewNodes(change: Change, phaseChoices: Readonly<Record<string, boolean>>): number {
   const [measureNodes, phaseNodes, itemNodes] = [23, 13, 17]
   const key = changeKey(change)
   const answer = timingOf(key)?.answer
@@ -125,10 +135,10 @@ function timeViewNodes(change: Change, phaseChoices: Readonly<Record<string, boo
  * that seems to do nothing. This adds up what each part of the list draws at most, and leaves 500 for
  * groups and tasks opened after that. It counts a change's row and the divider after its details,
  * drawn here (see `changeList`), and the details, drawn in details.tsx (see `changeDetails`): the
- * progress line and the space by it, the artifacts' strip with its groups button (`artifactStrip`,
+ * progress line and the space by it, the artifact strip with its groups button (`artifactStrip`,
  * `groupsToggle`), and the view the change shows, as `views` has it (see `shownView`): for Tasks, each
- * group's row and each open group's tasks, for Time, its tree, its phases open as `phaseChoices` has
- * them (see `timeViewNodes`), and for another view, its one line; and the boxes and the line of the guide beside the details
+ * group's row and each open group's tasks, for Spent, its tree, its phases open as `phaseChoices` has
+ * them (see `spentViewNodes`), and for Artifacts, its Artifacts row and its one line; and the boxes and the line of the guide beside the details
  * and beside each open group's tasks, drawn in tree.tsx (see `treeNode`); and the lines after the
  * first of each open task whose details show, as `taskDetails` has them, whose full text can run to
  * any number of lines (see `wrappedLines`); and the busy times at the end of the changes' rows, their
@@ -155,23 +165,24 @@ function countThatFit({
   const timedRows = changes.filter((change) => change.busyMs !== undefined).length
   let room = 5000 - 500 - 100 - 12 * changes.length - 3 * timedRows - monthDividerNodes * monthStarts(changes).size
   for (const [index, change] of changes.entries()) {
-    // Only the Tasks view draws the groups; the Time view its tree (see `timeViewNodes`), and another one
-    // 5 for its line, in a box with the indent before its text (see `mutedLine`).
+    // Only the Tasks view draws the groups; the Spent view its tree (see `spentViewNodes`), and the
+    // Artifacts view its row, 4 for its boxes and 7 for each entry, as the strip's (see `artifactsRow`),
+    // then 5 for its line, in a box with the indent before its text (see `mutedLine`).
     const view = shownView(change, views[changeKey(change)])
     const onTasks = view === 'tasks'
-    if (view === 'time') room -= timeViewNodes(change, phaseChoices)
-    else if (!onTasks) room -= 5
+    if (view === 'spent') room -= spentViewNodes(change, phaseChoices)
+    else if (view === 'artifacts') room -= 4 + 7 * artifactViews(change).length + 5
     const groups = onTasks ? shownGroups(change) : []
     const openGroups = groups.filter((group) => isOpen(groupChoices, change, group))
     const openTasks = openGroups.flatMap(({ tasks }) => tasks)
-    // 7 for each artifact's tab and 1 for the Time button after them (a change without artifacts has
-    // neither), 15 for each group and 11 for each task, and 21 for the rest: the boxes around the tabs,
-    // the open and groups buttons, the progress row with the change's time and the space by it, and the
-    // divider at the end with the space after it. Then the guides: the change's own, and each open
-    // group's (see `openBranchNodes`).
-    const tabs = change.artifacts.length
-    const time = tabs === 0 ? 0 : 1
-    room -= 21 + 7 * tabs + time + 15 * groups.length + 11 * openTasks.length
+    // 7 for each of the strip's tabs (see `stripViews`: a change without artifacts has none), 15 for each
+    // group and 11 for each task, and 10 for the rest: the boxes around the tabs, the open and groups
+    // buttons, and the divider at the end with the space after it. Then 11 for the progress row with the
+    // change's time and the space by it, which only a change with tasks shows; one without shows "No tasks
+    // yet." on Tasks instead, 4. Then the guides: the change's own, and each open group's (see
+    // `openBranchNodes`).
+    const progressNodes = change.totalTasks > 0 ? 11 : onTasks ? 4 : 0
+    room -= 10 + progressNodes + 7 * stripViews(change).length + 15 * groups.length + 11 * openTasks.length
     // And with task times to show, 3 for each group's, a box and a text, and 5 for each open group's
     // task's, as the task's row then wraps its label and the time in a box and a row (see `treeNode`).
     if (hasTaskTimes(change)) room -= 3 * groups.length + 5 * openTasks.length

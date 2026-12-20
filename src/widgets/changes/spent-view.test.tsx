@@ -16,7 +16,7 @@ import {
   text,
   withHeartbeats,
 } from '../../testing'
-import { entriesWidth } from './time-view'
+import { entriesWidth } from './spent-view'
 
 const minutes = (count: number) => count * 60_000
 const seconds = (count: number) => count * 1000
@@ -33,7 +33,7 @@ const taskItem = (id: string, ms: number, cost?: number, more: { with?: string }
 /** A change with a log, its tasks 1.1 to 1.3 checked: "logged", unless named otherwise. */
 const logged = (name = 'logged'): Change => ({
   ...change(name, [
-    group('1. Work', task('1.1', true, 'Add the rows of the Time view'), task('1.2', true), task('1.3', true)),
+    group('1. Work', task('1.1', true, 'Add the rows of the Spent view'), task('1.2', true), task('1.3', true)),
   ]),
   busyMs: minutes(32),
 })
@@ -83,7 +83,7 @@ function unpriced<T extends TimingAmounts>({ cost: _cost, ...amounts }: T): Omit
 const mounted = new Set<TestPanel>()
 
 /** Runs `use` between heartbeats (see `withHeartbeats`), then unmounts what it left mounted, so a failure doesn't spill into the tests after it. */
-function withTimeViews(use: (beat: (count?: number) => void) => Promise<void>): Promise<void> {
+function withSpentViews(use: (beat: (count?: number) => void) => Promise<void>): Promise<void> {
   return withHeartbeats(async (beat) => {
     try {
       await use(beat)
@@ -173,15 +173,15 @@ async function nextRead(view: TestPanel, beat: (count?: number) => void): Promis
   await landed(view)
 }
 
-/** Shows the Time view of the change keyed `key` in the list, its details shown first, and lets its time land. */
+/** Shows the Spent view of the change keyed `key` in the list, its details shown first, and lets its time land. */
 async function showTime(view: TestPanel, key: string, beat: () => void) {
-  if (!view.find({ testId: `changes-time-view-${key}` })) await view.press({ testId: `changes-details-${key}` })
-  await view.press({ testId: `changes-time-view-${key}` })
+  if (!view.find({ testId: `changes-artifact-${key}:spent` })) await view.press({ testId: `changes-details-${key}` })
+  await view.press({ testId: `changes-artifact-${key}:spent` })
   beat()
   await landed(view, () => !view.find({ testId: `changes-time-reading-${key}` }))
 }
 
-/** The Time view's rows of the change keyed `key`, by key with `changes-` and the change taken off, in order. */
+/** The Spent view's rows of the change keyed `key`, by key with `changes-` and the change taken off, in order. */
 const timeRows = (view: TestPanel, key: string) =>
   nodes(view)
     .map((node) => node.key ?? '')
@@ -206,10 +206,10 @@ function amount(view: TestPanel, testId: string) {
   return [inside('Text')?.text, line ? [line.props.label, line.props.value] : null]
 }
 
-// change-list, "Time view"
+// change-list, "Spent view"
 
 test('draws the measure row, then the phases in order, the latest open with its items beside a guide', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const { view } = await mountTimed({ changes: [logged()], timings: { logged: breakdown() } })
     await showTime(view, 'logged', beat)
     assert.deepEqual(timeRows(view, 'logged'), ['measure', 'phase:1', 'phase:2', 'phase:3'])
@@ -237,7 +237,7 @@ test('draws the measure row, then the phases in order, the latest open with its 
 })
 
 test('starts with the lines before the first phase, as "Before a phase"', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const early = {
       ...breakdown(),
       phases: [{ ...part(minutes(2)), wallMs: minutes(4), items: [] }, ...breakdown().phases],
@@ -248,10 +248,10 @@ test('starts with the lines before the first phase, as "Before a phase"', async 
   })
 })
 
-// change-list, "Time measure" and "Time amounts"
+// change-list, "Spent measure" and "Spent amounts"
 
 test('shows busy times with lines filled to their share, and the measure row with both totals and the wall time', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const { view } = await mountTimed({ changes: [logged()], timings: { logged: breakdown() } })
     await showTime(view, 'logged', beat)
     assert.deepEqual(measureRow(view, 'logged'), [
@@ -282,8 +282,8 @@ test('shows busy times with lines filled to their share, and the measure row wit
   })
 })
 
-test('shows costs in every Time view once Cost is chosen, and remembers it', async () => {
-  await withTimeViews(async (beat) => {
+test('shows costs in every Spent view once Cost is chosen, and remembers it', async () => {
+  await withSpentViews(async (beat) => {
     const { view } = await mountTimed({
       changes: [logged(), logged('second')],
       timings: { logged: breakdown(), second: breakdown() },
@@ -296,14 +296,14 @@ test('shows costs in every Time view once Cost is chosen, and remembers it', asy
       ['Cost ~$17.27', true, false],
     ])
     assert.deepEqual(amount(view, 'changes-phase-amount-logged:2'), ['~$13.36', ['77% of the cost', 77]])
-    assert.equal(text(view, 'changes-phase-amount-second:2'), '~$13.36', 'the other Time view too')
+    assert.equal(text(view, 'changes-phase-amount-second:2'), '~$13.36', 'the other Spent view too')
     const memory = view.persisted.plugin.memory as { scopes: Record<string, { measure?: string }> }
     assert.equal(memory.scopes['worktree:workspace-main']?.measure, 'cost')
   })
 })
 
 test("fills a tiny share's line a little", async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const long = {
       ...breakdown(),
       ...part(minutes(120), 50),
@@ -319,10 +319,10 @@ test("fills a tiny share's line a little", async () => {
   })
 })
 
-// change-list, "Time items"
+// change-list, "Spent items"
 
 test('shows a task item with its mark, number and first line, an artifact with how it was written, the rest, and a tick with the one before it', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const { view } = await mountTimed({ changes: [logged()], timings: { logged: breakdown() } })
     await showTime(view, 'logged', beat)
     await view.press({ testId: 'changes-phase-chevron-logged:1' })
@@ -336,7 +336,7 @@ test('shows a task item with its mark, number and first line, an artifact with h
       ['●', 'success'],
       ['1.1', 'muted'],
     ])
-    assert.equal(text(view, 'changes-time-item-logged:2:1'), '● 1.1 Add the rows of the Time view 1m 54s')
+    assert.equal(text(view, 'changes-time-item-logged:2:1'), '● 1.1 Add the rows of the Spent view 1m 54s')
     assert.deepEqual(texts('logged:1:1')[0], ['◇', 'muted'], "an artifact's mark")
     assert.equal(
       text(view, 'changes-time-item-logged:1:1'),
@@ -354,7 +354,7 @@ test('shows a task item with its mark, number and first line, an artifact with h
 // change-list, "Unpriced time"
 
 test('shows no cost for a part the rates cannot price, and "Cost" alone while some requests cannot be', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const partly: TimingBreakdown = {
       ...unpriced(breakdown()),
       pricedCost: 15.64,
@@ -373,7 +373,7 @@ test('shows no cost for a part the rates cannot price, and "Cost" alone while so
 })
 
 test('disables Cost for a change with nothing priced, which shows busy times while another shows costs', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const none: TimingBreakdown = {
       ...unpriced(breakdown()),
       pricedCost: 0,
@@ -396,10 +396,10 @@ test('disables Cost for a change with nothing priced, which shows busy times whi
   })
 })
 
-// change-list, "Opening and closing phases", "Remembered time measure" and "Remembered phase choices"
+// change-list, "Opening and closing phases", "Remembered Spent measure" and "Remembered phase choices"
 
 test('keeps the phases the person opened or collapsed, and follows the latest phase for the others', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     let current = breakdown()
     const { view } = await mountTimed({ changes: [logged()], timings: { logged: () => Promise.resolve(current) } })
     await showTime(view, 'logged', beat)
@@ -417,21 +417,21 @@ test('keeps the phases the person opened or collapsed, and follows the latest ph
   })
 })
 
-/** The phases open in the Time view of the change keyed `key`, by number, in the list or on its page (`prefix`). */
+/** The phases open in the Spent view of the change keyed `key`, by number, in the list or on its page (`prefix`). */
 const openPhases = (view: TestPanel, key: string, prefix = 'changes') =>
   view
     .findAll({ type: 'IconButton' })
     .filter((button) => button.key?.startsWith(`${prefix}-phase-chevron-${key}:`) && button.props.icon === 'expand')
     .map((button) => Number(button.key?.split(':')[1]))
 
-/** The measure shown in the Time view of the change keyed `key`: the current entry's name. */
+/** The measure shown in the Spent view of the change keyed `key`: the current entry's name. */
 const shownMeasure = (view: TestPanel, key: string, prefix = 'changes') =>
   view
     .findAll({ type: 'ListItem' })
     .find((item) => item.key?.startsWith(`${prefix}-measure-${key}:`) && item.props.current)?.text
 
 test('remembers the measure and the phases opened when the panel shows again', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const timed = await mountTimed({ changes: [logged()], timings: { logged: breakdown() } })
     await showTime(timed.view, 'logged', beat)
     await timed.view.press({ testId: 'changes-measure-logged:cost' })
@@ -444,7 +444,7 @@ test('remembers the measure and the phases opened when the panel shows again', a
 })
 
 test("keeps each worktree's measure apart", async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const { view } = await mountTimed({ changes: [logged()], timings: { logged: breakdown() } })
     await showTime(view, 'logged', beat)
     await view.press({ testId: 'changes-measure-logged:cost' })
@@ -459,7 +459,7 @@ test("keeps each worktree's measure apart", async () => {
 })
 
 test('forgets the phases opened of a change a read no longer finds', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     let found = true
     const { view } = await mountTimed({ changes: () => (found ? [logged()] : []), timings: { logged: breakdown() } })
     await showTime(view, 'logged', beat)
@@ -477,15 +477,15 @@ test('forgets the phases opened of a change a read no longer finds', async () =>
 
 // change-list, "Reading a change's time"
 
-test('reads a change\'s time only once its Time view shows, with "Reading the time…" until it lands', async () => {
-  await withTimeViews(async (beat) => {
+test('reads a change\'s time only once its Spent view shows, with "Reading the time…" until it lands', async () => {
+  await withSpentViews(async (beat) => {
     const later = deferred<TimingBreakdown>()
     const { view, asked } = await mountTimed({ changes: [logged()], timings: { logged: () => later.promise } })
     await view.press({ testId: 'changes-details-logged' })
     beat(2)
     await landed(view)
     assert.deepEqual(asked, [], 'not while its Tasks view shows')
-    await view.press({ testId: 'changes-time-view-logged' })
+    await view.press({ testId: 'changes-artifact-logged:spent' })
     beat()
     await drawn()
     const reading = view
@@ -501,7 +501,7 @@ test('reads a change\'s time only once its Time view shows, with "Reading the ti
 })
 
 test('reads the time again only when a read of the changes finds the busy time changed, and not while hidden', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     let busy = minutes(32)
     const { view, asked } = await mountTimed({
       changes: () => [{ ...logged(), busyMs: busy }],
@@ -525,7 +525,7 @@ test('reads the time again only when a read of the changes finds the busy time c
 })
 
 test('says why a read of the time failed, or keeps what an earlier read found', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const denied = "EACCES: permission denied, open '/repo/openspec/changes/logged/timing.jsonl'"
     let fails = true
     let busy = minutes(32)
@@ -536,7 +536,7 @@ test('says why a read of the time failed, or keeps what an earlier read found', 
       },
     })
     await view.press({ testId: 'changes-details-logged' })
-    await view.press({ testId: 'changes-time-view-logged' })
+    await view.press({ testId: 'changes-artifact-logged:spent' })
     beat()
     await landed(view, () => Boolean(view.find({ testId: 'changes-time-error-logged' })))
     const line = view
@@ -557,10 +557,10 @@ test('says why a read of the time failed, or keeps what an earlier read found', 
   })
 })
 
-// change-page, "Time view on a change's page"
+// change-page, "Spent view on a change's page"
 
-test("shows the Time view on a change's page from its left edge, sharing the measure and the phases with the list", async () => {
-  await withTimeViews(async (beat) => {
+test("shows the Spent view on a change's page from its left edge, sharing the measure and the phases with the list", async () => {
+  await withSpentViews(async (beat) => {
     const { view } = await mountTimed({
       changes: [logged(), logged('second')],
       timings: { logged: breakdown(), second: breakdown() },
@@ -581,7 +581,7 @@ test("shows the Time view on a change's page from its left edge, sharing the mea
 })
 
 test("shows a sample change's own breakdown, asking the worker for nothing", async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const host = mockHost({ requests: {} })
     const view = await mount(panel, { host })
     mounted.add(view)
@@ -595,7 +595,7 @@ test("shows a sample change's own breakdown, asking the worker for nothing", asy
 // change-list, "Narrow measure row"
 
 test('keeps the entries as wide as their names need, and lets the wall time take the room left, shortened first', async () => {
-  await withTimeViews(async (beat) => {
+  await withSpentViews(async (beat) => {
     const { view } = await mountTimed({ changes: [logged()], timings: { logged: breakdown() } })
     await showTime(view, 'logged', beat)
     const row = nodes(view).find((node) => node.key === 'changes-measure-logged')
@@ -617,7 +617,11 @@ test('keeps the entries as wide as their names need, and lets the wall time take
   })
 })
 
-test('estimates 6.5px a character and 8px on each side of a name, 4px between the entries and 9px at the end', () => {
-  assert.equal(entriesWidth(0, [{ name: 'Busy 32m' }, { name: 'Cost' }]), 68 + 42 + 4 + 9)
-  assert.equal(entriesWidth(38, [{ name: 'Busy 32m' }]), 38 + 68 + 9)
+test("measures each name in the panel's font, with 9px on each side, 4px between the entries and 9px at the end", () => {
+  // "Busy 32m" draws 8.3 + 7.1 + 6.4 + 6.6 + 3.2 + 7.5 + 7.6 + 10.7 = 57.4px, and "Cost" 26.9px.
+  assert.equal(entriesWidth(0, [{ name: 'Busy 32m' }, { name: 'Cost' }]), 58 + 18 + (27 + 18) + 4 + 9)
+  assert.equal(entriesWidth(38, [{ name: 'Busy 32m' }]), 38 + 58 + 18 + 9)
+  // The narrow digits make a longer name no wider: what an average per character got wrong.
+  assert.ok(entriesWidth(0, [{ name: 'Cost ~$11.11' }]) < entriesWidth(0, [{ name: 'Cost ~$9.99' }]) + 2)
+  assert.equal(entriesWidth(0, [{ name: 'Ä' }]), 8 + 18 + 9, 'any other character counts as 8px')
 })

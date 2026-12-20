@@ -1,6 +1,7 @@
 import { read, set } from 'orca'
 import { assert, test } from 'orca/testing'
 import {
+  changeView,
   focusedWorktree,
   forgetGone,
   panelMemory,
@@ -77,6 +78,35 @@ test("forgets a change's view with its other choices once a read no longer finds
   })
 })
 
+test("forgets a change's chosen artifact with its other choices once a read no longer finds it", () => {
+  reset()
+  rememberChange('add-data-worker', () => ({ view: 'artifacts', artifact: 'design' }))
+  rememberChange('update-readme', () => ({ view: 'tasks', artifact: 'specs' }))
+  assert.deepEqual(
+    read(shownMemory).changes['update-readme'],
+    { view: 'tasks', artifact: 'specs' },
+    'the artifact is kept while another view shows'
+  )
+  rememberChange('update-readme', (memory) => ({ ...memory, view: undefined, artifact: '' }))
+  assert.equal(read(shownMemory).changes['update-readme'], undefined, 'no artifact left, nor any other choice: gone')
+  forgetGone({ found: [], archived: false })
+  assert.deepEqual(read(shownMemory).changes, {})
+})
+
+test("reads a change's view and artifact as the two-level strip shows them, views saved before it included", () => {
+  assert.deepEqual(changeView({}), { view: undefined, artifact: undefined }, 'nothing chosen')
+  assert.deepEqual(changeView({ view: 'tasks', artifact: 'specs' }), { view: 'tasks', artifact: 'specs' })
+  assert.deepEqual(changeView({ view: 'artifacts', artifact: 'design' }), { view: 'artifacts', artifact: 'design' })
+  assert.deepEqual(changeView({ view: 'spent' }), { view: 'spent', artifact: undefined })
+  assert.deepEqual(changeView({ view: 'time' }), { view: 'spent', artifact: undefined }, 'the Time view, before')
+  assert.deepEqual(changeView({ view: 'design' }), { view: 'artifacts', artifact: 'design' }, 'an artifact, before')
+  assert.deepEqual(
+    changeView({ view: 'proposal', artifact: 'specs' }),
+    { view: 'artifacts', artifact: 'specs' },
+    'an artifact stored already wins'
+  )
+})
+
 test('drops writes while no scope is known', () => {
   reset()
   set(dataSource, 'worktree')
@@ -117,7 +147,7 @@ test("remembers a change's phase choices with its other choices, and forgets the
   assert.deepEqual(read(shownMemory).changes, {})
 })
 
-test('remembers the measure the Time views show for each scope', () => {
+test('remembers the measure the Spent views show for each scope', () => {
   reset()
   rememberMeasure('cost')
   assert.equal(read(shownMemory).measure, 'cost')

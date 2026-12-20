@@ -69,7 +69,8 @@ test('names the Active tab after its state, which a press on the tab while it sh
 })
 
 test("draws the tabs as it draws a change's artifacts, right under the title row", async () => {
-  const view = await mountWith([worker()])
+  // With a timing log, so the change's Spent is enabled, as the panel's own tabs are.
+  const view = await mountWith([{ ...worker(), busyMs: 60_000 }])
   const node = (key: string) => nodes(view).find((item) => item.key === key)
   assert.deepEqual(
     boxes(nodes(view)[0]?.children).map((child) => child.key),
@@ -104,12 +105,12 @@ test("draws the tabs as it draws a change's artifacts, right under the title row
     ]
   )
   await openPage(view, 'add-data-worker')
-  // Its artifacts: Tasks, the current one, as Active is the tab that shows, then three to press.
+  // Its strip: Tasks, the current one, as Active is the tab that shows, then Artifacts and Spent.
   const artifacts = strip('change-page-artifacts-add-data-worker')
-  assert.deepEqual([own.tabs.length, artifacts.tabs.length], [3, 4])
+  assert.deepEqual([own.tabs.length, artifacts.tabs.length], [3, 3])
   assert.deepEqual(own.layout, artifacts.layout, 'in the same row, with the same gaps and room for buttons')
-  assert.deepEqual([own.endWidth, artifacts.endWidth], [33, 61], "one button's room, and two's: Time and the groups")
-  assert.deepEqual(own.tabs, artifacts.tabs.slice(0, 3), 'the first filled, and the names of the others muted')
+  assert.deepEqual([own.endWidth, artifacts.endWidth], [33, 33], "one button's room in each: the groups' on the page")
+  assert.deepEqual(own.tabs, artifacts.tabs, 'the first filled, and the names of the others muted')
   assert.notDeepEqual(own.tabs[0], own.tabs[1])
   // Between the last tab and the buttons, a vertical divider as tall as the tabs, 4px from each.
   // Orca's vertical Separator needs its row to have a height.
@@ -122,7 +123,6 @@ test("draws the tabs as it draws a change's artifacts, right under the title row
     boxes(end?.children).map((child) => [child.type, child.props?.orientation]),
     [
       ['Separator', 'vertical'],
-      ['IconButton', undefined],
       ['IconButton', undefined],
     ]
   )

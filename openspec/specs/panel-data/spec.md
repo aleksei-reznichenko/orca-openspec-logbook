@@ -88,14 +88,14 @@ While the worktree's changes show, the Active tab SHALL list one change per fold
 
 #### Scenario: Artifacts still to write
 - **GIVEN** a change folder with `proposal.md` and `design.md`, but no spec files and no `tasks.md`
-- **WHEN** the person shows the change's details
-- **THEN** the Specs entry is enabled, as a ready artifact's is
+- **WHEN** the person shows the change's details and presses "Artifacts"
+- **THEN** the Specs entry of its Artifacts row is enabled, as a ready artifact's is
 - **AND** the Tasks entry is disabled, as a blocked artifact's is
 
 #### Scenario: Specs skipped
 - **GIVEN** a change whose `.openspec.yaml` sets `skip_specs: true`, with `proposal.md` and `design.md` and no spec files
-- **WHEN** the person shows the change's details
-- **THEN** the Specs entry is disabled, as a skipped artifact's is
+- **WHEN** the person shows the change's details and presses "Artifacts"
+- **THEN** the Specs entry of its Artifacts row is disabled, as a skipped artifact's is
 - **AND** the Tasks entry is enabled, since a skipped artifact blocks nothing
 
 #### Scenario: A change without a task list
@@ -599,5 +599,5 @@ The panel SHALL read a change's time breakdown on its own, from the timing log i
 
 #### Scenario: Sample changes
 - **GIVEN** the sample changes show, and the sample change "show-change-time" has a busy time
-- **WHEN** its Time view shows
+- **WHEN** its Spent view shows
 - **THEN** its time tree shows, and the worktree isn't read

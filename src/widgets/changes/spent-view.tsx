@@ -1,20 +1,20 @@
 import type { OrcaNode } from 'orca'
 import { Box, read, Text } from 'orca'
 import type { TimeMeasure } from '../../entities/change'
-import { changeKey, noteTimeView, timingOf } from '../../entities/change'
+import { changeKey, noteSpentView, timingOf } from '../../entities/change'
 import type { Change, TimingAmounts, TimingBreakdown, TimingItem, TimingPhase } from '../../shared/openspec'
 import { formatDuration } from '../../shared/openspec'
 import { childInset, mutedLine, progressPercent, shareBadge, slot, tabStrip, treeNode } from '../../shared/ui'
 import type { ChangeListState } from './state'
 import { chooseMeasure, choosePhase } from './state'
 
-/** A cost as the Time view writes it, as `pnpm run timing` does: "~$" and two decimals, as in "~$13.36". */
+/** A cost as the Spent view writes it, as `pnpm run timing` does: "~$" and two decimals, as in "~$13.36". */
 export function costText(dollars: number): string {
   return `~$${dollars.toFixed(2)}`
 }
 
 /**
- * The measure a change's Time view shows: the one chosen, `measure`, except that a change with no request
+ * The measure a change's Spent view shows: the one chosen, `measure`, except that a change with no request
  * the rates can price shows its busy time, whatever was chosen.
  */
 export function shownMeasure(breakdown: TimingBreakdown, measure: TimeMeasure): TimeMeasure {
@@ -76,11 +76,11 @@ function amountBadge({
 }
 
 /**
- * The Time view's measure row, keyed `<id>-measure-<change>`, `inset` in: two entries drawn as the
+ * The Spent view's measure row, keyed `<id>-measure-<change>`, `inset` in: two entries drawn as the
  * artifact strip's (see `tabStrip`), "Busy <busy time>" and "Cost <cost>", or "Cost" alone while some
  * requests can't be priced, disabled when none can, the one shown current; then the change's wall time,
  * muted, as "59m wall", keyed `<id>-wall-<change>`, which a narrow row shortens first (see `entriesWidth`).
- * A press chooses the measure for every Time view (see `chooseMeasure`).
+ * A press chooses the measure for every Spent view (see `chooseMeasure`).
  */
 function measureRow({
   id,
@@ -126,20 +126,54 @@ function measureRow({
 }
 
 /**
+ * How wide the characters of the measure row's names draw in 12px Geist, the panel's font, in px, its
+ * 0.01em letter spacing included: read from the font Orca bundles (its advance widths, at regular
+ * weight). Any other character counts as 8px, wider than all of these.
+ */
+const nameWidths: Record<string, number> = {
+  B: 8.3,
+  C: 8.6,
+  u: 7.1,
+  s: 6.4,
+  y: 6.6,
+  o: 7,
+  t: 4.9,
+  h: 7.1,
+  m: 10.7,
+  ' ': 3.2,
+  '~': 6.4,
+  $: 7.7,
+  '.': 2.6,
+  0: 8.1,
+  1: 4.8,
+  2: 7.6,
+  3: 7.5,
+  4: 7.5,
+  5: 7.7,
+  6: 7.3,
+  7: 6.5,
+  8: 7.4,
+  9: 7.3,
+}
+
+/**
  * The room the measure row's entries need to show their names whole, `inset` in, as Orca draws them
- * (see `tabStrip`): about 6.5px for each character of 12px text and 8px on each side of it, 4px between
- * the entries, and the 9px the strip keeps at its end. A panel can't learn its width, so this keeps the
- * entries that wide, shrinking only in a row narrower than that, and the wall time takes the room left,
- * at the right end, shortened with an ellipsis when it doesn't fit.
+ * (see `tabStrip`): each name's own width (see `nameWidths`) and 9px on each side of it, the 8px of
+ * its row and 1 to spare for rounding, 4px between the entries, and the 9px the strip keeps at its
+ * end. Each name is measured, as an average would fail one: the shorter entry doesn't shrink, so an
+ * average that is short for "Busy 20m" took its room from "Cost ~$9.71". A panel can't learn its
+ * width, so this keeps the entries that wide, shrinking only in a row narrower than that, and the wall
+ * time takes the room left, at the right end, shortened with an ellipsis when it doesn't fit.
  */
 export function entriesWidth(inset: number, tabs: readonly { name: string }[]): number {
-  const names = tabs.reduce((sum, { name }) => sum + Math.ceil(name.length * 6.5) + 16, 0)
+  const width = (name: string) => [...name].reduce((sum, char) => sum + (nameWidths[char] ?? 8), 0)
+  const names = tabs.reduce((sum, { name }) => sum + Math.ceil(width(name)) + 18, 0)
   return inset + names + 4 * (tabs.length - 1) + 9
 }
 
 /**
- * The rows of a change's Time view, under its artifact strip: what its time breakdown holds (see
- * `timingOf`), noted as shown so it is read (see `noteTimeView`). `labelStart` is where the change's
+ * The rows of a change's Spent view, under its artifact strip: what its time breakdown holds (see
+ * `timingOf`), noted as shown so it is read (see `noteSpentView`). `labelStart` is where the change's
  * details start, as for `changeDetails`; `taskTitle` gives a task's first line by its id, '' for none.
  *
  * - Until the first answer, "Reading the time…", and after a read that failed with none before it,
@@ -158,7 +192,7 @@ export function entriesWidth(inset: number, tabs: readonly { name: string }[]): 
  *
  * Phases start as the groups do and items as the tasks, so the view lines up with the Tasks view.
  */
-export function timeView({
+export function spentView({
   id,
   change,
   state,
@@ -172,7 +206,7 @@ export function timeView({
   taskTitle: (taskId: string) => string
 }): OrcaNode[] {
   const key = changeKey(change)
-  noteTimeView(key, change.busyMs)
+  noteSpentView(key, change.busyMs)
   const phaseInset = childInset(labelStart, 'chevron')
   const lineInset = phaseInset + slot
   const data = timingOf(key)
