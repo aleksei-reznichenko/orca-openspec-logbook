@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-[Orca](https://github.com/stablyai/orca) plugin `openspec-tracker`: an OpenSpec panel in Orca's right sidebar, planned spec-first with [OpenSpec](https://github.com/Fission-AI/OpenSpec) (CLI 2.x, schema `spec-driven`). The repo root is the plugin folder; `orca-plugin.json` is the manifest. Orca's plugin docs: https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md
+[Orca](https://github.com/stablyai/orca) plugin OpenSpec Logbook (`openspec-logbook`): an OpenSpec panel in Orca's right sidebar, planned spec-first with [OpenSpec](https://github.com/Fission-AI/OpenSpec) (CLI 2.x, schema `spec-driven`). The repo root is the plugin folder; `orca-plugin.json` is the manifest. Orca's plugin docs: https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md
 
 - No build step: Orca transpiles the TS/TSX on load. `package.json` only pins dev tools (TypeScript, Biome).
 - The panel (`src/panel.tsx`) may import only `orca` and relative files and can't read files; the worker (`src/worker.ts`, `trusted-worker`) reads for it. Orca's typings have no Node modules: declare the ones used in `src/node.d.ts`.
@@ -28,8 +28,8 @@ pnpm run timing:rebuild --amounts                    # the lines that record no 
 pnpm run dev                                         # dev watch . --check --shot .orca/shots, with the panel's developer tools (gallery and sample switches)
 orca plugin dev watch . --check --shot .orca/shots   # load into Orca, reload on save: without the developer tools
 orca plugin dev request . openspec.changes           # call the worker as the panel does (also openspec.archive)
-orca plugin shot local.openspec-tracker --width 280  # PNG of the live panel in .orca/shots/
-orca plugin logs local.openspec-tracker              # worker logs, activation errors
+orca plugin shot local.openspec-logbook --width 280  # PNG of the live panel in .orca/shots/
+orca plugin logs local.openspec-logbook              # worker logs, activation errors
 ```
 
 One test file (`orca plugin test` takes no filter; drop `--test-name-pattern` for the whole file):
@@ -38,7 +38,7 @@ One test file (`orca plugin test` takes no filter; drop `--test-name-pattern` fo
 ORCA_PLUGIN_TEST_ROOT="$PWD" node --import /Applications/Orca.app/Contents/Resources/app.asar.unpacked/resources/plugins/declarative/orca-test-register.mjs --test --test-name-pattern='archived' src/widgets/changes/list.test.tsx
 ```
 
-Loading needs the person's approval. If `orca plugin list --json` doesn't show `local.openspec-tracker` with `isDev: true` and `needsReconsent: false`, the first `dev watch` exits 3 with `approval_required`: tell the person what it grants (the plugin's code in a separate Node.js process with their account's access) and re-run with `--approve <fingerprint>` only once they agree. The fingerprint covers every file but `.git`, `.orca` and `node_modules`; any change in between gives `approval_stale`.
+Loading needs the person's approval. If `orca plugin list --json` doesn't show `local.openspec-logbook` with `isDev: true` and `needsReconsent: false`, the first `dev watch` exits 3 with `approval_required`: tell the person what it grants (the plugin's code in a separate Node.js process with their account's access) and re-run with `--approve <fingerprint>` only once they agree. The fingerprint covers every file but `.git`, `.orca` and `node_modules`; any change in between gives `approval_stale`.
 
 ## Architecture
 
