@@ -960,6 +960,24 @@ test('names a Spent cell for what rows show, and shows that alone in it: Busy, t
   const empty = await mountWith([], [], { persisted: { plugin: { rowAmount: 'cost' } } })
   assert.equal(text(empty, 'changes-dashboard-spent'), 'Spent –')
   await done(empty)
+  // A change page without a log has no button to step them, and its rough span is no busy time: "Spent"
+  // over the span, whatever rows show.
+  for (const rowAmount of ['time', 'cost']) {
+    const spanOnly = await mountWith([{ ...change('span-only', work()), created: '2026-12-17' }], [], {
+      persisted: { plugin: { rowAmount } },
+    })
+    await showAll(spanOnly)
+    await openPage(spanOnly, 'span-only')
+    assert.deepEqual(
+      [
+        text(spanOnly, 'change-page-dashboard-spent')?.startsWith('Spent ~'),
+        spanOnly.find({ testId: 'change-page-spent-info' }),
+      ],
+      [true, null],
+      rowAmount
+    )
+    await done(spanOnly)
+  }
 })
 
 test('remembers what rows show across a hidden panel, one choice for the whole panel, and reads the old choice of a scope until then', async () => {

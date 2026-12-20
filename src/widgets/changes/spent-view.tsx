@@ -240,6 +240,8 @@ export function spentView({
         key: `${id}-phase-children-${key}:${n}`,
         guideKey: `${id}-phase-guide-${key}:${n}`,
         end: { key: `${id}-phase-end-${key}:${n}`, spaceKey: `${id}-phase-end-space-${key}:${n}` },
+        // Said up front, so a collapsed phase without items shows its chevron disabled too.
+        empty: phase.items.length === 0,
         rows: (at) => {
           const markInset = childInset(at.labelStart, 'mark')
           return phase.items.flatMap((item, i) => itemNode(item, `${key}:${n}:${i + 1}`, markInset))

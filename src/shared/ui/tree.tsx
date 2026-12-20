@@ -233,8 +233,9 @@ function wrappedText({
  * the box under the row, before whatever comes next. The divider is the last of the rows beside the
  * guide, so the guide runs down to it and meets its left end: a corner, the divider running from the
  * guide to the right edge. Without it, as for the last row of a parent that ends with its own divider,
- * so two never stand together, the rows end with the last of them. While `children.rows` returns none,
- * the branch draws its row alone, its chevron disabled and pointing right, open or not. `children.rows` is called with `labelStart`, where the label
+ * so two never stand together, the rows end with the last of them. `children.rows` is called only while
+ * the branch is open. With `children.empty`, or while an open branch's `children.rows` returns none, the
+ * branch draws its row alone, its chevron disabled and pointing right, open or not. `children.rows` is called with `labelStart`, where the label
  * starts, measured from the rows' box, so they start where they would without the guide: a child
  * places its lead from there with `childInset`. A leaf has no children: whatever shows under it, its
  * caller adds after it, its text starting `markWidth` after the leaf's inset.
@@ -273,6 +274,7 @@ export function treeNode({
     key: string
     guideKey: string
     end?: { key: string; spaceKey: string }
+    empty?: boolean
     rows: (at: { labelStart: number }) => OrcaNode[]
   }
 }): OrcaNode[] {
@@ -310,10 +312,13 @@ export function treeNode({
   // The guide's box reaches from the row's left edge to the middle of the chevron's button, and 1px
   // on for the line at its right end.
   const guide = (inset ?? 0) + slot / 2 + 1
-  const rows = children?.rows({ labelStart: (inset ?? 0) + slot - guide }) ?? []
+  // Only an open branch builds its rows: a closed one's would be thrown away, and building them can have
+  // effects, as a Spent view notes itself to be read (see `noteSpentView`).
+  const open = 'chevron' in lead && lead.chevron.open
+  const rows = open && children && !children.empty ? children.rows({ labelStart: (inset ?? 0) + slot - guide }) : []
   // A branch with nothing under it, such as a phase without items, has nothing to open: its chevron is
-  // disabled, and it draws no guide or divider.
-  const empty = children !== undefined && rows.length === 0
+  // disabled, and it draws no guide or divider. A closed branch knows it only from `children.empty`.
+  const empty = children !== undefined && (children.empty === true || (open && rows.length === 0))
   // One array, the row's only child: Orca keeps its elements' keys only then, and numbers the
   // unkeyed ones by their place in it.
   const row = (
@@ -321,7 +326,7 @@ export function treeNode({
       {[...(inset === undefined ? [] : [indent(inset)]), leadNode(lead, empty), body, ...end]}
     </Box>
   )
-  if (!('chevron' in lead) || !lead.chevron.open || !children || empty) return [row]
+  if (!open || !children || empty) return [row]
   return [
     row,
     <Box key={children.key} direction="row" align="stretch" gap="none">

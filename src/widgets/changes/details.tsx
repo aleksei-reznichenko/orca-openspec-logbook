@@ -60,8 +60,9 @@ const spentHeadings: Record<RowAmount, string> = { none: 'Spent', time: 'Busy', 
  * A dashboard's Spent cell, keyed `spent`, as what rows show at their end steps it (see `spentInfo`): while
  * they show nothing, "Spent" over `time`, or a dash, with `cost`, when there is one, small and green at its
  * right end (see `cellAddition`); while they show busy times, "Busy" over `time` alone; while they show
- * costs, "Cost" over `cost` alone, or a dash. Without either, "Spent" over a dash, whatever rows show. With
- * `infoKey`, its info button, keyed so (see `spentInfo`).
+ * costs, "Cost" over `cost` alone, or a dash. With `infoKey`, its info button, keyed so (see `spentInfo`).
+ * Without it, as for a change page's rough span, which is no busy time, the cell can't step what rows show,
+ * so it stays "Spent", whatever they show.
  */
 export function spentCell({
   time,
@@ -74,7 +75,7 @@ export function spentCell({
   infoKey: string | undefined
   state: ChangeListState
 }): DashboardCell {
-  const amount = time === undefined && cost === undefined ? 'none' : read(state.rowAmount)
+  const amount = infoKey === undefined ? 'none' : read(state.rowAmount)
   const info = infoKey === undefined ? {} : { info: spentInfo(infoKey, state) }
   const heading = spentHeadings[amount]
   if (amount === 'time') return { cell: 'spent', heading, value: time ?? '–', ...info }

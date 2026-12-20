@@ -630,7 +630,13 @@ test('reads the time again only when a read of the changes finds the busy time c
     busy = minutes(40)
     await nextRead(view, beat)
     assert.deepEqual([asked.length, text(view, 'changes-wall-logged')], [2, 'Wall time 1h 07m'])
+    // Nor while the change's details are hidden, its Spent view still chosen: a collapsed row draws none.
+    await view.press({ testId: 'changes-details-logged' })
+    busy = minutes(42)
+    await nextRead(view, beat)
+    assert.deepEqual([asked.length, view.find({ testId: 'changes-wall-logged' })], [2, null])
     // "A hidden view".
+    await view.press({ testId: 'changes-details-logged' })
     await view.press({ testId: 'changes-artifact-logged:tasks' })
     busy = minutes(45)
     await nextRead(view, beat)

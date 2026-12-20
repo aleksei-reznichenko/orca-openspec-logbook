@@ -1269,7 +1269,7 @@ Wherever the panel shows a cost, it SHALL write it as "$" and the dollars: whole
 - **THEN** they read "$0.50", "$0.99", "$1", "$1", "$2", "$12" and "$341"
 
 ### Requirement: Spent cell by what rows show
-A dashboard's "Spent" cell SHALL follow what rows show at their end (see "Times button in a list's Spent cell"). While they show nothing, it SHALL read "Spent" over the time, with the cost, when there is one, small and in the success color at the cell's right end. While they show busy times, it SHALL read "Busy" over the time alone, and while they show costs, "Cost" over the cost alone, or "–" without one. Without a time or a cost, it SHALL read "Spent" over "–".
+A dashboard's "Spent" cell SHALL follow what rows show at their end (see "Times button in a list's Spent cell"). While they show nothing, it SHALL read "Spent" over the time, with the cost, when there is one, small and in the success color at the cell's right end. While they show busy times, it SHALL read "Busy" over the time alone, and while they show costs, "Cost" over the cost alone, or "–" without one. A cell without the button SHALL read "Spent", whatever rows show.
 
 #### Scenario: Time and cost
 - **GIVEN** the Archived tab lists changes with 4 hours 26 minutes of busy time costing $12.35, and rows show nothing at their end
@@ -1290,6 +1290,11 @@ A dashboard's "Spent" cell SHALL follow what rows show at their end (see "Times 
 - **GIVEN** rows show costs, and the Active tab on "Done" lists no change
 - **WHEN** it is shown
 - **THEN** its first cell shows "–" under "Spent"
+
+#### Scenario: A rough span
+- **GIVEN** rows show costs, and an active change with no timing log and a rough span of 3 days
+- **WHEN** its page shows
+- **THEN** its first cell shows "~3d" under "Spent", with no button
 
 #### Scenario: A narrow cell
 - **GIVEN** a panel too narrow for the time and the cost in the Spent cell
