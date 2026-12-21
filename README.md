@@ -1,7 +1,7 @@
 # OpenSpec Logbook
 
-[![CI](https://github.com/aleksei-reznichenko/orca-openspec-logbook/actions/workflows/ci.yml/badge.svg)](https://github.com/aleksei-reznichenko/orca-openspec-logbook/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/aleksei-reznichenko/orca-openspec-logbook)](https://github.com/aleksei-reznichenko/orca-openspec-logbook/releases)
+[![CI](https://github.com/arigalil/orca-openspec-logbook/actions/workflows/ci.yml/badge.svg)](https://github.com/arigalil/orca-openspec-logbook/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/arigalil/orca-openspec-logbook)](https://github.com/arigalil/orca-openspec-logbook/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 An [Orca](https://github.com/stablyai/orca) plugin that follows [OpenSpec](https://github.com/Fission-AI/OpenSpec) work in Orca's right sidebar. It shows the changes of the worktree you have focused, from proposal to archive: their artifacts, their tasks and how far along they are, and how much agent time and cost each one took.
@@ -25,10 +25,10 @@ You need Orca 1.4.248 or later and a worktree with an `openspec/` folder, as the
 In Orca, open **Settings → Plugins → Add plugin → From a Git URL…** and paste this URL:
 
 ```text
-https://github.com/aleksei-reznichenko/orca-openspec-logbook
+https://github.com/arigalil/orca-openspec-logbook
 ```
 
-Add `#v<version>` to the URL to pin a [release](https://github.com/aleksei-reznichenko/orca-openspec-logbook/releases). From a terminal, `orca plugin install aleksei-reznichenko/orca-openspec-logbook` does the same. Orca then shows what the plugin can access (see [Permissions](#permissions)). It runs only once you approve it.
+Add `#v<version>` to the URL to pin a [release](https://github.com/arigalil/orca-openspec-logbook/releases). From a terminal, `orca plugin install arigalil/orca-openspec-logbook` does the same. Orca then shows what the plugin can access (see [Permissions](#permissions)). It runs only once you approve it.
 
 Open the panel from its icon (layers) in the right sidebar's activity bar.
 

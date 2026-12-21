@@ -5,7 +5,7 @@
   "version": "0.3.1",
   "description": "Follow OpenSpec work in Orca's right sidebar.",
   "license": "MIT",
-  "repository": "https://github.com/aleksei-reznichenko/orca-openspec-logbook",
+  "repository": "https://github.com/arigalil/orca-openspec-logbook",
   "engines": {
     "orca": ">=1.4.248"
   },
