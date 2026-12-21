@@ -156,7 +156,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const worktree = remembered(changesDir)
     if (fresh) worktree.active = unread()
     const list = worktree.active
-    const changes = await readChanges(changesDir, list.reader)
+    const changes = readChanges(changesDir, list.reader)
     const version = versionOf(list, changes)
     return have === version ? { kind: 'unchanged', workspaceId } : { kind: 'changes', changes, version, workspaceId }
   })
@@ -168,7 +168,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const worktree = remembered(changesDir)
     if (fresh) worktree.archived = unread()
     const list = worktree.archived
-    const { changes, older } = await readArchive(changesDir, list.reader)
+    const { changes, older } = readArchive(changesDir, list.reader)
     const version = versionOf(list, changes, older)
     return have === version
       ? { kind: 'unchanged', workspaceId }
@@ -182,6 +182,6 @@ export default function activate(orca: OrcaWorkerApi): void {
       throw Object.assign(new Error('openspec.timing needs a change key'), { code: 'invalid_params' })
     const { workspaceId, found: openspec } = await findOpenspec('openspec.timing')
     if (typeof openspec !== 'string') return { ...openspec, workspaceId }
-    return { ...(await readTiming(`${openspec}/changes`, key)), workspaceId }
+    return { ...readTiming(`${openspec}/changes`, key), workspaceId }
   })
 }
