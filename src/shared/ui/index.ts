@@ -6,6 +6,8 @@ export { tabStrip } from './tab-strip'
 export { badgedTitle, mutedLine, prefixedText } from './text'
 export {
   childInset,
+  endDivider,
+  endDividerSpace,
   expanderTooltip,
   markWidth,
   openBranchNodes,

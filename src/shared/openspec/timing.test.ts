@@ -13,6 +13,7 @@ import {
   taskCosts,
   taskTimes,
   timingBreakdown,
+  tokensText,
   workingTimes,
 } from './timing'
 
@@ -506,6 +507,31 @@ test('shows no rest under a second, nor in a phase without items', () => {
   )
 })
 
+test("gives each phase the wall time from its line to the next phase's, adding up to the change's", () => {
+  const text = log(
+    ['10:00', 'a', 'phase', { phase: 'explore', ...spent(0) }],
+    ['10:22', 'a', 'stop', spent(22)],
+    ['10:43', 'a', 'phase', { phase: 'apply', ...spent(0) }],
+    ['11:20', 'a', 'stop', spent(36)]
+  )
+  const { phases = [], wallMs } = breakdown(text) ?? {}
+  assert.deepEqual(
+    phases.map((phase) => [phase.phase, phase.wallMs]),
+    [
+      ['explore', minutes(43)],
+      ['apply', minutes(37)],
+    ]
+  )
+  assert.equal(wallMs, minutes(80))
+  // Lines before the first phase count to a phase of their own, so the sum still holds.
+  const early = breakdown(`${log(['09:50', 'a', 'prompt', spent(0)], ['09:55', 'a', 'stop', spent(5)])}\n${text}`)
+  assert.deepEqual(
+    early?.phases.map((phase) => phase.wallMs),
+    [minutes(10), minutes(43), minutes(37)]
+  )
+  assert.equal(early?.wallMs, minutes(90))
+})
+
 test("gives a change's wall time from its log's first line to its last", () => {
   const text = log(['12:24', 'a', 'prompt', spent(0)], ['13:23', 'a', 'stop', spent(30)])
   assert.equal(breakdown(text)?.wallMs, minutes(59))
@@ -580,4 +606,11 @@ test('writes a cost in whole dollars from $1 on, and in cents under it', () => {
     '$12',
     '$341',
   ])
+})
+
+test('writes tokens in at most three digits, in thousands and millions', () => {
+  assert.deepEqual(
+    [0, 940, 999, 1000, 34_259, 422_853, 999_499, 999_600, 1_492_100, 2_000_000, 9_960_000, 12_345_678].map(tokensText),
+    ['0', '940', '999', '1k', '34k', '423k', '999k', '1M', '1.5M', '2M', '10M', '12M']
+  )
 })

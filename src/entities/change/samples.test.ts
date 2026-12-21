@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { splitArchiveName } from '../../shared/openspec'
+import { costOf, splitArchiveName } from '../../shared/openspec'
 import { pinTimeZone } from '../../testing'
 import { changeKey } from './keys'
 import { archivedDayText, changeTimeText } from './labels'
@@ -124,6 +124,11 @@ test("every sample change's time breakdown adds up to its busy time and its task
       breakdown.ms,
       `${key}: phases`
     )
+    assert.equal(
+      breakdown.phases.reduce((sum, phase) => sum + phase.wallMs, 0),
+      breakdown.wallMs,
+      `${key}: phases' wall times`
+    )
     for (const phase of breakdown.phases) {
       if (phase.items.length === 0) continue
       assert.equal(
@@ -140,6 +145,10 @@ test("every sample change's time breakdown adds up to its busy time and its task
       const cost = breakdown.phases.reduce((sum, phase) => sum + (phase.cost ?? 0), 0)
       assert.ok(near(cost, breakdown.cost), `${key}: costs, ${cost} for ${breakdown.cost}`)
     }
+    // The models' costs add up to it too: the rates price the made-up usage as the part's cost.
+    const priced = costOf(breakdown.use)
+    if (breakdown.cost === undefined) assert.equal(priced, undefined, `${key}: a price for its requests`)
+    else assert.ok(near(priced ?? 0, breakdown.cost), `${key}: its models' costs, ${priced} for ${breakdown.cost}`)
     // Each task item's time and cost are its task's.
     const tasks = new Map(change?.taskGroups.flatMap((group) => group.tasks.map((task) => [task.id, task])))
     for (const item of breakdown.phases.flatMap((phase) => phase.items)) {

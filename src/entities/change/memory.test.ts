@@ -133,6 +133,19 @@ test(`remembers the ${rememberedScopes} scopes written last, and forgets the one
   assert.equal(read(panelMemory).recent.length, rememberedScopes)
 })
 
+test("remembers which branches of a change's Spent footer are open, with its other choices", () => {
+  reset()
+  rememberChange('add-data-worker', () => ({ footer: { models: true, wall: false } }))
+  rememberChange('update-readme', () => ({ footer: {} }))
+  assert.deepEqual(
+    read(shownMemory).changes,
+    { 'add-data-worker': { footer: { models: true, wall: false } } },
+    'none: gone'
+  )
+  forgetGone({ found: [], archived: false })
+  assert.deepEqual(read(shownMemory).changes, {})
+})
+
 test("remembers a change's phase choices with its other choices, and forgets them with it", () => {
   reset()
   rememberChange('add-data-worker', () => ({ phases: { explore: true, apply: false } }))

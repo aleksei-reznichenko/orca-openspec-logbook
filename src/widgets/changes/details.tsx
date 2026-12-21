@@ -436,7 +436,7 @@ function artifactsRow({
  * group's title would. The groups' counts end at the right edge, under a change's own count in the
  * list. The rows end with the last task or "No tasks yet.":
  * whoever draws them adds any divider after them, and says so with `closed`, so the last group, while
- * open, leaves out its own divider (see `treeNode`).
+ * open, leaves out its own divider (see `treeNode`), as the last branch of a Spent view does.
  *
  * Keys start with `id`, and `<change>` in them is the change's key (see `changeKey`): the strip's own
  * (see `artifactStrip`); `<id>-progress-<change>` for its progress line's row and
@@ -613,7 +613,7 @@ export function changeDetails({
       const task = tasks.get(taskId)
       return task ? taskLine(task) : ''
     }
-    return [...above, ...spentView({ id, change, state, labelStart, taskTitle })]
+    return [...above, ...spentView({ id, change, state, labelStart, taskTitle, closed })]
   }
   if (view === 'artifacts') {
     const artifact = shownArtifact(change, read(state.artifacts)[key])

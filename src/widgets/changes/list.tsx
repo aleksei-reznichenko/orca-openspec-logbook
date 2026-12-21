@@ -27,7 +27,7 @@ import {
   stripViews,
   taskText,
 } from './details'
-import { isPhaseOpen } from './spent-view'
+import { isFooterOpen, isPhaseOpen, tokenKindCount } from './spent-view'
 import type { ChangeListState } from './state'
 import { chooseDetails } from './state'
 
@@ -101,17 +101,33 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
 /**
  * What a change's Spent view draws at most, as Orca counts a layout (see `countThatFit` and `spentView`):
  * each phase's row, 13 with its amount, each open phase's guide (`openBranchNodes`) and items, 17 each at
- * most, a task's with its mark, number, text and amount, and the wall time's row, drawn as an item, 17. Until
- * its time is read, as many as it could show: 6 phases, all open, and an item for each of its tasks and
- * 12 more, for the artifacts written and the time after the tasks, so an answer landing after a press
- * can't take the layout past what Orca accepts. "Reading the time…" and the other lines draw fewer.
+ * most, a task's with its mark, number, text and amount, then the footer: its divider, 3 with the space
+ * after it, and its three branches, 14 each, and for each open one, as `footerChoices` has them, its guide and
+ * its leaves, counted as items. Until its time is read, as many as it could show: 6 phases, all open, an item
+ * for each of its tasks and 12 more, for the artifacts written and the time after the tasks, and 4 models, so
+ * an answer landing after a press can't take the layout past what Orca accepts. "Reading the time…" and the
+ * other lines draw fewer.
  */
-function spentViewNodes(change: Change, phaseChoices: Readonly<Record<string, boolean>>): number {
-  const [wallNodes, phaseNodes, itemNodes] = [17, 13, 17]
+function spentViewNodes(
+  change: Change,
+  phaseChoices: Readonly<Record<string, boolean>>,
+  footerChoices: Readonly<Record<string, boolean>>
+): number {
+  const [dividerNodes, branchNodes, phaseNodes, itemNodes] = [3, 14, 13, 17]
   const key = changeKey(change)
+  const footerNodes = (models: number, phases: number) => {
+    const leaves = { models, tokens: tokenKindCount, wall: phases }
+    return (['models', 'tokens', 'wall'] as const).reduce(
+      (sum, branch) =>
+        sum
+        + branchNodes
+        + (isFooterOpen(footerChoices, key, branch) ? openBranchNodes + leaves[branch] * itemNodes : 0),
+      dividerNodes
+    )
+  }
   const answer = timingOf(key)?.answer
   if (answer?.kind !== 'timing') {
-    return wallNodes + 6 * (phaseNodes + openBranchNodes) + (change.totalTasks + 12) * itemNodes
+    return footerNodes(4, 6) + 6 * (phaseNodes + openBranchNodes) + (change.totalTasks + 12) * itemNodes
   }
   const { breakdown } = answer
   return breakdown.phases.reduce(
@@ -121,7 +137,7 @@ function spentViewNodes(change: Change, phaseChoices: Readonly<Record<string, bo
       + (isPhaseOpen({ choices: phaseChoices, key, breakdown, phase })
         ? openBranchNodes + phase.items.length * itemNodes
         : 0),
-    wallNodes
+    footerNodes(breakdown.use.length, breakdown.phases.length)
   )
 }
 
@@ -135,7 +151,7 @@ function spentViewNodes(change: Change, phaseChoices: Readonly<Record<string, bo
  * progress line and the space by it, the artifact strip with its groups button (`artifactStrip`,
  * `groupsToggle`), and the view the change shows, as `views` has it (see `shownView`): for Tasks, each
  * group's row and each open group's tasks, for Spent, its tree, its phases open as `phaseChoices` has
- * them (see `spentViewNodes`), and for Artifacts, its Artifacts row and its one line; and the boxes and the line of the guide beside the details
+ * them and its footer's branches as `footerChoices` does (see `spentViewNodes`), and for Artifacts, its Artifacts row and its one line; and the boxes and the line of the guide beside the details
  * and beside each open group's tasks, drawn in tree.tsx (see `treeNode`); and the lines after the
  * first of each open task whose details show, as `taskDetails` has them, whose full text can run to
  * any number of lines (see `wrappedLines`); and the busy times at the end of the changes' rows, their
@@ -148,12 +164,14 @@ function countThatFit({
   changes,
   groupChoices,
   phaseChoices,
+  footerChoices,
   taskDetails,
   views,
 }: {
   changes: readonly Change[]
   groupChoices: Readonly<Record<string, boolean>>
   phaseChoices: Readonly<Record<string, boolean>>
+  footerChoices: Readonly<Record<string, boolean>>
   taskDetails: readonly string[]
   views: Readonly<Record<string, string>>
 }): number {
@@ -167,7 +185,7 @@ function countThatFit({
     // then 5 for its line, in a box with the indent before its text (see `mutedLine`).
     const view = shownView(change, views[changeKey(change)])
     const onTasks = view === 'tasks'
-    if (view === 'spent') room -= spentViewNodes(change, phaseChoices)
+    if (view === 'spent') room -= spentViewNodes(change, phaseChoices, footerChoices)
     else if (view === 'artifacts') room -= 4 + 7 * artifactViews(change).length + 5
     const groups = onTasks ? shownGroups(change) : []
     const openGroups = groups.filter((group) => isOpen(groupChoices, change, group))
@@ -246,6 +264,7 @@ export function changesToggle({
       changes,
       groupChoices: read(state.groupChoices),
       phaseChoices: read(state.phaseChoices),
+      footerChoices: read(state.footerChoices),
       taskDetails: read(state.taskDetails),
       views: read(state.views),
     })

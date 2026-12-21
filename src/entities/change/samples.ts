@@ -1,4 +1,12 @@
-import type { ArtifactStatus, Change, TimingAmounts, TimingBreakdown, TimingItem } from '../../shared/openspec'
+import type {
+  ArtifactStatus,
+  Change,
+  TimingAmounts,
+  TimingBreakdown,
+  TimingItem,
+  TimingUse,
+} from '../../shared/openspec'
+import { costOf, rates } from '../../shared/openspec'
 import { changeKey } from './keys'
 import { localDate } from './time'
 
@@ -603,47 +611,67 @@ const phaseModels: Readonly<Record<string, readonly [string, string]>> = {
 }
 
 /**
- * `part` with usage rows made up from its time: a request every 30s or so, and 2 output tokens a
- * millisecond, on each of `models` by its share of the part.
+ * `part` with usage rows made up from its time and cost: a request every 30s or so, and an output token
+ * every 20 ms, 2 in 5 of them thinking, on each of `models` by its share of the part, then as many tokens
+ * written to and read from the cache as make the rows' price the part's cost (see `costOf`), 2 in 5 of that
+ * for the writes. A part without a cost ran in fast mode, which the rates can't price.
  */
 function withRows<T extends TimingAmounts>(part: T, models: readonly (readonly [string, string, number])[]): T {
-  const use = models.map(([model, effort, share]) => ({
-    model,
-    effort,
-    req: Math.max(1, Math.round((part.ms * share) / 30_000)),
-    out: Math.round(part.ms * share * 2),
-  }))
+  const use = models.map(([model, effort, share]): TimingUse => {
+    const out = Math.round((part.ms * share) / 20)
+    const row = {
+      model,
+      effort,
+      req: Math.max(1, Math.round((part.ms * share) / 30_000)),
+      out,
+      think: Math.round(out * 0.4),
+    }
+    const rate = rates[model]
+    if (part.cost === undefined || !rate) return { ...row, fast: true, read: out * 100, w1h: out * 2 }
+    const left = Math.max(0, part.cost * share - (costOf([row]) ?? 0)) * 1e6
+    return { ...row, read: Math.round((left * 0.6) / rate.read), w1h: Math.round((left * 0.4) / rate.w1h) }
+  })
   return { ...part, use }
 }
 
+/** The usage rows of `parts` added up by model, effort and speed, as the worker adds up a change's. */
+function sumUse(parts: readonly TimingAmounts[]): TimingUse[] {
+  const sum = new Map<string, TimingUse>()
+  for (const row of parts.flatMap(({ use }) => use)) {
+    const key = `${row.model} ${row.effort} ${row.fast}`
+    const into = sum.get(key) ?? { ...row, req: 0, out: 0, think: 0, read: 0, w1h: 0 }
+    for (const count of ['req', 'out', 'think', 'read', 'w1h'] as const) {
+      into[count] = (into[count] ?? 0) + (row[count] ?? 0)
+    }
+    sum.set(key, into)
+  }
+  return [...sum.values()]
+}
+
 /**
- * `breakdown` with the usage rows of each part (see `phaseModels`); `show-change-time`'s explore phase
- * also ran on Opus at high effort, for 30% of its time, so it shows two models.
+ * `breakdown` with the usage rows of each part (see `phaseModels`), and its phases' added up for the
+ * change; `show-change-time`'s explore phase also ran on Opus at high effort, for 30% of its time, so it
+ * shows two models.
  */
 function withUse(key: string, breakdown: TimingBreakdown): TimingBreakdown {
   const opus = ['claude-opus-5-5', 'high'] as const
-  return withRows(
-    {
-      ...breakdown,
-      phases: breakdown.phases.map((phase) => {
-        const [model, effort] = phaseModels[phase.phase ?? ''] ?? opus
-        const mixed = key === 'show-change-time' && phase.phase === 'explore'
-        return withRows(
-          {
-            ...phase,
-            items: phase.items.map((item) => withRows(item, [[model, effort, 1]])),
-          },
-          mixed
-            ? [
-                [model, effort, 0.7],
-                [...opus, 0.3],
-              ]
-            : [[model, effort, 1]]
-        )
-      }),
-    },
-    [[...opus, 1]]
-  )
+  const phases = breakdown.phases.map((phase) => {
+    const [model, effort] = phaseModels[phase.phase ?? ''] ?? opus
+    const mixed = key === 'show-change-time' && phase.phase === 'explore'
+    return withRows(
+      {
+        ...phase,
+        items: phase.items.map((item) => withRows(item, [[model, effort, 1]])),
+      },
+      mixed
+        ? [
+            [model, effort, 0.7],
+            [...opus, 0.3],
+          ]
+        : [[model, effort, 1]]
+    )
+  })
+  return { ...breakdown, use: sumUse(phases), phases }
 }
 
 /**
@@ -761,7 +789,7 @@ const timings: Readonly<Record<string, TimingBreakdown>> = {
       {
         phase: 'explore',
         ...amounts(52 * minute, 164),
-        wallMs: 3 * 60 * minute,
+        wallMs: 4 * 60 * minute,
         items: [
           artifactItem('proposal.md', 'created', 18 * minute, 58),
           artifactItem('specs/sidebar-panel/spec.md', 'created', 12 * minute, 38),
@@ -782,7 +810,7 @@ const timings: Readonly<Record<string, TimingBreakdown>> = {
           restItem(10 * minute, 29),
         ],
       },
-      { phase: 'verify', ...amounts(24 * minute, 86), wallMs: 60 * minute, items: [] },
+      { phase: 'verify', ...amounts(24 * minute, 86), wallMs: 80 * minute, items: [] },
       { phase: 'archive', ...amounts(18 * minute, 56), wallMs: 40 * minute, items: [] },
     ],
   },
