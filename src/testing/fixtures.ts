@@ -1,4 +1,5 @@
 import { env } from 'node:process'
+import { localDate } from '../entities/change'
 import type { ArtifactStatus, Change, Task, TaskGroup } from '../shared/openspec'
 
 // Changes for tests, as the worker would read them.
@@ -63,6 +64,17 @@ export function pinTimeZone(): void {
 /** `local`, as `YYYY-MM-DDTHH:MM` in the local time zone (see `pinTimeZone`), as an ISO time. */
 export function localTime(local: string): string {
   return new Date(local).toISOString()
+}
+
+/**
+ * The local calendar date `days` before today, as `YYYY-MM-DD`, as the CLI writes `created:`. Not the
+ * first ten characters of an ISO time, which are UTC's day: the panel counts the days from `created:` to
+ * a local day (see `changeTime`), so those would be a day off for the hours the two days differ.
+ */
+export function localDaysAgo(days: number): string {
+  const day = new Date()
+  day.setDate(day.getDate() - days)
+  return localDate(day)
 }
 
 /**

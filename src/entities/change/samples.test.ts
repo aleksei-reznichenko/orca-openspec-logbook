@@ -3,7 +3,7 @@ import { splitArchiveName } from '../../shared/openspec'
 import { pinTimeZone } from '../../testing'
 import { changeKey } from './keys'
 import { archivedDayText, changeTimeText } from './labels'
-import { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
+import { sampleArchivedChanges, sampleChanges, sampleDay, sampleTimings } from './samples'
 
 // Archive times are read in a known zone (see `pinTimeZone`).
 pinTimeZone()
@@ -71,10 +71,13 @@ test("the archived sample changes cover each case of an archived change's row, n
 })
 
 test('the sample changes show each kind of time: a busy time, a rough span, under a day, and none', () => {
+  // The samples are dated as their module loads, in the machine's zone, before this file pins its own:
+  // their spans are read at noon on the day they were dated from, so neither the zone nor midnight moves them.
+  const today = new Date(`${sampleDay}T12:00`)
   assert.deepEqual(
     [...sampleChanges, ...sampleArchivedChanges]
       .filter((change) => change.totalTasks > 0)
-      .map((change) => [change.name, changeTimeText(change)]),
+      .map((change) => [change.name, changeTimeText(change, today)]),
     [
       ['add-openspec-panel', '1h 13m'],
       ['add-data-worker', '~3d'],

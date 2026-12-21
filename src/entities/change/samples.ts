@@ -14,6 +14,9 @@ function daysBefore(days: number): string {
   return localDate(day)
 }
 
+/** The local day the sample changes are dated from, as `YYYY-MM-DD`: the day they loaded, in the zone they loaded in. */
+export const sampleDay = daysBefore(0)
+
 /** `groups` with a busy time for each of their tasks in order, from `seconds`, as a timing log gives them. */
 function withTaskTimes(groups: Change['taskGroups'], seconds: readonly number[]): Change['taskGroups'] {
   let next = 0

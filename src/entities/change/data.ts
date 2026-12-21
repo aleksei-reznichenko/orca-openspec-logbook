@@ -1,5 +1,5 @@
 import { atom, plugin, read, set } from 'orca'
-import type { ArchiveAnswer, Change, ChangesAnswer, TimingAnswer } from '../../shared/openspec'
+import type { ArchiveAnswer, Change, ChangesAnswer, ListInput, TimingAnswer, Unchanged } from '../../shared/openspec'
 import { changeKey } from './keys'
 import { forgetGone } from './memory'
 import { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
@@ -16,12 +16,12 @@ export const panelData = atom<{ changes: readonly Change[]; archive: readonly Ch
 
 /**
  * Reading the focused worktree's active changes, while the worktree's changes show: the worker's last
- * answer (null until a read first finishes), whether a read is running, the last read's error message
- * ('' once a read works), and how many reads have finished, which the heartbeat counts from. The
- * changes themselves go into `panelData`.
+ * answer (null until a read first finishes) and the last read's error message ('' once a read works).
+ * The changes themselves go into `panelData`. It holds only what the panel draws: whether a read runs
+ * and how many have finished are plain variables (see `worktreeReads`).
  */
-type WorktreeData = { answer: ChangesAnswer | null; reading: boolean; error: string; finished: number }
-export const worktreeData = atom<WorktreeData>({ answer: null, reading: false, error: '', finished: 0 })
+type WorktreeData = { answer: ChangesAnswer | null; error: string }
+const worktreeData = atom<WorktreeData>({ answer: null, error: '' })
 
 /**
  * Reading its archived changes, while the Archived tab shows too: the worker's last answer (null
@@ -33,6 +33,30 @@ const archiveData = atom<ArchiveData>({ answer: null, error: '' })
 
 /** The number of the newest read: a read's answer lands only while its number is the newest. */
 let newestRead = 0
+
+/**
+ * Whether the newest read of the active changes still runs, and how many reads of them have finished,
+ * the failed ones too. Plain variables, as nothing draws them: in an atom, each read's start and end
+ * would draw the whole panel again. The count only grows, across panel runs too where the module stays
+ * loaded, as in the tests.
+ */
+let worktreeReading = false
+let worktreeReadsFinished = 0
+
+/**
+ * Whether the newest read of the active changes still runs, and how many have finished: what the
+ * heartbeat counts from (see `setup`), starting no read while one runs and the next one five
+ * heartbeats after the last finished.
+ */
+export function worktreeReads(): { reading: boolean; finished: number } {
+  return { reading: worktreeReading, finished: worktreeReadsFinished }
+}
+
+/** Notes that the newest read of the active changes has finished, whether it worked or failed. */
+function finishWorktreeRead(): void {
+  worktreeReading = false
+  worktreeReadsFinished += 1
+}
 
 /** The same for the archived changes, and whether that newest read still runs, which nothing draws. */
 let newestArchiveRead = 0
@@ -47,54 +71,101 @@ export function archiveReadRunning(): boolean {
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
+ * What a read of a list says to the worker (see `ListInput`): for `fresh`, to read the list afresh,
+ * and nothing of the list held; else the version of the list in `held`, the answer the panel holds,
+ * when it has one; and else nothing, so the request goes without an input, as it always has.
+ */
+function listInput(held: ChangesAnswer | ArchiveAnswer | null, fresh: boolean): ListInput | undefined {
+  if (fresh) return { fresh: true }
+  const have = held?.kind === 'changes' ? held.version : undefined
+  return have === undefined ? undefined : { have }
+}
+
+/** How a list is read: `fresh` for Refresh's read, which the worker answers past what it remembers. */
+type ReadOptions = { fresh?: boolean }
+
+/**
  * Reads the focused worktree's active changes through the plugin's worker (src/worker.ts) into
  * `worktreeData` and `panelData`. Each read is numbered, and its answer lands only while it is the
  * newest, so a read begun for a worktree no longer focused, or before a switch to the sample
  * changes, is dropped. A failed read keeps the changes the last read found, and its message shows
  * above them. A read that finds the changes forgets the choices about active changes it no longer
  * finds (see `forgetGone`). It never rejects.
+ *
+ * A read names the version of the list the panel holds, when it has one, and the worker answers
+ * `unchanged` in place of that same list. A read that learns nothing sets nothing, so the panel isn't
+ * drawn again: one answered `unchanged`, one that again finds nowhere to read from, for the same
+ * reason, and one that fails with the message that already shows. The first two still take a failed
+ * read's warning away, and `unchanged` forgets the choices about the changes the list held doesn't
+ * have, as every read that works does: the change whose page showed at the last read is kept until a
+ * read after its page closes.
+ *
+ * A `fresh` read, Refresh's, names no list and asks the worker to read past what it remembers, so its
+ * answer is the whole list again.
  */
-export async function readWorktree(): Promise<void> {
+export async function readWorktree({ fresh = false }: ReadOptions = {}): Promise<void> {
   const number = ++newestRead
-  set(worktreeData, { ...read(worktreeData), reading: true })
-  let answer: ChangesAnswer
+  worktreeReading = true
+  const input = listInput(read(worktreeData).answer, fresh)
+  let answer: ChangesAnswer | Unchanged
   try {
-    answer = await plugin.request('openspec.changes')
+    answer = await (input ? plugin.request('openspec.changes', input) : plugin.request('openspec.changes'))
   } catch (error) {
     if (number !== newestRead) return
-    const data = read(worktreeData)
-    set(worktreeData, { ...data, reading: false, error: reasonOf(error), finished: data.finished + 1 })
+    finishWorktreeRead()
+    const reason = reasonOf(error)
+    if (read(worktreeData).error !== reason) set(worktreeData, { ...read(worktreeData), error: reason })
     return
   }
   if (number !== newestRead) return
+  finishWorktreeRead()
+  const held = read(worktreeData)
+  if (answer.kind === 'unchanged' || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)) {
+    if (held.answer?.kind === 'changes') forgetGone({ found: held.answer.changes.map(changeKey), archived: false })
+    if (held.error !== '') set(worktreeData, { ...held, error: '' })
+    return
+  }
   if (answer.kind === 'changes') forgetGone({ found: answer.changes.map(changeKey), archived: false })
   set(panelData, { ...read(panelData), changes: answer.kind === 'changes' ? answer.changes : [] })
-  set(worktreeData, { answer, reading: false, error: '', finished: read(worktreeData).finished + 1 })
+  set(worktreeData, { answer, error: '' })
 }
 
 /** Reads its archived changes into `archiveData` and `panelData`, as `readWorktree` does the active ones. */
-export async function readArchived(): Promise<void> {
+export async function readArchived({ fresh = false }: ReadOptions = {}): Promise<void> {
   const number = ++newestArchiveRead
   archiveReading = true
-  let answer: ArchiveAnswer
+  const input = listInput(read(archiveData).answer, fresh)
+  let answer: ArchiveAnswer | Unchanged
   try {
-    answer = await plugin.request('openspec.archive')
+    answer = await (input ? plugin.request('openspec.archive', input) : plugin.request('openspec.archive'))
   } catch (error) {
     if (number !== newestArchiveRead) return
     archiveReading = false
-    set(archiveData, { ...read(archiveData), error: reasonOf(error) })
+    const reason = reasonOf(error)
+    if (read(archiveData).error !== reason) set(archiveData, { ...read(archiveData), error: reason })
     return
   }
   if (number !== newestArchiveRead) return
   archiveReading = false
+  const held = read(archiveData)
+  if (answer.kind === 'unchanged' || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)) {
+    if (held.answer?.kind === 'changes') forgetGone({ found: held.answer.changes.map(changeKey), archived: true })
+    if (held.error !== '') set(archiveData, { ...held, error: '' })
+    return
+  }
   if (answer.kind === 'changes') forgetGone({ found: answer.changes.map(changeKey), archived: true })
   set(panelData, { ...read(panelData), archive: answer.kind === 'changes' ? answer.changes : [] })
   set(archiveData, { answer, error: '' })
 }
 
-/** Drops the reads still running: their answers won't land. */
+/**
+ * Drops the reads still running: their answers won't land, and none counts as running any more. `setup`
+ * calls it first, as a plain variable outlives a panel run where the module stays loaded, as in the
+ * tests, while an atom starts over.
+ */
 export function dropReads(): void {
   newestRead += 1
+  worktreeReading = false
   newestArchiveRead += 1
   archiveReading = false
   newestTimingReads.clear()
@@ -106,7 +177,7 @@ export function dropReads(): void {
  */
 export function forgetWorktree(): void {
   dropReads()
-  set(worktreeData, { answer: null, reading: false, error: '', finished: read(worktreeData).finished })
+  set(worktreeData, { answer: null, error: '' })
   set(archiveData, { answer: null, error: '' })
   set(panelData, { changes: [], archive: [] })
   set(timingData, {})

@@ -8,6 +8,9 @@ import { readShown, showGallery, switchData } from './navigation'
 /** What Refresh loads while the sample changes show, archived or not: nothing, as they never change. */
 const loadNothing = () => Promise.resolve()
 
+/** What Refresh loads while the worktree's changes show: the lists that show, which the worker reads afresh. */
+const loadAfresh = () => readShown({ fresh: true })
+
 /**
  * The panel's header: its title, "OpenSpec", going on with a muted "·" and `section`, the name of the
  * page the pane shows, unless that is ''; then the buttons that switch the pane to the component
@@ -66,7 +69,8 @@ export function header(section: string): OrcaNode {
         ) : null}
         {/* A fixed 24x24 slot, the Refresh button's size, so the row doesn't shift when the
             spinner takes the button's place. Refresh reads the worktree's changes again while
-            they show, the archived ones too while the Archived tab does. */}
+            they show, the archived ones too while the Archived tab does, past what the worker
+            remembers of them. */}
         <Box key="refresh-slot" width={24} height={24} align="center" justify="center" shrink={false}>
           {read(refreshing) ? (
             <Spinner label="Refreshing" labelHidden />
@@ -75,7 +79,7 @@ export function header(section: string): OrcaNode {
               icon="refresh"
               size="xs"
               label="Refresh"
-              onPress={() => refresh(sampleShown ? loadNothing : readShown)}
+              onPress={() => refresh(sampleShown ? loadNothing : loadAfresh)}
             />
           )}
         </Box>

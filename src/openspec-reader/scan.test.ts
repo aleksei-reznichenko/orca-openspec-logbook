@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os'
 import { assert, test } from 'orca/testing'
 import type { Change } from '../shared/openspec'
-import { artifactStates, parseTasks, readArchive, readChanges, readMetadata, readTiming } from './scan'
+import { artifactStates, parseTasks, readArchive, readChanges, readerMemory, readMetadata, readTiming } from './scan'
 
 /** Each task as `id done text`, the group's title first: what a test compares. */
 function outline(text: string): string[][] {
@@ -1014,4 +1014,205 @@ test('follows no link to a change folder or its log', async () => {
     assert.equal(phasesOf(await readTiming(changesDir, 'linked')), 'no-log')
     assert.equal(phasesOf(await readTiming(changesDir, 'real')), 'no-log')
   })
+})
+
+// What the reader remembers between reads (see `ReaderMemory`): the worker passes it one memory for
+// each list of a `changes` folder, so that a read that finds nothing new parses nothing.
+
+test('gives back the same objects for folders that read the same, with a memory, and new ones without', async () => {
+  await withChanges(
+    {
+      'add-scan/proposal.md': ['# Proposal', 30],
+      'add-scan/tasks.md': ['- [x] 1.1 Read\n- [ ] 1.2 Parse\n', 20],
+      'add-scan/timing.jsonl': [timingLog([0, 20]), 20],
+      'empty/': ['', 15],
+      'archive/2026-12-18-done/tasks.md': ['- [x] 1.1 Done\n', 10],
+      'archive/2026-12-18-done/timing.jsonl': [archivedLog('10:00'), 10],
+      'archive/2026-12-17-older/proposal.md': ['# Proposal', 10],
+    },
+    async (changesDir) => {
+      const memory = { active: readerMemory(), archived: readerMemory() }
+      const active = await readChanges(changesDir, memory.active)
+      const archive = await readArchive(changesDir, memory.archived)
+      // The memory changes nothing of what a read gives.
+      assert.deepEqual(active, await readChanges(changesDir))
+      assert.deepEqual(archive, await readArchive(changesDir))
+      assert.deepEqual([active.map((change) => change.name), archive.changes.length], [['empty', 'add-scan'], 2])
+      const again = await readChanges(changesDir, memory.active)
+      const archiveAgain = await readArchive(changesDir, memory.archived)
+      assert.deepEqual([again.length, archiveAgain.changes.length, archiveAgain.older], [2, 2, 0])
+      for (const [n, change] of again.entries()) assert.equal(change, active[n], `the same ${change.name}`)
+      for (const [n, change] of archiveAgain.changes.entries()) {
+        assert.equal(change, archive.changes[n], `the same ${change.name}`)
+      }
+      // Without a memory each read makes its own.
+      assert.notEqual((await readChanges(changesDir))[0], (await readChanges(changesDir))[0])
+    }
+  )
+})
+
+test('reads a tick that keeps the size of `tasks.md`, even at the time the file had', async () => {
+  await withChanges(
+    {
+      'add-scan/proposal.md': ['# Proposal', 30],
+      'add-scan/tasks.md': ['- [ ] 1.1 Read\n- [ ] 1.2 Parse\n', 20],
+    },
+    async (changesDir) => {
+      const memory = readerMemory()
+      const [before] = await readChanges(changesDir, memory)
+      const tasks = `${changesDir}/add-scan/tasks.md`
+      await writeFile(tasks, '- [x] 1.1 Read\n- [ ] 1.2 Parse\n')
+      await utimes(tasks, ago(20), ago(20))
+      const [after] = await readChanges(changesDir, memory)
+      assert.deepEqual([before?.completedTasks, after?.completedTasks], [0, 1])
+      assert.deepEqual([before?.lastModified, after?.lastModified], [ago(20).toISOString(), ago(20).toISOString()])
+      assert.equal((await readChanges(changesDir, memory))[0], after, 'the same object from then on')
+    }
+  )
+})
+
+test('reads a `.openspec.yaml` that changed, even at the time the file had', async () => {
+  await withChanges(
+    {
+      'add-scan/.openspec.yaml': ['schema: spec-driven\ncreated: 2026-12-16\n', 30],
+      'add-scan/proposal.md': ['# Proposal', 20],
+    },
+    async (changesDir) => {
+      const memory = readerMemory()
+      /** The change as [the day it was created, its artifacts' states, when it last changed]. */
+      const read = async () => {
+        const [change] = await readChanges(changesDir, memory)
+        return [change?.created, change?.artifacts.map((artifact) => artifact.status), change?.lastModified]
+      }
+      const newest = ago(20).toISOString()
+      assert.deepEqual(await read(), ['2026-12-16', ['done', 'ready', 'ready', 'blocked'], newest])
+      const metadata = `${changesDir}/add-scan/.openspec.yaml`
+      await writeFile(metadata, 'schema: spec-driven\ncreated: 2026-12-17\nskip_specs: true\n')
+      await utimes(metadata, ago(30), ago(30))
+      assert.deepEqual(await read(), ['2026-12-17', ['done', 'skipped', 'ready', 'blocked'], newest])
+    }
+  )
+})
+
+test('reads a longer log, and a file added or removed, while the newest file stays the same', async () => {
+  await withChanges(
+    {
+      'add-scan/proposal.md': ['# Proposal', 30],
+      'add-scan/tasks.md': ['- [ ] 1.1 Read\n', 5],
+      'add-scan/timing.jsonl': [timingLog([0, 20]), 30],
+    },
+    async (changesDir) => {
+      const memory = readerMemory()
+      const folder = `${changesDir}/add-scan`
+      /** The change as [its busy time in minutes, its artifacts' states, when it last changed]. */
+      const read = async () => {
+        const [change] = await readChanges(changesDir, memory)
+        const states = change?.artifacts.map((artifact) => artifact.status)
+        return { change, shown: [(change?.busyMs ?? 0) / 60_000, states, change?.lastModified] }
+      }
+      const newest = ago(5).toISOString()
+      const first = await read()
+      assert.deepEqual(first.shown, [20, ['done', 'ready', 'ready', 'done'], newest])
+      // A second turn in the log, written at the log's old time.
+      await writeFile(`${folder}/timing.jsonl`, timingLog([0, 20], [60, 65]))
+      await utimes(`${folder}/timing.jsonl`, ago(30), ago(30))
+      const longer = await read()
+      assert.deepEqual(longer.shown, [25, ['done', 'ready', 'ready', 'done'], newest])
+      // A design, older than the newest file.
+      await writeFile(`${folder}/design.md`, '# Design')
+      await utimes(`${folder}/design.md`, ago(30), ago(30))
+      assert.deepEqual((await read()).shown, [25, ['done', 'ready', 'done', 'done'], newest])
+      await rm(`${folder}/design.md`)
+      const undone = await read()
+      assert.deepEqual(undone.shown, longer.shown)
+      assert.notEqual(undone.change, longer.change, 'read anew, not taken from before the design')
+    }
+  )
+})
+
+test("reads a change's new time when a file of it was only touched", async () => {
+  await withChanges(
+    { 'add-scan/proposal.md': ['# Proposal', 30], 'add-scan/tasks.md': ['- [ ] 1.1 Read\n', 20] },
+    async (changesDir) => {
+      const memory = readerMemory()
+      const [before] = await readChanges(changesDir, memory)
+      await utimes(`${changesDir}/add-scan/proposal.md`, ago(1), ago(1))
+      const [after] = await readChanges(changesDir, memory)
+      assert.deepEqual([before?.lastModified, after?.lastModified], [ago(20).toISOString(), ago(1).toISOString()])
+      assert.deepEqual({ ...after, lastModified: '' }, { ...before, lastModified: '' }, 'nothing else differs')
+    }
+  )
+})
+
+test('forgets a change that went away, and an archived change once it is past the newest 100', async () => {
+  // Newest first, a day apart: the first one is archived later, below.
+  const names = archivedNames(101)
+  await withChanges(
+    {
+      ...archiveOf(names.slice(1), '- [x] 1.1 Done\n'),
+      'add-scan/tasks.md': ['- [ ] 1.1 Read\n', 1],
+      'update-readme/tasks.md': ['- [ ] 1.1 Write\n', 2],
+    },
+    async (changesDir) => {
+      const active = readerMemory()
+      const archived = readerMemory()
+      await readChanges(changesDir, active)
+      const all = await readArchive(changesDir, archived)
+      assert.deepEqual([[...active.folders.keys()].sort(), archived.folders.size], [['add-scan', 'update-readme'], 100])
+      assert.ok(archived.folders.has(names[100]), 'the oldest of the 100')
+      await rm(`${changesDir}/update-readme`, { recursive: true })
+      await mkdir(`${changesDir}/archive/${names[0]}`)
+      await writeFile(`${changesDir}/archive/${names[0]}/tasks.md`, '- [x] 1.1 Done\n')
+      const left = await readChanges(changesDir, active)
+      assert.deepEqual([left.map((change) => change.name), [...active.folders.keys()]], [['add-scan'], ['add-scan']])
+      const { changes, older } = await readArchive(changesDir, archived)
+      assert.deepEqual([changes.length, older, changes[0]?.name], [100, 1, names[0]])
+      assert.equal(changes[1], all.changes[0], 'the ones still read are the same objects')
+      assert.deepEqual(
+        [archived.folders.size, archived.folders.has(names[0]), archived.folders.has(names[100])],
+        [100, true, false]
+      )
+      // Without an archive at all, none is remembered.
+      await rm(`${changesDir}/archive`, { recursive: true })
+      assert.deepEqual(await readArchive(changesDir, archived), { changes: [], older: 0 })
+      assert.equal(archived.folders.size, 0)
+    }
+  )
+})
+
+test('keeps what it remembers through a read that fails', async () => {
+  await withChanges(
+    { 'add-scan/tasks.md': ['- [ ] 1.1 Read\n', 1], 'update-readme/tasks.md': ['- [ ] 1.1 Write\n', 2] },
+    async (changesDir) => {
+      const memory = readerMemory()
+      const [first] = await readChanges(changesDir, memory)
+      await chmod(`${changesDir}/update-readme`, 0o000)
+      try {
+        await assert.rejects(readChanges(changesDir, memory), /EACCES: permission denied/)
+      } finally {
+        await chmod(`${changesDir}/update-readme`, 0o755)
+      }
+      assert.equal(memory.folders.size, 2)
+      assert.equal((await readChanges(changesDir, memory))[0], first)
+    }
+  )
+})
+
+test('counts the archived changes toward an answer the same from its memory', async () => {
+  const [newest, large, last] = archivedNames(3)
+  await withChanges(
+    {
+      ...archiveOf([newest, last], '- [x] 1.1 Done\n'),
+      // Too large for any answer: the read stops at it, as without a memory.
+      ...archiveOf([large], `- [x] 1.1 ${'a'.repeat(1_000_001)}\n`),
+    },
+    async (changesDir) => {
+      const memory = readerMemory()
+      const expected = await readArchive(changesDir)
+      assert.deepEqual([expected.changes.map((change) => change.name), expected.older], [[newest], 2])
+      assert.deepEqual(await readArchive(changesDir, memory), expected)
+      assert.deepEqual(await readArchive(changesDir, memory), expected, 'weighed from the memory')
+      assert.equal(memory.folders.size, 3, 'the ones the answer leaves out are remembered too')
+    }
+  )
 })

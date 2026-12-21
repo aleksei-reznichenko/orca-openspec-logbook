@@ -12,11 +12,15 @@ export function deferred<T>() {
 }
 
 /**
- * Runs `use` with `setInterval` faked: `beat(n)` passes n seconds, a heartbeat each (see `setup`). The
- * beats run at once, one after another, before any read a beat starts can land.
+ * Runs `use` with `setInterval` and `Date` faked: `beat(n)` passes n seconds, a heartbeat each (see
+ * `setup`). The beats run at once, one after another, before any read a beat starts can land. The clock
+ * starts at noon of the local day and moves only with the beats, so no test's beats cross midnight,
+ * which draws the panel once more (see `today` in src/app/setup.ts).
  */
 export async function withHeartbeats(use: (beat: (seconds?: number) => void) => Promise<void>): Promise<void> {
-  mock.timers.enable({ apis: ['setInterval'] })
+  const noon = new Date()
+  noon.setHours(12, 0, 0, 0)
+  mock.timers.enable({ apis: ['setInterval', 'Date'], now: noon.getTime() })
   try {
     await use((seconds = 1) => {
       for (let i = 0; i < seconds; i++) mock.timers.tick(1000)

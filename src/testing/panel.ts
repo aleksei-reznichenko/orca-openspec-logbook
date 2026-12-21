@@ -1,5 +1,5 @@
 import { read, set } from 'orca'
-import type { MockHost, MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
+import type { MockHost, MountOptions, PanelModule, TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mockHost, mount } from 'orca/testing'
 import { changeKey, hasTasksLeft, panelData, sampleChanges } from '../entities/change'
 import * as panel from '../panel'
@@ -14,9 +14,39 @@ import type { Change } from '../shared/openspec'
  * may still say otherwise. Mount with `orca/testing`'s own `mount` for a panel that waits for the answer.
  */
 export function mountPanel(options: MountOptions = {}): Promise<TestPanel> {
+  return mountModule(panel, options)
+}
+
+/** Mounts `module`, the panel's or one that wraps it, as `mountPanel` says. */
+function mountModule(module: PanelModule, options: MountOptions): Promise<TestPanel> {
   const plugin = { devTools: true, ...options.persisted?.plugin }
   const host = options.host ?? mockHost({ requests: { 'openspec.mode': { dev: true } } })
-  return mount(panel, { ...options, host, persisted: { ...options.persisted, plugin } })
+  return mount(module, { ...options, host, persisted: { ...options.persisted, plugin } })
+}
+
+/**
+ * Mounts the panel as `mountPanel` does, with its component wrapped to count its calls: `draws()` says
+ * how many times the panel drew since it was last asked, or since it was mounted. The harness draws
+ * what is due only while something waits for the panel: an act, or `view.settled()`.
+ */
+export async function mountCounting(options: MountOptions = {}): Promise<{ view: TestPanel; draws: () => number }> {
+  let count = 0
+  const counted: PanelModule = {
+    ...panel,
+    default: () => {
+      count += 1
+      return panel.default()
+    },
+  }
+  const view = await mountModule(counted, options)
+  return {
+    view,
+    draws: () => {
+      const since = count
+      count = 0
+      return since
+    },
+  }
 }
 
 /**

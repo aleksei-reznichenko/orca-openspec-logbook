@@ -108,10 +108,13 @@ export const showGallery = atom(false)
  * active ones whichever tab does, so a press on Active shows them at once, as they are now, and then
  * the time of each change whose Spent view shows (see `refreshTimes`), all of them read again. It ends
  * once both reads of the changes have.
+ *
+ * For `fresh`, the Refresh button's read, the worker reads each of those lists past what it remembers
+ * of it (see `readWorktree`): the person's way out, should what it remembers ever be wrong.
  */
-export async function readShown(): Promise<void> {
+export async function readShown({ fresh = false }: { fresh?: boolean } = {}): Promise<void> {
   staleTimes()
-  await Promise.all([readWorktree(), ...(read(shownTab) === 'archived' ? [readArchived()] : [])])
+  await Promise.all([readWorktree({ fresh }), ...(read(shownTab) === 'archived' ? [readArchived({ fresh })] : [])])
   refreshTimes()
 }
 
