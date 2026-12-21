@@ -1,5 +1,11 @@
 # openspec-logbook
 
+## 0.3.1
+
+### Patch Changes
+
+- 04a3889: Changes worked on with Claude Opus 5.6 show their cost.
+
 ## 0.3.0
 
 ### Minor Changes
