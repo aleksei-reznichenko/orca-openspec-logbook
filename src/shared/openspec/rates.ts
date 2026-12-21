@@ -7,15 +7,20 @@
  * is no bill on a subscription. `scripts/openspec-timing.mjs` imports this file by Node's type stripping,
  * so it stays erasable TypeScript that imports nothing.
  *
- * A model gets a row only once a finished session's own total confirms it. Claude Code writes that total
- * near the end of a session's transcript (~/.claude/projects/<folder>/<session>.jsonl), in an entry of type
- * "cost-state": `modelUsage.<model>` holds the session's `inputTokens`, `outputTokens`,
- * `cacheReadInputTokens`, `cacheCreationEphemeral5mInputTokens` and `cacheCreationEphemeral1hInputTokens`,
- * and their `costUSD`. A row is confirmed when those five totals at its rates give that `costUSD` to the
- * cent, in a session without web searches. Fable 5.2 and Opus 5.5 were on 2026-12-19, in every finished
- * session here that used the model, and Opus 5.6 on 2026-12-21, in the one there was. That one wrote nothing to
- * the 5-minute cache, so the price of that is only the published one. Requests in fast mode have no row: no
- * session has confirmed their price.
+ * The prices are the published ones, read on 2026-12-21: https://platform.claude.com/docs/en/about-claude/pricing.
+ * A finished session's own total can confirm a row. Claude Code writes that total near the end of a
+ * session's transcript (~/.claude/projects/<folder>/<session>.jsonl), in an entry of type "cost-state":
+ * `modelUsage.<model>` holds the session's `inputTokens`, `outputTokens`, `cacheReadInputTokens`,
+ * `cacheCreationEphemeral5mInputTokens` and `cacheCreationEphemeral1hInputTokens`, and their `costUSD`. A row
+ * is confirmed when those five totals at its rates give that `costUSD` to the cent, in a session without web
+ * searches. Confirmed by 2026-12-21, in every finished session here that used the model: Fable 5.2, Opus 5.6,
+ * Opus 5.5 and Sonnet 5.5, but for the 5-minute cache on Opus 5.6 and Sonnet 5.5, which no session wrote to.
+ * The other rows are only the published prices.
+ *
+ * Left out, so that a request shows no cost and not a wrong one:
+ * - Haiku 5.5, which costs five times as much for a request whose prompt is over 100,000 tokens: a log's
+ *   lines add their requests up, so they don't tell which price each one had.
+ * - Requests in fast mode, as no session has confirmed their price.
  */
 
 /** A model's prices: dollars per million tokens of each kind. */
@@ -23,8 +28,20 @@ export type Rate = { in: number; out: number; read: number; w5m: number; w1h: nu
 
 export const rates: Readonly<Record<string, Rate>> = {
   'claude-fable-5-2': { in: 8, out: 40, read: 0.2, w5m: 10, w1h: 16 },
-  'claude-opus-5-5': { in: 4, out: 20, read: 0.2, w5m: 5, w1h: 8 },
+  'claude-fable-5-1': { in: 10, out: 50, read: 0.25, w5m: 12.5, w1h: 20 },
+  'claude-fable-5': { in: 10, out: 50, read: 1, w5m: 12.5, w1h: 20 },
   'claude-opus-5-6': { in: 4, out: 20, read: 0.2, w5m: 5, w1h: 8 },
+  'claude-opus-5-5': { in: 4, out: 20, read: 0.2, w5m: 5, w1h: 8 },
+  'claude-opus-5': { in: 5, out: 25, read: 0.5, w5m: 6.25, w1h: 10 },
+  'claude-opus-4-8': { in: 5, out: 25, read: 0.5, w5m: 6.25, w1h: 10 },
+  'claude-opus-4-7': { in: 5, out: 25, read: 0.5, w5m: 6.25, w1h: 10 },
+  'claude-opus-4-6': { in: 5, out: 25, read: 0.5, w5m: 6.25, w1h: 10 },
+  'claude-sonnet-5-6': { in: 2, out: 10, read: 0.1, w5m: 2.5, w1h: 4 },
+  'claude-sonnet-5-5': { in: 2, out: 10, read: 0.1, w5m: 2.5, w1h: 4 },
+  'claude-sonnet-5': { in: 2, out: 10, read: 0.2, w5m: 2.5, w1h: 4 },
+  'claude-sonnet-4-6': { in: 3, out: 15, read: 0.3, w5m: 3.75, w1h: 6 },
+  // The one model here whose id has a date: the API answers with it when asked for `claude-haiku-4-5`.
+  'claude-haiku-4-5-20251001': { in: 1, out: 5, read: 0.1, w5m: 1.25, w1h: 2 },
 }
 
 /** What a priced row holds: its model, whether it ran in fast mode, and its tokens by kind. */
