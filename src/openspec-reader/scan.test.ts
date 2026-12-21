@@ -669,6 +669,9 @@ test('reads a folder named like `tasks.md`, `.openspec.yaml` or `timing.jsonl` a
         change?.name
       )
     }
+    // A change's time too: no log, where reading the folder used to reject with EISDIR.
+    assert.equal(readTiming(changesDir, 'odd').kind, 'no-log')
+    assert.equal(readTiming(changesDir, 'archive/2026-12-20-odd').kind, 'no-log')
   })
 })
 

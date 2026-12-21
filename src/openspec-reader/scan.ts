@@ -193,10 +193,14 @@ function isGone(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ENOENT'
 }
 
-/** A file's text, or `undefined` when it doesn't exist or is a link, which is never followed. */
+/**
+ * A file's text, or `undefined` when it doesn't exist or isn't a regular file: a link, which is never
+ * followed, a folder, or a special file such as a named pipe, whose read would never end and, being
+ * synchronous, would hold up the whole worker.
+ */
 function readOptional(path: string): string | undefined {
   try {
-    if (lstatSync(path).isSymbolicLink()) return undefined
+    if (!lstatSync(path).isFile()) return undefined
     return readFileSync(path, 'utf8')
   } catch (error) {
     if (isGone(error)) return undefined
@@ -205,8 +209,11 @@ function readOptional(path: string): string | undefined {
 }
 
 /**
- * The text of a file the walk of its folder listed as a regular file (see `listFiles`), so it is neither
- * a link nor a folder, or `undefined` when it went away since.
+ * The text of a file the walk of its folder listed as a regular file (see `listFiles`), so it was neither
+ * a link, a folder nor a special file then, or `undefined` when it went away since. The read follows a
+ * link: a file swapped for one after the walk saw it, during the rest of that walk, would be read
+ * through it. Checking again would cost the `lstat` per file this reading saves, and only whoever can
+ * already write in the worktree, as the person's account, could make that swap.
  */
 function readListed(path: string): string | undefined {
   try {
@@ -366,7 +373,8 @@ function readChange({
   const folder = `${dir}/${name}`
   try {
     const { files, newest } = listFiles(folder)
-    // The listing already told a file from a link, so a file it found is read with no `lstat` of its own.
+    // The listing already told a regular file from a link, a folder or a special file, so a file it found
+    // is read with no `lstat` of its own (see `readListed`).
     const listed = (file: string) => (files.includes(file) ? readListed(`${folder}/${file}`) : undefined)
     const read: FolderRead = {
       // Sorted, as nothing promises the order a folder is listed in.
