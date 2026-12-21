@@ -1,12 +1,18 @@
 import type { OrcaNode } from 'orca'
 import { Box, IconButton, Row, read, Spinner, set, Text } from 'orca'
-import { dataSource } from '../entities/change'
+import { dataSource, noteSamplesLoaded } from '../entities/change'
 import { refresh, refreshing } from '../shared/lib'
 import { devTools } from './dev-tools'
 import { readShown, showGallery, switchData } from './navigation'
 
-/** What Refresh loads while the sample changes show, archived or not: nothing, as they never change. */
-const loadNothing = () => Promise.resolve()
+/**
+ * What Refresh loads while the sample changes show, archived or not: nothing, as they never change. It
+ * only notes the time they were loaded (see `samplesLoadedAt`).
+ */
+const loadSampleChanges = () => {
+  noteSamplesLoaded()
+  return Promise.resolve()
+}
 
 /** What Refresh loads while the worktree's changes show: the lists that show, which the worker reads afresh. */
 const loadAfresh = () => readShown({ fresh: true })
@@ -67,7 +73,7 @@ export function header(): OrcaNode {
               icon="refresh"
               size="xs"
               label="Refresh"
-              onPress={() => refresh(sampleShown ? loadNothing : loadAfresh)}
+              onPress={() => refresh(sampleShown ? loadSampleChanges : loadAfresh)}
             />
           )}
         </Box>

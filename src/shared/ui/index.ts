@@ -3,7 +3,7 @@ export { cellAddition, countCell, dashboard, tonedValue } from './dashboard'
 export { indent, slot } from './layout'
 export { countBadge, countLabel, progressPercent, progressRow, shareBadge } from './progress'
 export { tabStrip } from './tab-strip'
-export { mutedLine, prefixedText } from './text'
+export { badgedTitle, mutedLine, prefixedText } from './text'
 export {
   childInset,
   expanderTooltip,

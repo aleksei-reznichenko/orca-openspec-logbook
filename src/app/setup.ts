@@ -9,6 +9,7 @@ import {
   forgetWorktree,
   isUnread,
   localDate,
+  noteSamplesLoaded,
   placeOpenPage,
   readArchived,
   readWorktree,
@@ -116,7 +117,7 @@ export function setup(ctx: PanelContext): void {
   if (read(dataSource) === 'worktree') {
     forgetWorktree()
     readWhenVisible()
-  }
+  } else noteSamplesLoaded()
 
   // Heartbeats since the last read finished, counted rather than timed, and that read's count.
   let beats = 0

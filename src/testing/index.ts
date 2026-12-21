@@ -37,6 +37,7 @@ export {
   openArchived,
   openGroups,
   openPage,
+  pageTitle,
   pressChevron,
   pressDetails,
   pressEmptySwitch,

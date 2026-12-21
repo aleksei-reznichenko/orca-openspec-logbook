@@ -131,6 +131,18 @@ export const look = (item: TreeSnapshot): unknown => {
 export const text = (view: TestPanel, testId: string) => view.find({ testId })?.text
 
 /**
+ * A change page's title line, its name and then its badge ("add-data-worker Active"), without the
+ * line on that kind of change under them; `null` while no change's page shows.
+ */
+export const pageTitle = (view: TestPanel): string | null => {
+  if (!view.find({ testId: 'change-page-title' })) return null
+  const name = view
+    .findAll({ type: 'Text' })
+    .find((item) => item.path.includes('/change-page-title/') && item.props.size === 'md')
+  return [name?.text, text(view, 'change-page-badge')].join(' ')
+}
+
+/**
  * The keys of the panel root's children: the header, then the title row, the tabs and the body, or the
  * page's title row, its artifacts and its body.
  */

@@ -1,7 +1,17 @@
 import type { OrcaNode } from 'orca'
-import { Box, read, Text } from 'orca'
-import { dataSource } from '../entities/change'
-import { tabStrip } from '../shared/ui'
+import { Box, read } from 'orca'
+import {
+  activeListState,
+  archiveListState,
+  dataSource,
+  factsLine,
+  focusedWorktree,
+  panelData,
+  samplesLoadedAt,
+  syncedAt,
+  timeFact,
+} from '../entities/change'
+import { badgedTitle, tabStrip } from '../shared/ui'
 import { header } from './header'
 import type { Tab } from './navigation'
 import { activeView, activeViewNames, pressTab, tabs } from './navigation'
@@ -26,17 +36,42 @@ export type ChangeSlots = { title: OrcaNode; pinned: OrcaNode[]; body: OrcaNode 
 export type BareSlots = { body: OrcaNode }
 
 /**
+ * What the tabs layout's title says of the changes that show, under their name: the focused worktree's
+ * branch, where the title shows another name ("Branch aleksei/title"), then how many changes are
+ * active and how many archived, each once its list has been read: the archive is read only once the
+ * Archived tab shows, and its count takes in the older changes the worker left out; then when the
+ * active changes were last synced (see `syncedAt` and `timeFact`: "synced 14:32"), or, for the
+ * sample changes, which are never read and have no branch, when they were loaded (see
+ * `samplesLoadedAt`: "loaded 14:32"). With nothing known yet, it is ''.
+ */
+function workspaceFacts(title: string, sampleShown: boolean): string {
+  const facts: (string | undefined)[] = []
+  const branch = sampleShown ? undefined : read(focusedWorktree)?.branch
+  if (branch && branch !== title) facts.push(`Branch ${branch}`)
+  const { changes, archive } = read(panelData)
+  if (activeListState().kind === 'changes') facts.push(`${changes.length} active`)
+  const archived = archiveListState()
+  const archiveRead = archived.kind === 'changes'
+  if (archiveRead) facts.push(`${archive.length + archived.older} archived`)
+  facts.push(sampleShown ? timeFact('loaded', read(samplesLoadedAt)) : timeFact('synced', read(syncedAt).changes))
+  return factsLine(facts)
+}
+
+/**
  * The tabs layout, around the page of the tab `tab`: the header, then the title, which reads "Sample
  * changes" while the sample changes show, and otherwise the focused worktree's name, as a change's
  * page shows the change's name: 16px text from the left edge, shortened with an ellipsis when it is
- * too long. While the worktree's changes show and no worktree is named, there is no title. Then the
+ * too long, on one line, and right after it the page's kind in a badge, "Workspace" (see
+ * `badgedTitle`), and under them a muted line of facts about the changes that show (see
+ * `workspaceFacts`). While the worktree's changes show and no worktree is named, there is no title. Then the
  * tabs, the Active one named after its state, "Active", "Todo" or "Done" (see `activeView`), and
  * pressed as `pressTab` says, their row ending with the page's `end`,
  * such as the button that expands or collapses the listed changes' details (see `changesToggle`), as
  * the artifacts' row ends with the one for a change's groups; then the page's `dashboard` rows and
  * its `body`.
  *
- * Keys: `header`, `worktree-title` for the title, the sample changes' too, `tabs`, and `<tab>-body`
+ * Keys: `header`, `worktree-title` for the title, the sample changes' too, `worktree-title-badge` for
+ * its badge, `worktree-title-description` for the line under it, `tabs`, and `<tab>-body`
  * for the body, so each tab scrolls in a body of its own and a press opens another one at its top.
  */
 export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlots): OrcaNode {
@@ -47,10 +82,13 @@ export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlot
     titleText === ''
       ? []
       : [
-          <Box key="worktree-title">
-            <Text size="md" truncate>
-              {titleText}
-            </Text>
+          <Box key="worktree-title" direction="row">
+            {badgedTitle({
+              id: 'worktree-title',
+              text: titleText,
+              badge: 'Workspace',
+              description: workspaceFacts(titleText, sampleShown),
+            })}
           </Box>,
         ]
   const tabRow = tabStrip({

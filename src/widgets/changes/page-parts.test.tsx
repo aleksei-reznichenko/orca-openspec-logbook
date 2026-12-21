@@ -14,6 +14,7 @@ import {
   mountWith,
   nodes,
   openPage,
+  pageTitle,
   rootKeys,
   showAll,
   showDetails,
@@ -160,12 +161,13 @@ test('shortens a long name in the title row', async () => {
     ['Box', true, 0],
     'it takes what room is left'
   )
-  const name = boxes(nameBox?.children)[0]
+  const name = boxes(boxes(boxes(nameBox?.children)[0]?.children)[0]?.children)[0]
   assert.deepEqual(
     [name?.type, name?.props?.size, name?.props?.truncate],
     ['Text', 'md', true],
     'and ends in an ellipsis'
   )
+  assert.equal(text(view, 'change-page-badge'), 'Active', 'with its badge still in view after it')
   await done(view)
 })
 
@@ -174,7 +176,7 @@ test('shortens a long name in the title row', async () => {
 test('opens the page of a change without tasks, with its artifact strip and "No tasks yet."', async () => {
   const view = await mountWith([change('add-view-switcher')])
   await openPage(view, 'add-view-switcher')
-  assert.equal(text(view, 'change-page-title'), 'add-view-switcher')
+  assert.equal(pageTitle(view), 'add-view-switcher Active')
   assert.deepEqual(detailKeys(view, 'change-page'), ['artifacts-add-view-switcher', 'no-tasks-add-view-switcher'])
   assert.equal(text(view, 'change-page-no-tasks-add-view-switcher'), 'No tasks yet.')
   await done(view)
@@ -250,23 +252,48 @@ test('starts the title row with a 24px "×" back button, the name right after it
   )
   // At the left edge, a box that grows from zero width, holding the back button, an `xs` icon button,
   // 24px and ghost, as the header's are, and right after it, with no gap, the name in `md` text,
-  // 16px, in a box that grows from zero width too. Nothing follows: the groups button ends the
-  // artifacts' row.
+  // 16px, in a box that grows from zero width too, on one line: the name shortened in a box that
+  // may shrink to nothing, then, 8px on, the "Active" badge, which keeps its size. Under that line,
+  // with no gap, a muted 12px line of facts about the change. The back button lines up with the
+  // name's line, at the top. Nothing follows: the groups button ends the artifacts' row.
   assert.deepEqual(
     titleRow.map((child) => child.type),
     ['Box']
   )
   const [backAndName] = titleRow
-  assert.deepEqual([backAndName?.props?.grow, backAndName?.props?.width], [true, 0])
+  assert.deepEqual(
+    [title?.props?.align, backAndName?.props?.grow, backAndName?.props?.width, backAndName?.props?.align],
+    ['start', true, 0, 'start']
+  )
   const [backButton, nameBox] = boxes(backAndName?.children)
   assert.deepEqual(
     [backAndName?.props?.gap, backButton?.key],
     ['none', 'change-page-back'],
     'the name right after the back button'
   )
-  assert.deepEqual([nameBox?.props?.grow, nameBox?.props?.width], [true, 0])
-  const name = boxes(nameBox?.children)[0]
-  assert.deepEqual([name?.type, name?.props?.size, name?.props?.truncate], ['Text', 'md', true])
+  assert.deepEqual(
+    [nameBox?.props?.grow, nameBox?.props?.width, nameBox?.props?.direction, nameBox?.props?.gap],
+    [true, 0, 'column', 'none']
+  )
+  const [line, descriptionBox] = boxes(nameBox?.children)
+  assert.deepEqual([line?.props?.direction, line?.props?.align, line?.props?.gap], ['row', 'center', 'sm'])
+  const description = boxes(descriptionBox?.children)[0]
+  assert.deepEqual(
+    [descriptionBox?.key, description?.type, description?.props?.size, description?.props?.muted],
+    ['change-page-description', 'Text', 'xs', true]
+  )
+  assert.match(text(view, 'change-page-description') ?? '', /^4\/4 artifacts · loaded \d{2}:\d{2}$/)
+  const [nameText, badgeBox] = boxes(line?.children)
+  const name = boxes(nameText?.children)[0]
+  assert.deepEqual(
+    [nameText?.props?.grow, nameText?.props?.minWidth, name?.type, name?.props?.size, name?.props?.truncate],
+    [undefined, 0, 'Text', 'md', true]
+  )
+  const badge = boxes(badgeBox?.children)[0]
+  assert.deepEqual(
+    [badgeBox?.key, badgeBox?.props?.shrink, badge?.type, badge?.props?.tone, text(view, 'change-page-badge')],
+    ['change-page-badge', false, 'Badge', undefined, 'Active']
+  )
   // So the name starts 24px in, as the list's names do: in both rows an `xs` icon button comes
   // first, with no gap before the name's box, and no box on the way down pads them from the left edge.
   assert.deepEqual(start(backAndName), ['none', ['IconButton', 'Box'], 'xs'])
