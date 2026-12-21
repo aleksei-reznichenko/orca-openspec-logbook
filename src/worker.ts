@@ -6,7 +6,15 @@ import { fileURLToPath } from 'node:url'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { ReaderMemory } from './openspec-reader'
 import { readArchive, readChanges, readerMemory, readTiming } from './openspec-reader'
-import type { ArchiveAnswer, Change, ChangesAnswer, ModeAnswer, TimingAnswer, Unchanged } from './shared/openspec'
+import type {
+  ArchiveAnswer,
+  Change,
+  ChangesAnswer,
+  ForWorkspace,
+  ModeAnswer,
+  TimingAnswer,
+  Unchanged,
+} from './shared/openspec'
 
 /** Whether `path` is a folder: `false` when nothing is there or it is a file. */
 async function isFolder(path: string): Promise<boolean> {
@@ -100,26 +108,30 @@ export default function activate(orca: OrcaWorkerApi): void {
     return version
   }
 
+  /** Where a request finds nothing to read, and why (see `ChangesAnswer`). */
+  type Nowhere = Exclude<ChangesAnswer, { kind: 'changes' }>
+
   /**
-   * The path of the focused worktree's `openspec` folder or, when there is none to read, the answer
-   * that says why. `request` names the request it is for in the log.
+   * The workspace focused in Orca as the request arrives, by its id (`null` for none, or one without an
+   * id), with the path of its `openspec` folder or, when there is none to read, the answer that says
+   * why. `request` names the request it is for in the log.
    */
-  async function findOpenspec(request: string): Promise<string | Exclude<ChangesAnswer, { kind: 'changes' }>> {
+  async function findOpenspec(request: string): Promise<{ workspaceId: string | null; found: string | Nowhere }> {
     // Orca's context names the focused workspace but not its folder; `workspace.list` has both,
     // under the same id.
     const context = await orca.host.call('workspace.readContext')
     const id = context?.workspaceId
-    if (!id) return { kind: 'no-worktree' }
+    if (!id) return { workspaceId: null, found: { kind: 'no-worktree' } }
     const { workspaces, truncated } = await orca.host.call('workspace.list')
     const row = workspaces.find((workspace) => workspace.id === id)
     if (!row) {
       orca.log(`${request}: workspace.list has no workspace ${id}${truncated ? ' (the list was cut short)' : ''}`)
-      return { kind: 'no-worktree' }
+      return { workspaceId: id, found: { kind: 'no-worktree' } }
     }
     // A worktree on another host (`ssh:…`, `runtime:…`) isn't on this machine's disk.
-    if (row.hostId !== null && row.hostId !== 'local') return { kind: 'remote' }
+    if (row.hostId !== null && row.hostId !== 'local') return { workspaceId: id, found: { kind: 'remote' } }
     const openspec = `${row.path}/openspec`
-    return (await isFolder(openspec)) ? openspec : { kind: 'no-openspec' }
+    return { workspaceId: id, found: (await isFolder(openspec)) ? openspec : { kind: 'no-openspec' } }
   }
 
   // Whether the panel draws its developer tools: the component gallery's and the sample changes' switches.
@@ -133,9 +145,12 @@ export default function activate(orca: OrcaWorkerApi): void {
   // the same is the object it was, and a list of the same objects keeps its version. A request that
   // names that version (`have`) is answered `unchanged`, in a few bytes. One that asks to read afresh
   // (`fresh`) first forgets its own list, so every file of it is parsed again, under a new version.
-  orca.panels.handle('openspec.changes', async (input): Promise<ChangesAnswer | Unchanged> => {
-    const openspec = await findOpenspec('openspec.changes')
-    if (typeof openspec !== 'string') return openspec
+  //
+  // Every answer names the workspace it was read for (see `ForWorkspace`), so the panel can drop one
+  // for a workspace Orca focused before telling the panel.
+  orca.panels.handle('openspec.changes', async (input): Promise<(ChangesAnswer | Unchanged) & ForWorkspace> => {
+    const { workspaceId, found: openspec } = await findOpenspec('openspec.changes')
+    if (typeof openspec !== 'string') return { ...openspec, workspaceId }
     const { have, fresh } = listInput(input)
     const changesDir = `${openspec}/changes`
     const worktree = remembered(changesDir)
@@ -143,11 +158,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     const list = worktree.active
     const changes = await readChanges(changesDir, list.reader)
     const version = versionOf(list, changes)
-    return have === version ? { kind: 'unchanged' } : { kind: 'changes', changes, version }
+    return have === version ? { kind: 'unchanged', workspaceId } : { kind: 'changes', changes, version, workspaceId }
   })
-  orca.panels.handle('openspec.archive', async (input): Promise<ArchiveAnswer | Unchanged> => {
-    const openspec = await findOpenspec('openspec.archive')
-    if (typeof openspec !== 'string') return openspec
+  orca.panels.handle('openspec.archive', async (input): Promise<(ArchiveAnswer | Unchanged) & ForWorkspace> => {
+    const { workspaceId, found: openspec } = await findOpenspec('openspec.archive')
+    if (typeof openspec !== 'string') return { ...openspec, workspaceId }
     const { have, fresh } = listInput(input)
     const changesDir = `${openspec}/changes`
     const worktree = remembered(changesDir)
@@ -155,16 +170,18 @@ export default function activate(orca: OrcaWorkerApi): void {
     const list = worktree.archived
     const { changes, older } = await readArchive(changesDir, list.reader)
     const version = versionOf(list, changes, older)
-    return have === version ? { kind: 'unchanged' } : { kind: 'changes', changes, older, version }
+    return have === version
+      ? { kind: 'unchanged', workspaceId }
+      : { kind: 'changes', changes, older, version, workspaceId }
   })
   // A change's key, `<name>` or `archive/<name>`, names a folder only when the reader finds it among the
   // change folders, so a key from the panel never becomes a path of its own (see `readTiming`).
-  orca.panels.handle('openspec.timing', async (input): Promise<TimingAnswer> => {
+  orca.panels.handle('openspec.timing', async (input): Promise<TimingAnswer & ForWorkspace> => {
     const key = (input as { key?: unknown } | null)?.key
     if (typeof key !== 'string')
       throw Object.assign(new Error('openspec.timing needs a change key'), { code: 'invalid_params' })
-    const openspec = await findOpenspec('openspec.timing')
-    if (typeof openspec !== 'string') return openspec
-    return readTiming(`${openspec}/changes`, key)
+    const { workspaceId, found: openspec } = await findOpenspec('openspec.timing')
+    if (typeof openspec !== 'string') return { ...openspec, workspaceId }
+    return { ...(await readTiming(`${openspec}/changes`, key)), workspaceId }
   })
 }
