@@ -101,7 +101,7 @@ How the layout grows:
 
 ## OpenSpec
 
-- `openspec/specs/<capability>/spec.md` is current behavior: `sidebar-panel`, `panel-data`, `change-list`, `change-page`.
+- `openspec/specs/<capability>/spec.md` is current behavior: `sidebar-panel`, `panel-data`, `change-list`, `change-page`, `timing-log`.
 - A change, `openspec/changes/<name>/`: `.openspec.yaml` (optional `skip_specs: true`), `proposal.md`, `specs/<capability>/spec.md` (deltas), `design.md`, `tasks.md`. Flow: proposal → specs + design → tasks → apply (check off `tasks.md`) → archive (merges deltas into `openspec/specs/`).
 - Use the user-level `openspec-*` skills; archive with `openspec-archive-change`, not `openspec archive`. Edit `openspec/config.yaml` through the `openspec` skill.
 - **Timing:** the hooks in `.claude/settings.json` run `claude-plugin/hooks/openspec-timing.mjs` on each prompt, OpenSpec skill call, file-changing tool call and turn end, a stop or an interrupt. It appends phases (explore, propose, apply, verify, archive), artifact writes and task ticks to `openspec/changes/<name>/timing.jsonl`: commit it with the change; archiving moves it along. A session that starts a phase before its change exists waits in `.orca/openspec-timing/` (also the hook's state and `errors.log`) until a change is worked on; other sessions aren't logged. `pnpm run timing` reports it. Since the log is a file of the change, it moves the change's last-modified time.
