@@ -1,5 +1,11 @@
 # openspec-logbook
 
+## 0.2.1
+
+### Patch Changes
+
+- 351af6f: The plugin is licensed under MIT, and its manifest names the license and the repository, which Orca's plugin directory needs to list it.
+
 ## 0.2.0
 
 ### Minor Changes
