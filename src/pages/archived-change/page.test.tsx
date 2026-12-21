@@ -50,8 +50,19 @@ test("opens an archived change's page from its row, with its name alone in the t
     ]
   )
   await openArchived(view, name)
-  // The name as an active change's page shows it. Its date is in the dashboard, under the row.
-  assert.deepEqual(titleTexts(view), [['show-actual-changes', 'md', false, true]])
+  // The name as an active change's page shows it, then its badge. Its date is in the dashboard, under
+  // the row. Under the name, a muted 12px line of facts about it, which wraps: here only its artifacts,
+  // as it has no creation date to count its days from, then when the sample changes were loaded.
+  const [nameLine, factsLine] = titleTexts(view)
+  assert.deepEqual(
+    [nameLine, factsLine?.slice(1)],
+    [
+      ['show-actual-changes', 'md', false, true],
+      ['xs', true, false],
+    ]
+  )
+  assert.match(String(factsLine?.[0]), /^4\/4 artifacts · loaded \d{2}:\d{2}$/)
+  assert.equal(text(view, 'change-page-badge'), 'Archived')
   assert.deepEqual(
     backAndTitle(view).map((child) => child.key ?? child.type),
     ['change-page-back', 'Box']
@@ -82,7 +93,7 @@ test("opens an archived change's page from its row, with its name alone in the t
   assert.ok(view.find({ testId: `changes-row-archive/${name}` }))
   // A folder without a date shows its whole name.
   await openPage(view, 'archive/old-experiment')
-  assert.deepEqual(titleTexts(view), [['old-experiment', 'md', false, true]])
+  assert.deepEqual(titleTexts(view)[0], ['old-experiment', 'md', false, true])
   await done(view)
 })
 
@@ -209,19 +220,17 @@ test('opens the archived change, not the active one in a folder of the same name
   )
   await openArchived(view, name)
   assert.equal(text(view, `change-page-group-archive/${name}:1`), '1. Done then 1')
-  assert.deepEqual(
-    titleTexts(view).map(([words]) => words),
-    ['tidy-up']
-  )
+  const [archivedTitle, archivedFacts] = titleTexts(view).map(([words]) => String(words))
+  assert.equal(archivedTitle, 'tidy-up')
+  assert.match(archivedFacts ?? '', /^4\/4 artifacts · loaded \d{2}:\d{2}$/)
   await view.press({ testId: 'change-page-back' })
   // The active one, from its own list. Its name is shown whole: the date in it is no archive date.
   await view.press({ testId: 'tab-active' })
   await openPage(view, name)
   assert.equal(text(view, `change-page-group-${name}:1`), '1. Still to do 1')
-  assert.deepEqual(
-    titleTexts(view).map(([words]) => words),
-    [name]
-  )
+  const [title, facts] = titleTexts(view).map(([words]) => String(words))
+  assert.equal(title, name)
+  assert.match(facts ?? '', /^4\/4 artifacts · loaded \d{2}:\d{2}$/)
   await done(view)
 })
 
@@ -242,7 +251,7 @@ test('keeps the page with a "No longer in the archive" warning when a reload no 
   assert.deepEqual(
     titleTexts(view).map(([words]) => words),
     ['show-actual-changes'],
-    'with its name'
+    'with its name alone: no facts about a change no longer listed'
   )
   assert.equal(view.find({ testId: `change-page-groups-archive/${name}` }), null)
   const warning = view.find({ testId: 'change-page-gone' })

@@ -1,7 +1,7 @@
 import type { Change } from '../../shared/openspec'
 import { costText, isCalendarDate, minuteDuration, splitArchiveName } from '../../shared/openspec'
 import type { ChangeTime } from './time'
-import { changeTime } from './time'
+import { changeTime, localDate } from './time'
 
 /**
  * A change's time in words (see `changeTime`): a busy time in whole minutes, as the panel writes every
@@ -61,6 +61,59 @@ function archiveDayText({ folder, day, other, time }: ArchiveDays, withTime: boo
   if (folder === undefined) return timed ? `${archiveDate(day)}, ${time}` : undefined
   const days = other === undefined ? archiveDate(folder) : `${archiveDate(folder)} → ${archiveDate(other)}`
   return timed ? `${days}, ${time}` : days
+}
+
+/**
+ * When the changes that show were last synced or loaded, `at` (see `syncedAt` and `samplesLoadedAt`),
+ * in words after `verb`, as the facts under a title end: "synced 14:32" on `now`'s local day, and on
+ * another day with that day first, as `archiveDate` writes one, "synced Dec 18, 14:32". The time is
+ * written without a locale, so it reads the same on any machine. `undefined` before a first one.
+ */
+export function timeFact(verb: 'synced' | 'loaded', at: number | null, now = new Date()): string | undefined {
+  if (at === null) return undefined
+  const local = new Date(at)
+  const time = `${twoDigits(local.getHours())}:${twoDigits(local.getMinutes())}`
+  const day = localDate(local)
+  return day === localDate(now) ? `${verb} ${time}` : `${verb} ${archiveDate(day)}, ${time}`
+}
+
+/**
+ * The facts under a title as one line: those that are there, apart by " · ", the first with a
+ * capital ("Created Dec 14 · synced 14:32"), or '' with none.
+ */
+export function factsLine(facts: readonly (string | undefined)[]): string {
+  const text = facts.filter((fact): fact is string => fact !== undefined && fact !== '').join(' · ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** Whole days from one `YYYY-MM-DD` to another, as calendar dates; `undefined` unless both are real dates. */
+function daysBetween(from: string, to: string): number | undefined {
+  if (!isCalendarDate(from) || !isCalendarDate(to)) return undefined
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+}
+
+/**
+ * What a change's page says of it under its name, what its dashboard doesn't, for `factsLine`: the day
+ * it was created, from its `created:` date, as `archiveDate` writes one ("created Dec 14"); for an
+ * archived change how many days it stayed open, from its `created:` date to the date its folder's name
+ * starts with ("archived after 3 days", "archived the same day"); then how many of its planning
+ * artifacts are done ("3/4 artifacts"). The facts it has no data for are left out.
+ */
+export function changeFacts(change: Change): string[] {
+  const facts: string[] = []
+  if (change.created) facts.push(`created ${archiveDate(change.created)}`)
+  if (change.archived) {
+    const archivedOn = splitArchiveName(change.name).date
+    const days = change.created && archivedOn ? daysBetween(change.created, archivedOn) : undefined
+    if (days !== undefined && days >= 0) {
+      facts.push(days === 0 ? 'archived the same day' : `archived after ${days} day${days === 1 ? '' : 's'}`)
+    }
+  }
+  if (change.artifacts.length > 0) {
+    const done = change.artifacts.filter(({ status }) => status === 'done').length
+    facts.push(`${done}/${change.artifacts.length} artifacts`)
+  }
+  return facts
 }
 
 /**

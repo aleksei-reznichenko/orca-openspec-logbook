@@ -26,6 +26,7 @@ import {
   nodes,
   openGroups,
   openPage,
+  pageTitle,
   pinTimeZone,
   pressChevron,
   pressDetails,
@@ -517,7 +518,7 @@ test("opens a change's page from the button in its details' strip, active or arc
   const openButton = (key: string) => view.find({ testId: `changes-open-${key}` })
   /**
    * Checks the open button of the change keyed `key`, drawn only while its details show, then shows
-   * them, opens its page, titled `title`, with it alone, and goes back to the details as they were.
+   * them, opens its page, titled `title` (its name and its badge), with it alone, and goes back to the details as they were.
    */
   const checkOpen = async (key: string, title: string) => {
     if (!detailsShown(view, key)) {
@@ -539,17 +540,17 @@ test("opens a change's page from the button in its details' strip, active or arc
     )
     assert.ok(button?.path.includes(`/changes-artifacts-${key}/`), 'in the strip')
     await openPage(view, key)
-    assert.equal(text(view, 'change-page-title'), title)
+    assert.equal(pageTitle(view), title)
     await goBack(view)
     assert.deepEqual([tabs(view), shownDetails(view)], before)
   }
   // With or without tasks, and whether a change's details showed first or not.
   assert.deepEqual(shownDetails(view), ['add-data-worker'])
-  await checkOpen('add-data-worker', 'add-data-worker')
-  await checkOpen('add-view-switcher', 'add-view-switcher')
+  await checkOpen('add-data-worker', 'add-data-worker Active')
+  await checkOpen('add-view-switcher', 'add-view-switcher Active')
   await showTab(view, 'archived')
-  await checkOpen('archive/2026-12-17-tidy-up', 'tidy-up')
-  await checkOpen('archive/old-experiment', 'old-experiment')
+  await checkOpen('archive/2026-12-17-tidy-up', 'tidy-up Archived')
+  await checkOpen('archive/old-experiment', 'old-experiment Archived')
   await done(view)
 })
 

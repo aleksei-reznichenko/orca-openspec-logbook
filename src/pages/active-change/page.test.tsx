@@ -16,6 +16,7 @@ import {
   nodes,
   openArchived,
   openPage,
+  pageTitle,
   readDashboard,
   reload,
   remount,
@@ -52,7 +53,7 @@ test("opens a change's page from its row, in place of the list", async () => {
   assert.equal(view.find({ testId: 'tabs' }), null, 'no tabs')
   assert.equal(view.find({ testId: 'changes-list' }), null, 'no list')
   assert.ok(view.find({ testId: 'change-page-back' }), 'a back button')
-  assert.equal(text(view, 'change-page-title'), 'add-data-worker', 'then the name alone: no "2/11" count')
+  assert.equal(pageTitle(view), 'add-data-worker Active', 'then the name and its badge alone: no "2/11" count')
   assert.equal(view.find({ testId: 'change-page-body' })?.props.scroll, 'y', 'the content scrolls')
   await done(view)
 })
@@ -71,7 +72,7 @@ test('keeps the page with a "No longer active" warning when a reload no longer f
     ['header', 'change-page-title', 'change-page-body'],
     'the page stays, without dashboard or artifacts'
   )
-  assert.equal(text(view, 'change-page-title'), 'add-data-worker', 'with its name in the title row')
+  assert.equal(pageTitle(view), 'add-data-worker Active', 'with its name in the title row')
   assert.equal(
     view.find({ testId: 'change-page-groups-add-data-worker' }),
     null,
@@ -327,7 +328,7 @@ test('shows the page again when the panel shows again, and goes back to the tab 
   await showAll(view)
   await openPage(view, 'add-view-switcher')
   view = await remount(view)
-  assert.equal(text(view, 'change-page-title'), 'add-view-switcher')
+  assert.equal(pageTitle(view), 'add-view-switcher Active')
   await view.press({ testId: 'change-page-back' })
   assert.deepEqual(rootKeys(view), ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body'])
   assert.deepEqual([view.find({ testId: 'tab-active' })?.props.current, text(view, 'tab-active')], [true, 'Todo'])

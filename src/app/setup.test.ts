@@ -18,7 +18,7 @@ pinTimeZone()
 
 // panel-data, "Keeping the worktree's changes current": what the panel works out from the clock and the
 // time zone as it draws stays right past midnight and after a change of zone, though a read that finds
-// nothing new draws nothing.
+// nothing new draws nothing, save the first in a new minute, which moves the time of the last sync.
 
 /**
  * Mounts the counting panel (see `mountCounting`) on the worktree's changes, `listed` alone, over a
@@ -71,8 +71,12 @@ test('draws the panel once when the local day changes, while its reads find noth
     assert.equal(draws(), 0, 'not before midnight')
     await beat(1)
     assert.deepEqual([shown(), draws()], [['~4d 1/2 · 50%', 2], 1], 'the day alone drew it, once')
+    // 00:00:02: the first read in the new minute draws it once more, as it moves the time the changes
+    // were synced, under the title. The next, in the same minute, draws nothing.
     await beat(4)
-    assert.deepEqual([shown(), draws()], [['~4d 1/2 · 50%', 3], 0], 'and nothing after it')
+    assert.deepEqual([shown(), draws()], [['~4d 1/2 · 50%', 3], 1], 'a new sync time, once')
+    await beat(5)
+    assert.deepEqual([shown(), draws()], [['~4d 1/2 · 50%', 4], 0], 'and nothing after it')
     assert.deepEqual(view.errors, [])
     await view.unmount()
   } finally {

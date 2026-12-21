@@ -39,6 +39,33 @@ const worktreeData = atom<WorktreeData>({ answer: null, error: '' })
 type ArchiveData = { answer: ArchiveAnswer | null; error: string }
 const archiveData = atom<ArchiveData>({ answer: null, error: '' })
 
+/**
+ * When each list of the worktree's changes, the active ones and the archived ones, was last synced: the
+ * start of the minute its last read that worked landed in, as milliseconds since the epoch, whether it
+ * brought the list or confirmed it `unchanged`; `null` until one has. Only the minute is kept, and set
+ * only when it differs, so the reads that learn nothing draw the panel again at most once a minute.
+ */
+export const syncedAt = atom<{ changes: number | null; archive: number | null }>({ changes: null, archive: null })
+
+/**
+ * When the sample changes were last loaded, as milliseconds since the epoch: as the panel showed on
+ * them, as the person switched to them, or as they pressed Refresh on them. `null` until then. They
+ * are never read, so they have no sync (see `syncedAt`).
+ */
+export const samplesLoadedAt = atom<number | null>(null)
+
+/** Notes that the sample changes were loaded now (see `samplesLoadedAt`). */
+export function noteSamplesLoaded(): void {
+  set(samplesLoadedAt, Date.now())
+}
+
+/** Notes that the list `list` was synced now (see `syncedAt`). */
+function noteSynced(list: 'changes' | 'archive'): void {
+  const minute = Math.floor(Date.now() / 60_000) * 60_000
+  const held = read(syncedAt)
+  if (held[list] !== minute) set(syncedAt, { ...held, [list]: minute })
+}
+
 /** The number of the newest read: a read's answer lands only while its number is the newest. */
 let newestRead = 0
 
@@ -121,7 +148,8 @@ type ReadOptions = { fresh?: boolean }
  * reason, and one that fails with the message that already shows. The first two still take a failed
  * read's warning away, and `unchanged` forgets the choices about the changes the list held doesn't
  * have, as every read that works does: the change whose page showed at the last read is kept until a
- * read after its page closes.
+ * read after its page closes. Every read that lands, `unchanged` too, notes when the list was synced
+ * (see `syncedAt`).
  *
  * A `fresh` read, Refresh's, names no list and asks the worker to read past what it remembers, so its
  * answer is the whole list again.
@@ -147,6 +175,7 @@ export async function readWorktree({ fresh = false }: ReadOptions = {}): Promise
   if (number !== newestRead) return
   finishWorktreeRead()
   if (isForAnotherWorktree(answer)) return
+  noteSynced('changes')
   const held = read(worktreeData)
   if (answer.kind === 'unchanged' || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)) {
     if (held.answer?.kind === 'changes') forgetGone({ found: held.answer.changes.map(changeKey), archived: false })
@@ -176,6 +205,7 @@ export async function readArchived({ fresh = false }: ReadOptions = {}): Promise
   if (number !== newestArchiveRead) return
   archiveReading = false
   if (isForAnotherWorktree(answer)) return
+  noteSynced('archive')
   const held = read(archiveData)
   if (answer.kind === 'unchanged' || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)) {
     if (held.answer?.kind === 'changes') forgetGone({ found: held.answer.changes.map(changeKey), archived: true })
@@ -208,6 +238,7 @@ export function forgetWorktree(): void {
   dropReads()
   set(worktreeData, { answer: null, error: '' })
   set(archiveData, { answer: null, error: '' })
+  set(syncedAt, { changes: null, archive: null })
   set(panelData, { changes: [], archive: [] })
   set(timingData, {})
 }

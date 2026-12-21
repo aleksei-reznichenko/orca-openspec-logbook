@@ -1,7 +1,16 @@
 import type { OrcaNode } from 'orca'
-import { Box, IconButton, Spinner, Text } from 'orca'
-import { readChangeKey } from '../../entities/change'
+import { Box, IconButton, read, Spinner } from 'orca'
+import {
+  changeFacts,
+  dataSource,
+  factsLine,
+  readChangeKey,
+  samplesLoadedAt,
+  syncedAt,
+  timeFact,
+} from '../../entities/change'
 import type { Change } from '../../shared/openspec'
+import { badgedTitle } from '../../shared/ui'
 import { artifactStrip, changeDetails, groupsToggle } from './details'
 import type { ChangeListState } from './state'
 
@@ -22,11 +31,25 @@ export function changePageReading(id: string): OrcaNode {
 }
 
 /**
+ * When the list of the active changes, or the archive for `archived`, was last synced, in words (see
+ * `timeFact`), or when the sample changes were loaded while they show.
+ */
+function synced(archived: boolean): string | undefined {
+  if (read(dataSource) === 'sample') return timeFact('loaded', read(samplesLoadedAt))
+  const at = read(syncedAt)
+  return timeFact('synced', archived ? at.archive : at.changes)
+}
+
+/**
  * The title row of the page of the change keyed `key` (see `changeKey`), which takes the main title's
  * place under the header: a back button at the left edge, and right after it the change's name in `md`
  * text, 16px, the largest Orca's Text has and two sizes up from the list's 12px names, shortened
- * with an ellipsis when it is too long. An archived change's name comes without its date, which the
- * dashboard under the row shows.
+ * with an ellipsis when it is too long, on one line, and right after it the page's kind in a badge,
+ * "Active" or "Archived" (see `badgedTitle`), and under them a muted line of facts about the change
+ * that its dashboard doesn't show (see `changeFacts`), ending with when its list, the active changes
+ * or the archive, was last synced (see `syncedAt`), or, for the sample changes, when they were loaded
+ * (see `samplesLoadedAt`); none while it isn't listed. The back button and the groups button line up with the name's line, at the row's top. An archived change's name comes without its date, which
+ * the dashboard under the row shows.
  *
  * The button that expands or collapses the change's task groups ends the strip of its artifacts (see
  * `artifactStrip`). Only a change without artifacts, which has no strip, has it here, at the row's
@@ -40,8 +63,8 @@ export function changePageReading(id: string): OrcaNode {
  * and ghost like them. It is named "Back to Changes" for screen readers, with the short tooltip
  * "Back".
  *
- * Keys: `<id>-title` for the row, `<id>-back` for the back button and the groups button's own (see
- * `groupsToggle`).
+ * Keys: `<id>-title` for the row, `<id>-back` for the back button, `<id>-badge` for the badge,
+ * `<id>-description` for the line under it and the groups button's own (see `groupsToggle`).
  */
 export function changePageTitle({
   id,
@@ -56,9 +79,10 @@ export function changePageTitle({
   state: ChangeListState
   onBack: () => void
 }): OrcaNode {
+  const { archived, name } = readChangeKey(key)
   return (
-    <Box key={`${id}-title`} direction="row" align="center" gap="sm">
-      <Box grow width={0} direction="row" align="center" gap="none">
+    <Box key={`${id}-title`} direction="row" align="start" gap="sm">
+      <Box grow width={0} direction="row" align="start" gap="none">
         <IconButton
           key={`${id}-back`}
           icon="close"
@@ -68,11 +92,12 @@ export function changePageTitle({
           variant="ghost"
           onPress={onBack}
         />
-        <Box grow width={0}>
-          <Text size="md" truncate>
-            {readChangeKey(key).name}
-          </Text>
-        </Box>
+        {badgedTitle({
+          id,
+          text: name,
+          badge: archived ? 'Archived' : 'Active',
+          description: change ? factsLine([...changeFacts(change), synced(archived)]) : '',
+        })}
       </Box>
       {change && change.artifacts.length === 0 ? groupsToggle({ id, change, state }) : null}
     </Box>

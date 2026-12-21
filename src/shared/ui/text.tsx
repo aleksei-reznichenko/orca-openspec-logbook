@@ -1,5 +1,5 @@
 import type { OrcaNode } from 'orca'
-import { Box, Text } from 'orca'
+import { Badge, Box, Text } from 'orca'
 import { indent } from './layout'
 
 /**
@@ -33,6 +33,49 @@ export function mutedLine(key: string, inset: number, text: string): OrcaNode {
       <Text size="xs" muted>
         {text}
       </Text>
+    </Box>
+  )
+}
+
+/**
+ * A page's title on one line, in the room its row has left: `text` in `md` text, 16px, shortened with
+ * an ellipsis when it is too long, and right after it, 8px on, `badge`, a neutral Badge that keeps its
+ * size, so the badge follows a short title and stays in view beside a long one. Right under that line,
+ * with no gap, `description`, facts about what the title names, in muted 12px text that wraps; none
+ * when it is ''.
+ *
+ * Keys: `<id>-badge` for the badge's box, `<id>-description` for the description's.
+ */
+export function badgedTitle({
+  id,
+  text,
+  badge,
+  description,
+}: {
+  id: string
+  text: string
+  badge: string
+  description: string
+}): OrcaNode {
+  return (
+    <Box grow width={0} direction="column" gap="none">
+      <Box direction="row" align="center" gap="sm">
+        <Box minWidth={0}>
+          <Text size="md" truncate>
+            {text}
+          </Text>
+        </Box>
+        <Box key={`${id}-badge`} shrink={false}>
+          <Badge>{badge}</Badge>
+        </Box>
+      </Box>
+      {description === '' ? null : (
+        <Box key={`${id}-description`}>
+          <Text size="xs" muted>
+            {description}
+          </Text>
+        </Box>
+      )}
     </Box>
   )
 }

@@ -3,6 +3,7 @@ import {
   dataSource,
   forgetWorktree,
   hasTasksLeft,
+  noteSamplesLoaded,
   panelData,
   readArchived,
   readWorktree,
@@ -170,6 +171,7 @@ export function switchData(): void {
   if (read(dataSource) === 'worktree') {
     set(dataSource, 'sample')
     set(panelData, { changes: sampleChanges, archive: sampleArchivedChanges })
+    noteSamplesLoaded()
   } else {
     set(dataSource, 'worktree')
     void readShown()
