@@ -239,47 +239,125 @@ async function listFiles(dir: string): Promise<{ files: string[]; newest: number
 }
 
 /**
- * One change folder as a `Change`, or `undefined` when the folder went away while it was read. An
- * `archived` one is marked so, with the time its log says it was archived.
+ * What a change is made from, as one read of its folder found it: the texts of the three files it is
+ * parsed from, each `undefined` while the file is missing or a link, the paths of the folder's files,
+ * sorted, and the folder's last-modified time, in milliseconds.
  */
-async function readChange(changesDir: string, name: string, archived: boolean): Promise<Change | undefined> {
-  const dir = `${changesDir}/${name}`
+type FolderRead = {
+  tasks: string | undefined
+  metadata: string | undefined
+  log: string | undefined
+  files: readonly string[]
+  lastModified: number
+}
+
+/** What a value adds to a worker's answer, as `weigh` counts it. */
+type Weight = { bytes: number; objects: number }
+
+/**
+ * A read of a change folder, kept with the change made from it, to tell whether the next read finds
+ * the same, and with what the change adds to an answer once `readArchive` has weighed it.
+ */
+type Remembered = FolderRead & { change: Change; weight?: Weight }
+
+/**
+ * What the reader remembers of one list of changes between reads, a `changes` folder's active changes
+ * or its archived ones, so that a change whose folder reads the same comes back as the same object,
+ * with nothing parsed again (see `readChange`): what the last read found of each folder, by the
+ * folder's name. Each read replaces them with the folders it read, so a change no longer read, one
+ * that went away or fell out of the archive's newest, is forgotten. One memory serves one list: make
+ * it with `readerMemory`, and pass it to `readChanges` or to `readArchive`, never to both.
+ */
+export type ReaderMemory = { folders: ReadonlyMap<string, Remembered> }
+
+/** A memory that holds nothing yet, for a list not read before. */
+export function readerMemory(): ReaderMemory {
+  return { folders: new Map() }
+}
+
+/** Whether two reads of a change folder found the same texts, files and last-modified time. */
+function isSameRead(a: FolderRead, b: FolderRead): boolean {
+  return (
+    a.tasks === b.tasks
+    && a.metadata === b.metadata
+    && a.log === b.log
+    && a.lastModified === b.lastModified
+    && a.files.length === b.files.length
+    && a.files.every((file, index) => file === b.files[index])
+  )
+}
+
+/**
+ * The `Change` of the folder `name`, from what a read of it found: an `archived` one is marked so, with
+ * the time its log says it was archived.
+ */
+function changeOf({ name, archived, read }: { name: string; archived: boolean; read: FolderRead }): Change {
+  const tasks = parseTasks(read.tasks ?? '')
+  const metadata = readMetadata(read.metadata)
+  // The hook's log of the agent's turns: a change worked on without it has none. It is parsed once,
+  // for all that is read from it.
+  const events = read.log === undefined ? undefined : readTimingLog(read.log)
+  const busyMs = events === undefined ? undefined : busyTime(events)
+  const cost = events === undefined ? undefined : logCost(events, costOf)
+  const times = events === undefined ? {} : taskTimes(events)
+  const costs = events === undefined ? {} : taskCosts(events, costOf)
+  const archivedAt = archived && events !== undefined ? archiveTime(events) : undefined
+  // Each task with its busy time and cost, when the log holds a tick of it.
+  const taskGroups = tasks.taskGroups.map((group) => ({
+    ...group,
+    tasks: group.tasks.map((task) => ({
+      ...task,
+      ...(Object.hasOwn(times, task.id) ? { busyMs: times[task.id] } : {}),
+      ...(Object.hasOwn(costs, task.id) ? { cost: costs[task.id] } : {}),
+    })),
+  }))
+  return {
+    name,
+    ...(archived ? { archived: true as const } : {}),
+    completedTasks: tasks.completedTasks,
+    totalTasks: tasks.totalTasks,
+    lastModified: new Date(read.lastModified).toISOString(),
+    status: tasks.status,
+    artifacts: artifactStates(read.files, metadata),
+    taskGroups,
+    ...(metadata.created ? { created: metadata.created } : {}),
+    ...(busyMs === undefined ? {} : { busyMs }),
+    ...(cost === undefined ? {} : { cost }),
+    ...(archivedAt === undefined ? {} : { archivedAt: new Date(archivedAt).toISOString() }),
+  }
+}
+
+/**
+ * Reads the change folder `name` of `dir`, marked `archived` or not: what it found, with the `Change`
+ * made from it (see `changeOf`), or `undefined` when the folder went away while it was read. It lists
+ * the folder and reads its three files every time. When they are all as in `known`, what the last read
+ * of this folder gave, it returns `known` itself, the same `Change` object with it, and parses nothing.
+ */
+async function readChange({
+  dir,
+  name,
+  archived,
+  known,
+}: {
+  dir: string
+  name: string
+  archived: boolean
+  known?: Remembered
+}): Promise<Remembered | undefined> {
+  const folder = `${dir}/${name}`
   try {
-    const { files, newest } = await listFiles(dir)
-    // A folder that holds no file is as new as the folder itself, as in `openspec list`.
-    const lastModified = newest ?? toMilliseconds(await lstat(dir))
-    const tasks = parseTasks((await readOptional(`${dir}/tasks.md`)) ?? '')
-    const metadata = readMetadata(await readOptional(`${dir}/.openspec.yaml`))
-    // The hook's log of the agent's turns: a change worked on without it has none.
-    const log = await readOptional(`${dir}/timing.jsonl`)
-    const busyMs = log === undefined ? undefined : busyTime(log)
-    const cost = log === undefined ? undefined : logCost(log, costOf)
-    const times = log === undefined ? {} : taskTimes(log)
-    const costs = log === undefined ? {} : taskCosts(log, costOf)
-    const archivedAt = archived && log !== undefined ? archiveTime(log) : undefined
-    // Each task with its busy time and cost, when the log holds a tick of it.
-    const taskGroups = tasks.taskGroups.map((group) => ({
-      ...group,
-      tasks: group.tasks.map((task) => ({
-        ...task,
-        ...(Object.hasOwn(times, task.id) ? { busyMs: times[task.id] } : {}),
-        ...(Object.hasOwn(costs, task.id) ? { cost: costs[task.id] } : {}),
-      })),
-    }))
-    return {
-      name,
-      ...(archived ? { archived: true as const } : {}),
-      completedTasks: tasks.completedTasks,
-      totalTasks: tasks.totalTasks,
-      lastModified: new Date(lastModified).toISOString(),
-      status: tasks.status,
-      artifacts: artifactStates(files, metadata),
-      taskGroups,
-      ...(metadata.created ? { created: metadata.created } : {}),
-      ...(busyMs === undefined ? {} : { busyMs }),
-      ...(cost === undefined ? {} : { cost }),
-      ...(archivedAt === undefined ? {} : { archivedAt: new Date(archivedAt).toISOString() }),
+    const { files, newest } = await listFiles(folder)
+    const read: FolderRead = {
+      // Sorted, as nothing promises the order a folder is listed in.
+      files: files.sort(),
+      // A folder that holds no file is as new as the folder itself, as in `openspec list`.
+      lastModified: newest ?? toMilliseconds(await lstat(folder)),
+      tasks: await readOptional(`${folder}/tasks.md`),
+      metadata: await readOptional(`${folder}/.openspec.yaml`),
+      log: await readOptional(`${folder}/timing.jsonl`),
     }
+    if (known && isSameRead(known, read)) return known
+    return { ...read, change: changeOf({ name, archived, read }) }
   } catch (error) {
     if (isGone(error)) return undefined
     throw error
@@ -299,12 +377,27 @@ async function listFolders(dir: string): Promise<string[]> {
 }
 
 /**
- * The changes in the folders `names` of `dir`, in that order, without those that went away meanwhile,
- * marked `archived` or not.
+ * Reads the folders `names` of `dir` as changes, marked `archived` or not (see `readChange`), in that
+ * order, without those that went away meanwhile. `known` is what the last read found of them, by name.
  */
-async function readFolders(dir: string, names: readonly string[], archived: boolean): Promise<Change[]> {
-  const changes = await Promise.all(names.map((name) => readChange(dir, name, archived)))
-  return changes.filter((change): change is Change => change !== undefined)
+async function readFolders({
+  dir,
+  names,
+  archived,
+  known,
+}: {
+  dir: string
+  names: readonly string[]
+  archived: boolean
+  known?: ReadonlyMap<string, Remembered>
+}): Promise<Remembered[]> {
+  const read = await Promise.all(names.map((name) => readChange({ dir, name, archived, known: known?.get(name) })))
+  return read.filter((item): item is Remembered => item !== undefined)
+}
+
+/** What a read found of each folder, by the folder's name: what a `ReaderMemory` holds. */
+function byName(read: readonly Remembered[]): Map<string, Remembered> {
+  return new Map(read.map((item) => [item.change.name, item]))
 }
 
 /**
@@ -314,11 +407,18 @@ async function readFolders(dir: string, names: readonly string[], archived: bool
  * other error, such as a folder the worker may not read, is thrown. No link is followed, wherever it
  * points, so nothing outside the `openspec` folder is read: a link counts as absent, where the CLI
  * would follow it.
+ *
+ * With a `memory` of this list (see `ReaderMemory`), a change whose folder reads as the last read
+ * found it is the same object as then, and the memory then holds what this read found. A read that
+ * fails leaves it as it was.
  */
-export async function readChanges(changesDir: string): Promise<Change[]> {
+export async function readChanges(changesDir: string, memory?: ReaderMemory): Promise<Change[]> {
   const names = (await listFolders(changesDir)).filter((name) => name !== 'archive')
-  const changes = await readFolders(changesDir, names, false)
-  return changes.sort((a, b) => Date.parse(b.lastModified) - Date.parse(a.lastModified) || a.name.localeCompare(b.name))
+  const read = await readFolders({ dir: changesDir, names, archived: false, known: memory?.folders })
+  if (memory) memory.folders = byName(read)
+  return read
+    .map((item) => item.change)
+    .sort((a, b) => Date.parse(b.lastModified) - Date.parse(a.lastModified) || a.name.localeCompare(b.name))
 }
 
 /** The most archived changes one read gives: the list draws a row for each. */
@@ -338,7 +438,7 @@ const utf8 = new TextEncoder()
  * each item; an object adds 4 for each field, and the field's name. In objects, every list and every
  * object counts as one.
  */
-function weigh(value: unknown): { bytes: number; objects: number } {
+function weigh(value: unknown): Weight {
   if (typeof value === 'string') return { bytes: utf8.encode(value).byteLength, objects: 0 }
   if (typeof value === 'number') return { bytes: 8, objects: 0 }
   if (typeof value !== 'object' || value === null) return { bytes: 1, objects: 0 }
@@ -391,23 +491,40 @@ function byArchiveTime(a: Change, b: Change): number {
  * from the logs. Of the 100 newest, those that fit in one answer (see `ANSWER_LIMIT`) come back;
  * `older` counts the ones left out. As in `readChanges`, what is missing, goes away or is a link
  * counts as absent, and any other error is thrown.
+ *
+ * With a `memory` of this list, as in `readChanges`: it then holds every archived change this call
+ * read, the ones its answer leaves out too, and a change it gave back is weighed only the first time.
  */
-export async function readArchive(changesDir: string): Promise<{ changes: Change[]; older: number }> {
+export async function readArchive(
+  changesDir: string,
+  memory?: ReaderMemory
+): Promise<{ changes: Change[]; older: number }> {
   // Looked for among the folders of `changes`, so a link in place of either one counts as missing.
-  if (!(await listFolders(changesDir)).includes('archive')) return { changes: [], older: 0 }
+  if (!(await listFolders(changesDir)).includes('archive')) {
+    if (memory) memory.folders = new Map()
+    return { changes: [], older: 0 }
+  }
   const archiveDir = `${changesDir}/archive`
   const names = (await listFolders(archiveDir)).filter((name) => !name.startsWith('.')).sort(byArchiveDate)
   let end = Math.min(names.length, ARCHIVE_LIMIT)
   while (end < names.length && archiveDateOf(names[end]) === archiveDateOf(names[end - 1])) end++
-  const read = (await readFolders(archiveDir, names.slice(0, end), true)).sort(byArchiveTime)
+  const found = await readFolders({
+    dir: archiveDir,
+    names: names.slice(0, end),
+    archived: true,
+    known: memory?.folders,
+  })
+  if (memory) memory.folders = byName(found)
+  const read = found.sort((a, b) => byArchiveTime(a.change, b.change))
   const changes: Change[] = []
   const answer = { bytes: 0, objects: 0 }
-  for (const change of read.slice(0, ARCHIVE_LIMIT)) {
-    const added = weigh(change)
-    answer.bytes += added.bytes
-    answer.objects += added.objects
+  for (const item of read.slice(0, ARCHIVE_LIMIT)) {
+    // Weighing walks the whole change, so its weight is kept with what the memory remembers of it.
+    item.weight ??= weigh(item.change)
+    answer.bytes += item.weight.bytes
+    answer.objects += item.weight.objects
     if (answer.bytes > ANSWER_LIMIT.bytes || answer.objects > ANSWER_LIMIT.objects) break
-    changes.push(change)
+    changes.push(item.change)
   }
   return { changes, older: read.length - changes.length + names.length - end }
 }

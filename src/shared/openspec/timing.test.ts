@@ -33,11 +33,15 @@ test("prices a log's requests, or gives no cost without one, or with one the rat
   // 1M output tokens at $20 and 1M read from the cache at $0.20, over two lines.
   const opus = (out: number, read = 0) => ({ use: [{ model: 'claude-opus-5-5', req: 1, out, read }] })
   const priced = log(['10:00', 'a', 'prompt', opus(600_000)], ['10:10', 'a', 'stop', opus(400_000, 1_000_000)])
-  assert.equal(logCost(priced, costOf)?.toFixed(2), '20.20')
-  assert.equal(logCost(log(['10:00', 'a', 'prompt', spent(1)]), costOf), undefined, 'no request recorded')
-  assert.equal(logCost('', costOf), undefined)
+  assert.equal(logCost(readTimingLog(priced), costOf)?.toFixed(2), '20.20')
+  assert.equal(
+    logCost(readTimingLog(log(['10:00', 'a', 'prompt', spent(1)])), costOf),
+    undefined,
+    'no request recorded'
+  )
+  assert.equal(logCost(readTimingLog(''), costOf), undefined)
   const unknown = log(['10:20', 'a', 'stop', { use: [{ model: 'claude-unknown', req: 1, out: 10 }] }])
-  assert.equal(logCost(`${priced}\n${unknown}`, costOf), undefined, 'a request of a model without rates')
+  assert.equal(logCost(readTimingLog(`${priced}\n${unknown}`), costOf), undefined, 'a request of a model without rates')
 })
 
 test("adds up the working time that two turns' lines record", () => {
@@ -48,7 +52,7 @@ test("adds up the working time that two turns' lines record", () => {
     ['11:00', 'a', 'prompt', spent(0)],
     ['11:30', 'a', 'stop', spent(5)]
   )
-  assert.equal(busyTime(text), minutes(25))
+  assert.equal(busyTime(readTimingLog(text)), minutes(25))
 })
 
 test("counts a line's own time, not the clock's", () => {
@@ -57,7 +61,7 @@ test("counts a line's own time, not the clock's", () => {
     ['10:20', 'a', 'task', spent(12)],
     ['10:30', 'a', 'stop', spent(3)]
   )
-  assert.equal(busyTime(text), minutes(15))
+  assert.equal(busyTime(readTimingLog(text)), minutes(15))
 })
 
 test("counts the time on a prompt's line, the end of a turn that the person interrupted", () => {
@@ -66,7 +70,7 @@ test("counts the time on a prompt's line, the end of a turn that the person inte
     ['10:20', 'a', 'task', spent(10)],
     ['11:00', 'a', 'prompt', spent(2)]
   )
-  assert.equal(busyTime(text), minutes(12))
+  assert.equal(busyTime(readTimingLog(text)), minutes(12))
 })
 
 test('counts each of two sessions that work at the same time', () => {
@@ -76,11 +80,14 @@ test('counts each of two sessions that work at the same time', () => {
     ['10:30', 'a', 'stop', spent(30)],
     ['10:40', 'b', 'stop', spent(20)]
   )
-  assert.equal(busyTime(text), minutes(50))
+  assert.equal(busyTime(readTimingLog(text)), minutes(50))
 })
 
 test('counts a turn under way up to its last line', () => {
-  assert.equal(busyTime(log(['10:00', 'a', 'prompt', spent(0)], ['10:12', 'a', 'task', spent(9)])), minutes(9))
+  assert.equal(
+    busyTime(readTimingLog(log(['10:00', 'a', 'prompt', spent(0)], ['10:12', 'a', 'task', spent(9)]))),
+    minutes(9)
+  )
 })
 
 test('gives no busy time for a log without turns, and passes over lines that are not timed events', () => {
@@ -91,8 +98,8 @@ test('gives no busy time for a log without turns, and passes over lines that are
     '42',
     log(['10:00', 'a', 'artifact', spent(4)], ['10:05', 'a', 'stop']),
   ].join('\n')
-  assert.equal(busyTime(text), undefined)
-  assert.equal(busyTime(''), undefined)
+  assert.equal(busyTime(readTimingLog(text)), undefined)
+  assert.equal(busyTime(readTimingLog('')), undefined)
   assert.deepEqual(
     readTimingLog(text).map((event) => event.e),
     ['artifact', 'stop']
@@ -105,7 +112,7 @@ test("adds up an archived change's lines the same way", () => {
     ['11:40', 'a', 'archived', spent(70)],
     ['11:45', 'a', 'stop', spent(3)]
   )
-  assert.equal(busyTime(text), minutes(73))
+  assert.equal(busyTime(readTimingLog(text)), minutes(73))
 })
 
 // panel-data, "A line that records no working time"
@@ -118,30 +125,33 @@ test('counts two turns by the clock, each from its prompt to the last event its 
     ['11:00', 'a', 'prompt'],
     ['11:05', 'a', 'stop']
   )
-  assert.equal(busyTime(text), minutes(25))
+  assert.equal(busyTime(readTimingLog(text)), minutes(25))
   assert.deepEqual(workingTimes(readTimingLog(text)), [0, minutes(5), minutes(15), 0, minutes(5)])
 })
 
 test('counts a turn under way by the clock up to its last event', () => {
-  assert.equal(busyTime(log(['10:00', 'a', 'prompt'], ['10:12', 'a', 'task'])), minutes(12))
-  assert.equal(busyTime(log(['10:00', 'a', 'prompt'])), 0, 'a prompt alone is a turn of no time')
+  assert.equal(busyTime(readTimingLog(log(['10:00', 'a', 'prompt'], ['10:12', 'a', 'task']))), minutes(12))
+  assert.equal(busyTime(readTimingLog(log(['10:00', 'a', 'prompt']))), 0, 'a prompt alone is a turn of no time')
 })
 
 test('counts lines of both kinds, each by its own rule', () => {
   const text = log(['10:00', 'a', 'prompt'], ['10:10', 'a', 'artifact'], ['10:30', 'a', 'stop', spent(5)])
-  assert.equal(busyTime(text), minutes(15))
+  assert.equal(busyTime(readTimingLog(text)), minutes(15))
 })
 
 test('counts each of two sessions that work at the same time by the clock', () => {
   const text = log(['10:00', 'a', 'prompt'], ['10:20', 'b', 'prompt'], ['10:30', 'a', 'stop'], ['10:40', 'b', 'stop'])
-  assert.equal(busyTime(text), minutes(50))
+  assert.equal(busyTime(readTimingLog(text)), minutes(50))
 })
 
 test("counts nothing by the clock for a session's events before its first prompt", () => {
   const text = log(['10:00', 'a', 'artifact'], ['10:10', 'a', 'task'], ['10:20', 'a', 'prompt'], ['10:25', 'a', 'stop'])
-  assert.equal(busyTime(text), minutes(5))
+  assert.equal(busyTime(readTimingLog(text)), minutes(5))
   // Another session's prompt doesn't start this one's turn.
-  assert.equal(busyTime(log(['10:00', 'b', 'prompt'], ['10:10', 'a', 'task'], ['10:20', 'a', 'stop'])), 0)
+  assert.equal(
+    busyTime(readTimingLog(log(['10:00', 'b', 'prompt'], ['10:10', 'a', 'task'], ['10:20', 'a', 'stop']))),
+    0
+  )
 })
 
 test('reads an `ms` or a `use` that is not well formed as not recorded', () => {
@@ -163,7 +173,7 @@ test('reads an `ms` or a `use` that is not well formed as not recorded', () => {
     events.map((event) => event.use),
     [undefined, undefined, undefined, undefined, undefined, [row]]
   )
-  assert.equal(busyTime(text), minutes(10 + 10 + 3), 'the lines without a time count by the clock')
+  assert.equal(busyTime(readTimingLog(text)), minutes(10 + 10 + 3), 'the lines without a time count by the clock')
 })
 
 test('reads the events oldest first, whatever order the lines are in', () => {
@@ -172,7 +182,7 @@ test('reads the events oldest first, whatever order the lines are in', () => {
     readTimingLog(text).map((event) => event.e),
     ['prompt', 'stop']
   )
-  assert.equal(busyTime(text), minutes(30))
+  assert.equal(busyTime(readTimingLog(text)), minutes(30))
 })
 
 test('writes a time as the report does', () => {
@@ -237,8 +247,13 @@ test('splits the busy time between the tasks ticked done, each getting the time 
     line('11:03', { e: 'task', id: '2.1', done: false }),
     line('11:04', { e: 'task', id: '2.1', done: true }),
   ].join('\n')
-  assert.deepEqual(taskTimes(text), { '1.1': minutes(4), '1.2': minutes(5), '1.3': 0, '2.1': minutes(9) })
-  assert.deepEqual(taskTimes(''), {}, 'no log, no times')
+  assert.deepEqual(taskTimes(readTimingLog(text)), {
+    '1.1': minutes(4),
+    '1.2': minutes(5),
+    '1.3': 0,
+    '2.1': minutes(9),
+  })
+  assert.deepEqual(taskTimes(readTimingLog('')), {}, 'no log, no times')
 })
 
 test("prices each ticked task's requests by the same split as its time, and leaves out those without a price", () => {
@@ -257,10 +272,10 @@ test("prices each ticked task's requests by the same split as its time, and leav
     ['10:20', 'a', 'stop', opus(5)]
   )
   assert.deepEqual(
-    Object.entries(taskCosts(text, costOf)).map(([id, cost]) => [id, cost.toFixed(2)]),
+    Object.entries(taskCosts(readTimingLog(text), costOf)).map(([id, cost]) => [id, cost.toFixed(2)]),
     [['1.1', '7.00']]
   )
-  assert.deepEqual(taskCosts('', costOf), {}, 'no log, no costs')
+  assert.deepEqual(taskCosts(readTimingLog(''), costOf), {}, 'no log, no costs')
 })
 
 test("gives a task the working time its item's lines record, not the clock's", () => {
@@ -280,8 +295,17 @@ test("gives a task the working time its item's lines record, not the clock's", (
     ['11:12', 'a', 'task', { id: '1.1', done: false, ...spent(2) }],
     ['11:15', 'a', 'task', { id: '1.1', done: true, ...spent(3) }]
   )
-  assert.deepEqual(taskTimes(text), { '1.1': minutes(6), '1.2': minutes(7), '1.3': 0, '2.1': minutes(9) })
-  assert.equal(busyTime(text), minutes(23), "the tasks' times and the phase's own line add up to the change's")
+  assert.deepEqual(taskTimes(readTimingLog(text)), {
+    '1.1': minutes(6),
+    '1.2': minutes(7),
+    '1.3': 0,
+    '2.1': minutes(9),
+  })
+  assert.equal(
+    busyTime(readTimingLog(text)),
+    minutes(23),
+    "the tasks' times and the phase's own line add up to the change's"
+  )
 })
 
 test("adds another session's lines to the task ticked next", () => {
@@ -291,7 +315,7 @@ test("adds another session's lines to the task ticked next", () => {
     ['10:08', 'b', 'stop', spent(3)],
     ['10:10', 'a', 'task', { id: '1.2', done: true, ...spent(5) }]
   )
-  assert.deepEqual(taskTimes(text), { '1.1': minutes(5), '1.2': minutes(8) })
+  assert.deepEqual(taskTimes(readTimingLog(text)), { '1.1': minutes(5), '1.2': minutes(8) })
 })
 
 test('counts a tick that records no working time by the clock, beside one that records it', () => {
@@ -300,7 +324,7 @@ test('counts a tick that records no working time by the clock, beside one that r
     ['10:04', 'a', 'task', { id: '1.1', done: true }],
     ['10:30', 'a', 'task', { id: '1.2', done: true, ...spent(2) }]
   )
-  assert.deepEqual(taskTimes(text), { '1.1': minutes(4), '1.2': minutes(2) })
+  assert.deepEqual(taskTimes(readTimingLog(text)), { '1.1': minutes(4), '1.2': minutes(2) })
 })
 
 test('gives each line the line that ends its item, and none to a phase line or to a line after the last item', () => {
@@ -335,25 +359,28 @@ const at = (time: string) => Date.parse(`2026-12-19T${time}:00.000Z`)
 
 test('gives the start of the archive phase as the archive time, not the events after it', () => {
   const text = [log(['13:40', 'a', 'prompt']), archivePhase('13:57'), log(['13:58', 'a', 'stop'])].join('\n')
-  assert.equal(archiveTime(text), at('13:57'))
+  assert.equal(archiveTime(readTimingLog(text)), at('13:57'))
 })
 
 test('gives the latest start of the archive phase of a change archived twice', () => {
   const text = [archivePhase('13:57'), log(['10:20', 'a', 'stop']), archivePhase('10:15')].join('\n')
-  assert.equal(archiveTime(text), at('13:57'))
+  assert.equal(archiveTime(readTimingLog(text)), at('13:57'))
 })
 
 test('gives the last event as the archive time of a log without an archive phase', () => {
   const apply = JSON.stringify({ t: '2026-12-19T15:00:00.000Z', s: 'a', e: 'phase', phase: 'apply' })
   const text = [apply, log(['16:40', 'a', 'stop'], ['16:00', 'a', 'prompt'])].join('\n')
-  assert.equal(archiveTime(text), at('16:40'))
+  assert.equal(archiveTime(readTimingLog(text)), at('16:40'))
 })
 
 test('gives no archive time for a log without a timed event, passing over lines that are not one', () => {
-  assert.equal(archiveTime(''), undefined)
-  assert.equal(archiveTime(['not json', JSON.stringify({ t: 'yesterday', s: 'a', e: 'phase' })].join('\n')), undefined)
+  assert.equal(archiveTime(readTimingLog('')), undefined)
+  assert.equal(
+    archiveTime(readTimingLog(['not json', JSON.stringify({ t: 'yesterday', s: 'a', e: 'phase' })].join('\n'))),
+    undefined
+  )
   const unreadable = ['not json', archivePhase('09:00'), '42'].join('\n')
-  assert.equal(archiveTime(unreadable), at('09:00'))
+  assert.equal(archiveTime(readTimingLog(unreadable)), at('09:00'))
 })
 
 // panel-data, "A change's time breakdown", "A change's wall time" and "A change's cost"

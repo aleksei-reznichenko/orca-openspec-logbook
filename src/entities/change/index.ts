@@ -16,7 +16,7 @@ export {
   startDrawing,
   timingData,
   timingOf,
-  worktreeData,
+  worktreeReads,
 } from './data'
 export { changeKey, readChangeKey } from './keys'
 export {
@@ -49,4 +49,4 @@ export { currentChange, currentGroup, hasTasksLeft, isDone, shownGroups, taskCou
 export { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
 export { dataSource } from './source'
 export type { ChangeTime } from './time'
-export { changeTime } from './time'
+export { changeTime, localDate } from './time'

@@ -27,6 +27,7 @@ export {
   guideKeys,
   listed,
   look,
+  mountCounting,
   mountPanel,
   mountWith,
   noActive,

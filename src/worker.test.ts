@@ -3,6 +3,7 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import type { ArchiveAnswer, ChangesAnswer, ListInput, Unchanged } from './shared/openspec'
 import * as main from './worker'
 import { readMode } from './worker'
 
@@ -26,6 +27,15 @@ function mountOver(context: unknown, rows: unknown[] = [], truncated = false) {
 
 /** Both requests: they look the focused worktree up the same way. */
 const requests = ['openspec.changes', 'openspec.archive'] as const
+
+type ListAnswer = ChangesAnswer | ArchiveAnswer | Unchanged
+
+/** An answer without the version that names its list, which differs with every run of the worker. */
+function unversioned(answer: ListAnswer): ListAnswer {
+  if (answer.kind !== 'changes') return answer
+  const { version: _, ...rest } = answer
+  return rest
+}
 
 /** Runs `use` on a new temporary worktree folder holding `files` (path → text), and removes it after. */
 async function withWorktree(files: Record<string, string>, use: (path: string) => Promise<void>): Promise<void> {
@@ -114,7 +124,7 @@ test('answers the changes of a worktree on this machine, and none while `openspe
   )
   await withWorktree({ 'openspec/config.yaml': 'schema: spec-driven\n' }, async (path) => {
     const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
-    assert.deepEqual(await worker.request('openspec.changes'), { kind: 'changes', changes: [] })
+    assert.deepEqual(unversioned(await worker.request('openspec.changes')), { kind: 'changes', changes: [] })
     await worker.deactivate()
   })
 })
@@ -178,7 +188,7 @@ test("answers a worktree's archived changes, with how many older ones are left o
   })
   await withWorktree({ 'openspec/changes/add-scan/proposal.md': '# Proposal' }, async (path) => {
     const worker = await mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
-    assert.deepEqual(await worker.request('openspec.archive'), { kind: 'changes', changes: [], older: 0 })
+    assert.deepEqual(unversioned(await worker.request('openspec.archive')), { kind: 'changes', changes: [], older: 0 })
     await worker.deactivate()
   })
 })
@@ -220,4 +230,251 @@ test('answers openspec.mode with dev while the marker `pnpm run dev` writes is a
   const answer = await worker.request('openspec.mode')
   assert.equal(typeof answer.dev, 'boolean')
   await worker.deactivate()
+})
+
+// What the worker remembers of the lists it answered: a version names a list, and a request that holds
+// that list is told that nothing changed.
+
+/** The version of a list the worker answered: any other answer fails the test. */
+function versionOf(answer: ListAnswer): string {
+  if (answer.kind !== 'changes' || answer.version === undefined) assert.fail(`no version in ${JSON.stringify(answer)}`)
+  return answer.version
+}
+
+/** A worktree with an active change of two tasks and an archived one. */
+const twoLists = {
+  'openspec/changes/add-scan/tasks.md': '## 1. Scan\n- [ ] 1.1 Read\n- [ ] 1.2 Parse\n',
+  'openspec/changes/archive/2026-01-01-old/tasks.md': '- [x] 1.1 Done\n',
+}
+
+/** The worker over a host focused on the worktree at `path`. */
+const mountOn = (path: string) => mountOver(focused('identity:app::wt'), [row('identity:app::wt', path)])
+
+/** The other of the two requests. */
+const otherOf = (request: (typeof requests)[number]) =>
+  request === 'openspec.changes' ? 'openspec.archive' : 'openspec.changes'
+
+test('names each list it answers with a version, the same one while its folders read the same', async () => {
+  await withWorktree(twoLists, async (path) => {
+    const worker = await mountOn(path)
+    const versions: string[] = []
+    for (const request of requests) {
+      const first = versionOf(await worker.request(request))
+      assert.equal(versionOf(await worker.request(request)), first, `${request}, read again`)
+      versions.push(first)
+    }
+    assert.notEqual(versions[0], versions[1], 'each list has its own')
+    await worker.deactivate()
+  })
+  // A worktree without a `changes` folder has two lists too, both empty.
+  await withWorktree({ 'openspec/config.yaml': 'schema: spec-driven\n' }, async (path) => {
+    const worker = await mountOn(path)
+    for (const request of requests) {
+      const have = versionOf(await worker.request(request))
+      assert.deepEqual(await worker.request(request, { have }), { kind: 'unchanged' }, request)
+    }
+    await worker.deactivate()
+  })
+})
+
+test('answers `unchanged` to the version of the list it would send again, and the list to any other', async () => {
+  await withWorktree(twoLists, async (path) => {
+    const worker = await mountOn(path)
+    const held = {
+      'openspec.changes': versionOf(await worker.request('openspec.changes')),
+      'openspec.archive': versionOf(await worker.request('openspec.archive')),
+    }
+    for (const request of requests) {
+      assert.deepEqual(await worker.request(request, { have: held[request] }), { kind: 'unchanged' }, request)
+      // The other list's version, and texts that name no list.
+      for (const have of [held[otherOf(request)], 'made-up', '']) {
+        assert.equal(versionOf(await worker.request(request, { have })), held[request], `${request} with "${have}"`)
+      }
+    }
+    await worker.deactivate()
+    // Another run of the worker counts its versions from one again, yet gives others: a version the
+    // panel kept from the last run names no list in this one.
+    const next = await mountOn(path)
+    for (const request of requests) {
+      const answer = await next.request(request, { have: held[request] })
+      assert.notEqual(versionOf(answer), held[request], `${request}, in another run`)
+    }
+    await next.deactivate()
+  })
+})
+
+test('answers the whole list under a new version once a folder of it reads differently', async () => {
+  await withWorktree(twoLists, async (path) => {
+    const worker = await mountOn(path)
+    const before = versionOf(await worker.request('openspec.changes'))
+    const archive = versionOf(await worker.request('openspec.archive'))
+    // A tick: the file keeps its size.
+    await writeFile(`${path}/openspec/changes/add-scan/tasks.md`, '## 1. Scan\n- [x] 1.1 Read\n- [ ] 1.2 Parse\n')
+    const after = await worker.request('openspec.changes', { have: before })
+    assert.deepEqual(
+      after.kind === 'changes' ? after.changes.map((change) => [change.name, change.completedTasks]) : after,
+      [['add-scan', 1]]
+    )
+    assert.notEqual(versionOf(after), before)
+    assert.deepEqual(await worker.request('openspec.changes', { have: versionOf(after) }), { kind: 'unchanged' })
+    assert.deepEqual(
+      await worker.request('openspec.archive', { have: archive }),
+      { kind: 'unchanged' },
+      'not the archive'
+    )
+    // A change archived: the archive's list is another, and the active changes' one too.
+    await mkdir(`${path}/openspec/changes/archive/2026-01-02-add-scan`)
+    await rm(`${path}/openspec/changes/add-scan`, { recursive: true })
+    const archived = await worker.request('openspec.archive', { have: archive })
+    assert.deepEqual(archived.kind === 'changes' ? archived.changes.map((change) => change.name) : archived, [
+      '2026-01-02-add-scan',
+      '2026-01-01-old',
+    ])
+    assert.notEqual(versionOf(archived), archive)
+    const none = await worker.request('openspec.changes', { have: versionOf(after) })
+    assert.deepEqual(unversioned(none), { kind: 'changes', changes: [] })
+    assert.notEqual(versionOf(none), versionOf(after))
+    await worker.deactivate()
+  })
+})
+
+test("counts the older archived changes left out into the archive's version", async () => {
+  // One more than an answer holds, a day apart, then one older than them all.
+  const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10)
+  const many = Array.from({ length: 101 }, (_, n) => [
+    `openspec/changes/archive/${day(n + 1)}-change/tasks.md`,
+    '- [x] 1.1 Done\n',
+  ])
+  await withWorktree(Object.fromEntries(many), async (path) => {
+    const worker = await mountOn(path)
+    const first = await worker.request('openspec.archive')
+    assert.deepEqual(first.kind === 'changes' ? [first.changes.length, first.older] : first, [100, 1])
+    await mkdir(`${path}/openspec/changes/archive/${day(0)}-change`)
+    const second = await worker.request('openspec.archive', { have: versionOf(first) })
+    assert.deepEqual(second.kind === 'changes' ? [second.changes.length, second.older] : second, [100, 2])
+    assert.notEqual(versionOf(second), versionOf(first))
+    await worker.deactivate()
+  })
+})
+
+test('reads a list afresh when asked to, under a new version, and not the other list', async () => {
+  await withWorktree(twoLists, async (path) => {
+    const worker = await mountOn(path)
+    for (const request of requests) {
+      const held = versionOf(await worker.request(request))
+      const other = versionOf(await worker.request(otherOf(request)))
+      const fresh = await worker.request(request, { fresh: true })
+      assert.notEqual(versionOf(fresh), held, `${request}: a new version, though nothing changed`)
+      // Afresh even for the list the panel holds.
+      const again = await worker.request(request, { have: versionOf(fresh), fresh: true })
+      assert.notEqual(versionOf(again), versionOf(fresh), `${request}, with the version held`)
+      assert.deepEqual(await worker.request(request, { have: versionOf(again) }), { kind: 'unchanged' }, request)
+      assert.deepEqual(
+        await worker.request(otherOf(request), { have: other }),
+        { kind: 'unchanged' },
+        `${otherOf(request)} is as it was remembered`
+      )
+    }
+    await worker.deactivate()
+  })
+})
+
+test('gives no version where there is nothing to read, and never answers `unchanged` there', async () => {
+  await withWorktree({ 'README.md': '# App' }, async (path) => {
+    const cases: [kind: string, context: unknown, rows: unknown[]][] = [
+      ['no-worktree', null, []],
+      ['no-openspec', focused('identity:app::wt'), [row('identity:app::wt', path)]],
+      ['remote', focused('identity:app::wt'), [row('identity:app::wt', path, 'ssh:build-box')]],
+    ]
+    for (const [kind, context, rows] of cases) {
+      const worker = await mountOver(context, rows)
+      for (const request of requests) {
+        for (const input of [undefined, { have: 'made-up' }, { have: '' }, { fresh: true as const }]) {
+          assert.deepEqual(await worker.request(request, input), { kind }, `${request} ${JSON.stringify(input)}`)
+        }
+      }
+      await worker.deactivate()
+    }
+  })
+  // A worker that gave both lists a version, asked with it once there is nothing to read: no focused
+  // worktree, a worktree on another host, and one without its openspec folder.
+  await withWorktree(twoLists, async (path) => {
+    const worker = await mountOn(path)
+    const versions = new Map<string, string>()
+    for (const request of requests) versions.set(request, versionOf(await worker.request(request)))
+    /** Asks for both lists, each holding the version the worker gave it, and expects `kind` for both. */
+    const expectKind = async (kind: string) => {
+      for (const request of requests) {
+        assert.deepEqual(await worker.request(request, { have: versions.get(request) ?? '' }), { kind }, request)
+      }
+    }
+    await expectKind('unchanged')
+    worker.host.respond('workspace.readContext', null)
+    await expectKind('no-worktree')
+    worker.host.respond('workspace.readContext', focused('identity:app::wt'))
+    worker.host.respond('workspace.list', {
+      workspaces: [row('identity:app::wt', path, 'ssh:build-box')],
+      truncated: false,
+    })
+    await expectKind('remote')
+    worker.host.respond('workspace.list', { workspaces: [row('identity:app::wt', path)], truncated: false })
+    await rm(`${path}/openspec`, { recursive: true })
+    await expectKind('no-openspec')
+    await worker.deactivate()
+  })
+})
+
+test('reads an input that says nothing it knows as no input', async () => {
+  await withWorktree(twoLists, async (path) => {
+    const worker = await mountOn(path)
+    for (const request of requests) {
+      const held = versionOf(await worker.request(request))
+      // What `orca plugin dev request --data` may send: not an object, or fields of the wrong kind.
+      const inputs: unknown[] = [
+        null,
+        'text',
+        7,
+        [held],
+        { have: 7 },
+        { have: [held] },
+        { have: null },
+        { fresh: 'yes' },
+      ]
+      for (const input of inputs) {
+        const answer = await worker.request(request, input as ListInput)
+        assert.equal(versionOf(answer), held, `${request} ${JSON.stringify(input)}`)
+      }
+    }
+    await worker.deactivate()
+  })
+})
+
+test('remembers the four worktrees read last, and reads an earlier one anew', async () => {
+  const names = ['first', 'second', 'third', 'fourth', 'fifth']
+  const files = Object.fromEntries(
+    names.map((name) => [`${name}/openspec/changes/add-scan/tasks.md`, `- [ ] 1.1 In ${name}\n`])
+  )
+  await withWorktree(files, async (root) => {
+    const rows = names.map((name) => row(`identity:app::${name}`, `${root}/${name}`))
+    const worker = await mountOver(focused('identity:app::first'), rows)
+    /** Focuses the worktree `name` and asks for its active changes, holding `have`. */
+    const ask = (name: string, have?: string) => {
+      worker.host.respond('workspace.readContext', focused(`identity:app::${name}`))
+      return worker.request('openspec.changes', have === undefined ? undefined : { have })
+    }
+    const first = versionOf(await ask('first'))
+    // Three others since: the first is still one of the four.
+    for (const name of ['second', 'third', 'fourth']) await ask(name)
+    assert.deepEqual(await ask('first', first), { kind: 'unchanged' })
+    // Now the second was read longest ago: a fifth pushes it out, and its changes are read anew.
+    const second = versionOf(await ask('second'))
+    for (const name of ['third', 'fourth', 'first', 'fifth']) await ask(name)
+    const anew = await ask('second', second)
+    assert.deepEqual(
+      anew.kind === 'changes' ? anew.changes.map((change) => change.taskGroups[0]?.tasks[0]?.text) : anew,
+      ['In second']
+    )
+    assert.notEqual(versionOf(anew), second)
+    await worker.deactivate()
+  })
 })

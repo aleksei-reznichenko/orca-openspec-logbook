@@ -8,11 +8,12 @@ import {
   focusedWorktree,
   forgetWorktree,
   isUnread,
+  localDate,
   placeOpenPage,
   readArchived,
   readWorktree,
   refreshTimes,
-  worktreeData,
+  worktreeReads,
 } from '../entities/change'
 import { learnMode } from './dev-tools'
 import { placeTab, readShown, shownTab } from './navigation'
@@ -22,6 +23,25 @@ import { placeTab, readShown, shownTab } from './navigation'
  * focused. `setup` keeps it current.
  */
 export const worktreeName = atom('')
+
+/**
+ * The local day and the time zone, as `YYYY-MM-DD Zone/Name` (see `localToday`): `setup` sets it as the
+ * panel opens, and its heartbeat sets it again once either differs. `Panel()` reads it, so the panel is
+ * drawn again when the day or the zone changes, where nothing else would draw it: a read that finds
+ * nothing new draws nothing. The pages work out from the clock, as they draw, a change's rough span, such
+ * as "~3d", and whether a date needs its year, and from the zone an archive time's day and hour, and the
+ * day a change with every task checked ends on (see `changeTimeText`, `archiveDate` and
+ * `archivedDayText`).
+ */
+export const today = atom('')
+
+/**
+ * The local day and the time zone's name (see `today`). The name, not the offset: two zones with the
+ * same offset today may have had different ones on the days the panel draws.
+ */
+function localToday(): string {
+  return `${localDate(new Date())} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
+}
 
 /**
  * Follows the workspace focused in Orca, which needs the manifest's `workspace:read` capability:
@@ -46,10 +66,14 @@ export const worktreeName = atom('')
  *
  * Each heartbeat while the panel is visible also reads the time of each change whose Spent view shows
  * and was never read, or whose busy time a read of the changes found changed (see `refreshTimes`).
+ *
+ * It keeps the local day and the time zone too (see `today`): as the panel opens, and on the heartbeat
+ * that finds either changed.
  */
 export function setup(ctx: PanelContext): void {
   // The reads an earlier run of the panel left running.
   dropReads()
+  set(today, localToday())
   // Whether `pnpm run dev` runs: without it, the header has no developer tools and the worktree's changes show.
   void learnMode()
   // Whether a read was due while the panel was hidden, or the panel was hidden at a heartbeat: the
@@ -96,10 +120,13 @@ export function setup(ctx: PanelContext): void {
 
   // Heartbeats since the last read finished, counted rather than timed, and that read's count.
   let beats = 0
-  let lastFinished = read(worktreeData).finished
+  let lastFinished = worktreeReads().finished
   // Heartbeats since the worker was last asked about the developer tools, on the sample changes too.
   let modeBeats = 0
   const beat = () => {
+    // Past midnight, or in another time zone: the one draw the panel needs with nothing new to read.
+    const now = localToday()
+    if (now !== read(today)) set(today, now)
     if (read(ctx.visible) && ++modeBeats >= 5) {
       modeBeats = 0
       void learnMode()
@@ -110,10 +137,11 @@ export function setup(ctx: PanelContext): void {
       return
     }
     refreshTimes()
-    const data = read(worktreeData)
-    if (data.reading) return
-    if (data.finished !== lastFinished) {
-      lastFinished = data.finished
+    // Plain values, not an atom: a read's start and end draw nothing by themselves.
+    const reads = worktreeReads()
+    if (reads.reading) return
+    if (reads.finished !== lastFinished) {
+      lastFinished = reads.finished
       beats = 0
     }
     beats += 1

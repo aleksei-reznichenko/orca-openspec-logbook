@@ -40,7 +40,11 @@ declare module 'node:test' {
   /** Node's fake timers: `orca/testing` has none of its own. */
   export const mock: {
     timers: {
-      enable(options?: { apis?: readonly ('setInterval' | 'setTimeout' | 'setImmediate' | 'Date')[] }): void
+      /** `now`, in milliseconds, is the time the faked `Date` starts at; each `tick` moves it on. */
+      enable(options?: {
+        apis?: readonly ('setInterval' | 'setTimeout' | 'setImmediate' | 'Date')[]
+        now?: number
+      }): void
       tick(milliseconds?: number): void
       reset(): void
     }

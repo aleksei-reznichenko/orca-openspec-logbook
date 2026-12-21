@@ -5,6 +5,9 @@
  * tokens `use`. The worker reads a change's busy time and its tasks' with it, and `scripts/openspec-timing.mjs` imports it
  * from this file for `pnpm run timing`, so the two never disagree. Node runs the script by stripping this
  * file's types, so it keeps to erasable TypeScript and imports nothing.
+ *
+ * `readTimingLog` parses a log's text into its events, and everything else here takes those events, so
+ * a reader that wants several things of one log parses it once.
  */
 
 /** The counts of a `TimingUse` row: requests, then tokens by kind. */
@@ -87,12 +90,11 @@ export function workingTimes(events: readonly TimingEvent[]): number[] {
 }
 
 /**
- * A log's busy time in milliseconds: the sum of its lines' working time (see `workingTimes`), so sessions
- * that work at the same time each count. `undefined` when the log holds no prompt, the line that starts a
- * turn.
+ * A log's busy time in milliseconds, from its `events`, oldest first: the sum of its lines' working time
+ * (see `workingTimes`), so sessions that work at the same time each count. `undefined` when the log holds
+ * no prompt, the line that starts a turn.
  */
-export function busyTime(text: string): number | undefined {
-  const events = readTimingLog(text)
+export function busyTime(events: readonly TimingEvent[]): number | undefined {
   if (!events.some((event) => event.e === 'prompt')) return undefined
   return workingTimes(events).reduce((sum, ms) => sum + ms, 0)
 }
@@ -126,13 +128,13 @@ export function itemEnds(events: readonly TimingEvent[]): (TimingEvent | undefin
 }
 
 /**
- * Each task's busy time in milliseconds by its id, as `pnpm run timing` splits a change's busy time
- * between items (see `itemEnds`): a task ticked done gets the working time of its item's lines (see
- * `workingTimes`). A task ticked in the same edit as the one before it gets its own line's, which is
- * nothing, and one ticked more than once adds its times up. Tasks never ticked have no entry.
+ * Each task's busy time in milliseconds by its id, from a log's `events`, oldest first, as
+ * `pnpm run timing` splits a change's busy time between items (see `itemEnds`): a task ticked done gets
+ * the working time of its item's lines (see `workingTimes`). A task ticked in the same edit as the one
+ * before it gets its own line's, which is nothing, and one ticked more than once adds its times up. Tasks
+ * never ticked have no entry.
  */
-export function taskTimes(text: string): Record<string, number> {
-  const events = readTimingLog(text)
+export function taskTimes(events: readonly TimingEvent[]): Record<string, number> {
   const ends = itemEnds(events)
   const times: Record<string, number> = {}
   for (const [index, ms] of workingTimes(events).entries()) {
@@ -145,12 +147,12 @@ export function taskTimes(text: string): Record<string, number> {
 }
 
 /**
- * Each task's cost in dollars by its id, split between items as `taskTimes` splits the busy time: a task
- * ticked done gets the price, by `price`, of the requests its item's lines record. A task whose lines record
- * none, or one that `price` can't price, has no entry, nor do tasks never ticked.
+ * Each task's cost in dollars by its id, from a log's `events`, oldest first, split between items as
+ * `taskTimes` splits the busy time: a task ticked done gets the price, by `price`, of the requests its
+ * item's lines record. A task whose lines record none, or one that `price` can't price, has no entry, nor
+ * do tasks never ticked.
  */
-export function taskCosts(text: string, price: Price): Record<string, number> {
-  const events = readTimingLog(text)
+export function taskCosts(events: readonly TimingEvent[], price: Price): Record<string, number> {
   const ends = itemEnds(events)
   const rows: Record<string, TimingUse[]> = {}
   for (const [index, event] of events.entries()) {
@@ -168,23 +170,22 @@ export function taskCosts(text: string, price: Price): Record<string, number> {
 }
 
 /**
- * When a log's change was archived, in milliseconds: the latest start of its archive phase, so a change
- * archived again sorts by its last archive. A log with no archive phase gives its last event's time,
- * and one with no timed event `undefined`.
+ * When a log's change was archived, in milliseconds, from the log's `events`, oldest first: the latest
+ * start of its archive phase, so a change archived again sorts by its last archive. A log with no archive
+ * phase gives its last event's time, and one with no timed event `undefined`.
  */
-export function archiveTime(text: string): number | undefined {
-  const events = readTimingLog(text)
+export function archiveTime(events: readonly TimingEvent[]): number | undefined {
   const archived = events.filter((event) => event.e === 'phase' && event.phase === 'archive')
   return (archived.at(-1) ?? events.at(-1))?.at
 }
 
 /**
- * The price of a log's requests in dollars, by `price`, such as `costOf` in `rates.ts`, as the cost a change's
- * Spent view shows (see `TimingAmounts.cost`): `undefined` when the log records no request, or one that
- * `price` can't price.
+ * The price in dollars of the requests a log's `events` record, by `price`, such as `costOf` in `rates.ts`,
+ * as the cost a change's Spent view shows (see `TimingAmounts.cost`): `undefined` when the log records no
+ * request, or one that `price` can't price.
  */
-export function logCost(text: string, price: Price): number | undefined {
-  const rows = readTimingLog(text).flatMap((event) => event.use ?? [])
+export function logCost(events: readonly TimingEvent[], price: Price): number | undefined {
+  const rows = events.flatMap((event) => event.use ?? [])
   return rows.length === 0 ? undefined : price(rows)
 }
 
