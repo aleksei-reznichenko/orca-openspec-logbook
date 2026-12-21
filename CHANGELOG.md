@@ -1,5 +1,11 @@
 # openspec-logbook
 
+## 0.1.1
+
+### Patch Changes
+
+- 800eac1: Reads that find nothing new are cheap: the worker remembers what it read and answers "unchanged" in a few bytes, and the panel draws nothing for them. Rough spans and archive times still update after midnight or a change of time zone.
+
 ## 0.1.0
 
 ### Minor Changes
