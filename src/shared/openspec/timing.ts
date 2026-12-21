@@ -201,6 +201,19 @@ export function costText(dollars: number): string {
 }
 
 /**
+ * A count of tokens in at most three digits and a unit: "940", "34k" from a thousand on, and from a million
+ * on "1.5M", or "12M" from ten million.
+ */
+export function tokensText(tokens: number): string {
+  if (tokens < 1000) return `${tokens}`
+  // Thousands first, so 999,600, which rounds to 1,000 of them, counts as a million.
+  const thousands = Math.round(tokens / 1000)
+  if (thousands < 1000) return `${thousands}k`
+  const millions = tokens / 1e6
+  return `${millions < 9.95 ? millions.toFixed(1).replace('.0', '') : Math.round(millions)}M`
+}
+
+/**
  * A time span as `pnpm run timing` writes it: "37s", "2m 05s" under ten minutes, "13m" under an hour, then
  * "1h 13m". Under an hour the minutes round, but never up to 60: 59m 40s reads "59m", as it is still under
  * an hour, and "60m" would read as neither.

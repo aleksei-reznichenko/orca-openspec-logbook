@@ -24,7 +24,7 @@ test("draws a leaf's mark: a green dot when done, a muted circle when not", asyn
   assert.deepEqual(await markOf({ done: false }), [{ text: '○', muted: true, tone: undefined }])
 })
 
-test("draws an artifact's mark as a muted hollow diamond, and a blank mark as nothing", async () => {
-  assert.deepEqual(await markOf({ kind: 'artifact' }), [{ text: '◇', muted: true, tone: undefined }])
+test('draws a bullet, muted, and a blank mark as nothing', async () => {
+  assert.deepEqual(await markOf({ kind: 'bullet' }), [{ text: '•', muted: true, tone: undefined }])
   assert.deepEqual(await markOf({ kind: 'blank' }), [])
 })

@@ -8,10 +8,13 @@ import { dataSource } from './source'
  * `<title>\n<index>` (the index among the groups of that title, from 0), the tasks showing their
  * details, by `<n>:<i>`, the ith task of the nth shown group, from 1, the view chosen in its artifact
  * strip, by the entry's id (`tasks`, `artifacts` or `spent`), the artifact chosen in its Artifacts row,
- * by its id, such as `design`, and the phases of its Spent view they opened (true) or collapsed
- * (false), by name, '' for the lines before its first phase. A choice the person never made has no
+ * by its id, such as `design`, the phases of its Spent view they opened (true) or collapsed
+ * (false), by name, '' for the lines before its first phase, and the branches of that view's footer they
+ * opened or collapsed, by id (`models`, `tokens` or `wall`).
+ * A choice the person never made has no
  * entry, so the change and its groups follow the current change and the current group, its view is
- * Tasks, its artifact the first it can show, and its phases follow the phase that started last. A
+ * Tasks, its artifact the first it can show, its phases follow the phase that started last, and its
+ * footer's branches are collapsed. A
  * memory saved before the strip had two levels can hold another view: read it with `changeView`.
  */
 export type ChangeMemory = {
@@ -21,6 +24,7 @@ export type ChangeMemory = {
   view?: string
   artifact?: string
   phases?: Readonly<Record<string, boolean>>
+  footer?: Readonly<Record<string, boolean>>
 }
 
 /**
@@ -106,7 +110,7 @@ export const shownMemory = derived((): ScopeMemory => {
  * A change's memory with only the choices it holds, as plain JSON for Orca to store: no field left
  * undefined or empty. Null when it holds none, so it can go.
  */
-function compact({ details, groups, tasks, view, artifact, phases }: ChangeMemory): ChangeMemory | null {
+function compact({ details, groups, tasks, view, artifact, phases, footer }: ChangeMemory): ChangeMemory | null {
   const memory: ChangeMemory = {
     ...(details === undefined ? {} : { details }),
     ...(groups && Object.keys(groups).length > 0 ? { groups } : {}),
@@ -114,6 +118,7 @@ function compact({ details, groups, tasks, view, artifact, phases }: ChangeMemor
     ...(view ? { view } : {}),
     ...(artifact ? { artifact } : {}),
     ...(phases && Object.keys(phases).length > 0 ? { phases } : {}),
+    ...(footer && Object.keys(footer).length > 0 ? { footer } : {}),
   }
   return Object.keys(memory).length > 0 ? memory : null
 }

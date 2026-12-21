@@ -23,6 +23,20 @@ export const openBranchNodes = 7
 /** The space between an open branch's last child row and the divider that ends them, and after it: 4px. */
 const endSpace = 4
 
+/** The divider that ends rows, Orca's Separator across them, 4px under the last, in a box keyed `key`. */
+export function endDivider(key: string): OrcaNode {
+  return (
+    <Box key={key} height={endSpace + 1} justify="end" shrink={false}>
+      <Separator />
+    </Box>
+  )
+}
+
+/** The space after an `endDivider`, before whatever comes next: a 4px box keyed `key`. */
+export function endDividerSpace(key: string): OrcaNode {
+  return <Box key={key} height={endSpace} shrink={false} />
+}
+
 /**
  * The tooltip every chevron and expander shares: "Expand" while what it shows is hidden and
  * "Collapse" while it shows. Its accessible name, the `label`, still says what it shows, for
@@ -34,22 +48,18 @@ export function expanderTooltip(open: boolean): string {
 }
 
 /**
- * What a leaf's mark shows: `done`, a green dot when true and otherwise a muted circle, or a `kind` of
- * mark, muted: `added`, a plus (+), for a file created, `changed`, a tilde (~), for a file edited,
- * `artifact`, a hollow diamond (◇), for a file written otherwise, or `blank`, no mark at all, its box left empty so the leaf's text still starts where its
- * siblings' does.
+ * What a leaf's mark shows: `done`, for a task, a green dot when true and otherwise a muted circle, or a
+ * `kind` of mark: `bullet`, a muted bullet (•), for any other leaf, or `blank`, no mark at all, its box left
+ * empty so the leaf's text still starts where its siblings' does.
  */
-export type LeafMark = { done: boolean } | { kind: 'added' | 'changed' | 'artifact' | 'blank' }
-
-/** The muted marks of `LeafMark`'s kinds, by kind. */
-const kindMarks = { added: '+', changed: '~', artifact: '◇' } as const
+export type LeafMark = { done: boolean } | { kind: 'bullet' | 'blank' }
 
 /** A leaf's mark, as `LeafMark` describes it; `null` for a blank one. */
 function leafMark(mark: LeafMark): OrcaNode {
   if ('kind' in mark) {
     return mark.kind === 'blank' ? null : (
       <Text size="xs" muted>
-        {kindMarks[mark.kind]}
+        •
       </Text>
     )
   }
@@ -335,19 +345,10 @@ export function treeNode({
           <Separator orientation="vertical" />
         </Box>,
         <Box grow width={0} gap="none">
-          {[
-            ...rows,
-            ...(children.end
-              ? [
-                  <Box key={children.end.key} height={endSpace + 1} justify="end" shrink={false}>
-                    <Separator />
-                  </Box>,
-                ]
-              : []),
-          ]}
+          {[...rows, ...(children.end ? [endDivider(children.end.key)] : [])]}
         </Box>,
       ]}
     </Box>,
-    ...(children.end ? [<Box key={children.end.spaceKey} height={endSpace} shrink={false} />] : []),
+    ...(children.end ? [endDividerSpace(children.end.spaceKey)] : []),
   ]
 }

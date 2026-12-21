@@ -10,8 +10,9 @@ import { changeView, rememberChange, rememberChanges, rowAmountChoice, shownMemo
  * themselves, by `<change>\n<title>\n<index>` (see `groupKey`), and the tasks showing their details,
  * as `<change>:<n>:<i>` for the ith task of the nth shown group, the view the person chose for each
  * change in its artifact strip and the artifact chosen in its Artifacts row, both by `<change>` (see
- * `chooseView` and `chooseArtifact`), what rows show at their end and the Spent views measure (see `rowAmount`), and the phases of
- * Spent views the person opened (true) or collapsed (false), by `<change>\n<phase>` (see `choosePhase`). `<change>` is the change's key (see
+ * `chooseView` and `chooseArtifact`), what rows show at their end and the Spent views measure (see `rowAmount`), the phases of
+ * Spent views the person opened (true) or collapsed (false), by `<change>\n<phase>` (see `choosePhase`), and the
+ * branches of Spent views' footers they opened or collapsed, by `<change>\n<branch>` (see `chooseFooter`). `<change>` is the change's key (see
  * `changeKey`), so an active and an archived change in folders of the same name each keep their own.
  * Changes missing from `detailChoices` follow the current change, and groups missing from
  * `groupChoices` the current group, so a list nobody has touched shows the work to do next, and
@@ -28,6 +29,7 @@ export type ChangeListState = {
   artifacts: ReadonlyAtom<Readonly<Record<string, string>>>
   rowAmount: ReadonlyAtom<RowAmount>
   phaseChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
+  footerChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
 }
 
 /** The remembered changes, by key, with their choices. */
@@ -72,6 +74,13 @@ export function changeListState(): ChangeListState {
       Object.fromEntries(
         rememberedChanges().flatMap(([key, { phases = {} }]) =>
           Object.entries(phases).map(([phase, open]) => [`${key}\n${phase}`, open])
+        )
+      )
+    ),
+    footerChoices: derived(() =>
+      Object.fromEntries(
+        rememberedChanges().flatMap(([key, { footer = {} }]) =>
+          Object.entries(footer).map(([branch, open]) => [`${key}\n${branch}`, open])
         )
       )
     ),
@@ -159,4 +168,12 @@ export function chooseArtifact(key: string, artifact: string): void {
  */
 export function choosePhase(key: string, phase: string, open: boolean): void {
   rememberChange(key, (memory) => ({ ...memory, phases: { ...memory.phases, [phase]: open } }))
+}
+
+/**
+ * Opens (true) or collapses (false) the branch `branch` of the footer of the Spent view of the change keyed
+ * `key`, by its id, such as `models`, as the person chose, and keeps its other branches as they were.
+ */
+export function chooseFooter(key: string, branch: string, open: boolean): void {
+  rememberChange(key, (memory) => ({ ...memory, footer: { ...memory.footer, [branch]: open } }))
 }

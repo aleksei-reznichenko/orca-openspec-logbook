@@ -1052,9 +1052,10 @@ test('counts the Spent views of changes whose time is not read yet as large as t
   const amounts = { ms: 60_000, use: [] }
   const item = (n: number): TimingItem => ({ kind: 'task', id: `${Math.floor(n / 3) + 1}.${(n % 3) + 1}`, ...amounts })
   const artifact = (n: number): TimingItem => ({ kind: 'artifact', file: `file-${n}.md`, op: 'created', ...amounts })
+  const run = { model: 'claude-opus-5-5', req: 9, in: 90_000, out: 90_000, think: 50_000, read: 900_000, w1h: 90_000 }
   const breakdown: TimingBreakdown = {
     ms: 36 * 60_000,
-    use: [],
+    use: ['low', 'medium', 'high'].map((effort) => ({ ...run, effort })),
     wallMs: 90 * 60_000,
     pricedCost: 0,
     anyPriced: false,
@@ -1065,7 +1066,9 @@ test('counts the Spent views of changes whose time is not read yet as large as t
     ],
   }
   const scope = 'worktree:workspace-main'
-  const views = Object.fromEntries(hundred.map(({ name }) => [name, { view: 'spent' }]))
+  // Every branch of their footers open.
+  const footer = { models: true, tokens: true, wall: true }
+  const views = Object.fromEntries(hundred.map(({ name }) => [name, { view: 'spent', footer }]))
   const host = mockHost({
     requests: {
       'openspec.changes': { kind: 'changes', changes: hundred },
@@ -1096,6 +1099,9 @@ test('counts the Spent views of changes whose time is not read yet as large as t
       for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0))
       await view.settled()
       assert.ok(view.find({ testId: 'changes-phase-chevron-change-000:2' }), 'the times landed')
+      for (const leaf of ['models-leaf-change-000:3', 'tokens-leaf-change-000:5', 'wall-leaf-change-000:2']) {
+        assert.ok(view.find({ testId: `changes-${leaf}` }), `${leaf} shows`)
+      }
       assert.deepEqual(view.errors, [])
       assert.ok(layoutSize(view) <= 4500, `${layoutSize(view)} for ${unread} changes`)
       // Now that their times are known, more of them fit: the button offers to expand those.
