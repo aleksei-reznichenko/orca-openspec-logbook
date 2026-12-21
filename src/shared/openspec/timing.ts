@@ -1,5 +1,5 @@
 /**
- * The agent's time on a change, from the `timing.jsonl` that the hook in `.claude/hooks/openspec-timing.mjs`
+ * The agent's time on a change, from the `timing.jsonl` that the hook in `claude-plugin/hooks/openspec-timing.mjs`
  * writes in the change's folder: one JSON event a line, each with its time `t`, its session `s` and its
  * kind `e`, and what its session spent since its previous line: its working time `ms` and its requests'
  * tokens `use`. The worker reads a change's busy time and its tasks' with it, and `scripts/openspec-timing.mjs` imports it

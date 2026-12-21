@@ -36,12 +36,22 @@ Open the panel from its icon (layers) in the right sidebar's activity bar.
 
 The busy times and costs come from `openspec/changes/<name>/timing.jsonl`, a log that Claude Code hooks write as an agent works on a change. The log records the phases (explore, propose, apply, verify, archive), the artifacts written and the tasks ticked, with each step's working time and tokens. The panel prices the tokens at the API's list prices for the models in [`rates.ts`](src/shared/openspec/rates.ts). That is an estimate, not a bill.
 
-The hooks live in this repository and aren't installed with the plugin. To log a project of your own:
+The hooks are a Claude Code plugin of their own, `openspec-timing`, which this repository also holds. Orca doesn't install it. To log your own projects, send this in a Claude Code chat (2.1.335 or later, with `node` on your `PATH`):
 
-1. Copy [`.claude/hooks/openspec-timing.mjs`](.claude/hooks/openspec-timing.mjs) and [`.claude/hooks/openspec-transcript.mjs`](.claude/hooks/openspec-transcript.mjs) into the project's `.claude/hooks/`.
-2. Merge the `hooks` from [`.claude/settings.json`](.claude/settings.json) into the project's `.claude/settings.json`.
-3. Add `.orca/` to the project's `.gitignore`: the hook keeps its state there.
-4. Commit each change's `timing.jsonl` along with the change. Archiving moves the log with it.
+```text
+/plugin install openspec-timing --marketplace arigalil/orca-openspec-logbook
+```
+
+Then run `/reload-plugins`, or start a new session. The plugin logs every project that has an `openspec/changes/` folder and writes nothing in the others. Commit each change's `timing.jsonl` along with the change. Archiving moves the log with it.
+
+Claude Code doesn't update the plugin by itself, unless you turn on auto-update for the `openspec-logbook` marketplace in `/plugin`. To update it from a terminal, refresh the marketplace first, then start a new session:
+
+```sh
+claude plugin marketplace update openspec-logbook
+claude plugin update openspec-timing@openspec-logbook
+```
+
+If you copied the hooks into a project by hand before there was a plugin, your copy goes on logging there and the plugin stays out of its way. To switch, remove the entries that run `openspec-timing.mjs` from the project's `.claude/settings.json`, then delete `openspec-timing.mjs` and `openspec-transcript.mjs` from its `.claude/hooks/`. The logs stay.
 
 Without the hooks, the panel shows everything but times and costs.
 
@@ -74,7 +84,7 @@ The first load asks you to approve the plugin, as an install does. Orca installs
 
 ## Release
 
-Versions and [`CHANGELOG.md`](CHANGELOG.md) come from [Changesets](https://changesets.dev). In a pull request whose change belongs in the changelog, add a changeset with `pnpm changeset`. On `main`, the Release workflow gathers the changesets into a "Version Packages" pull request, which bumps `package.json` and `orca-plugin.json`. Merging it tags `v<version>` and creates a GitHub Release. CI lints, type-checks, tests and validates each pull request with Orca's Linux build.
+Versions and [`CHANGELOG.md`](CHANGELOG.md) come from [Changesets](https://changesets.dev). In a pull request whose change belongs in the changelog, add a changeset with `pnpm changeset`. On `main`, the Release workflow gathers the changesets into a "Version Packages" pull request, which bumps `package.json`, `orca-plugin.json` and the Claude Code plugin's `plugin.json`. Merging it tags `v<version>` and creates a GitHub Release. CI lints, type-checks, tests and validates each pull request with Orca's Linux build.
 
 Orca names the publisher after where the plugin is installed from: the repository owner for a Git URL, or `local` for a folder. See [Writing an Orca plugin](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md).
 

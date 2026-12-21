@@ -45,11 +45,8 @@ jobs:
       - name: Lint
         run: pnpm run lint
 
-      - name: Same version in package.json and orca-plugin.json
+      - name: Same version in package.json and both plugins' manifests
         run: pnpm run release:check
-
-      - name: Hook tests
-        run: pnpm run test:hooks
 
       # The orca CLI is Orca's own Electron app run as Node, so the checks below need the app. On Linux
       # it installs as orca-ide; the scripts call orca.

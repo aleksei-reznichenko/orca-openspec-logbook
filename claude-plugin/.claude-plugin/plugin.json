@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "openspec-timing",
+  "version": "0.3.2",
+  "description": "Logs the time and tokens that Claude Code spends on each OpenSpec change, in the change's timing.jsonl. Orca's OpenSpec Logbook panel shows them.",
+  "author": {
+    "name": "Aleksei Reznichenko"
+  },
+  "homepage": "https://github.com/arigalil/orca-openspec-logbook#time-and-cost",
+  "repository": "https://github.com/arigalil/orca-openspec-logbook",
+  "license": "MIT"
+}

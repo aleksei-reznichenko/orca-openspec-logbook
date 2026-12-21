@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "openspec-logbook",
+  "description": "The Claude Code side of OpenSpec Logbook, Orca's OpenSpec panel.",
+  "owner": {
+    "name": "Aleksei Reznichenko"
+  },
+  "plugins": [
+    {
+      "name": "openspec-timing",
+      "source": "./claude-plugin",
+      "description": "Logs the time and tokens that Claude Code spends on each OpenSpec change."
+    }
+  ]
+}

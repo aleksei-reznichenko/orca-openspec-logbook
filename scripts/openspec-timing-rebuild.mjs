@@ -1,5 +1,5 @@
 // Rebuilds, for `pnpm run timing`, the timing events of a session's turns that no timing.jsonl kept, from
-// the session's transcript, Claude Code's own record of it. The hook in .claude/hooks/openspec-timing.mjs
+// the session's transcript, Claude Code's own record of it. The hook in claude-plugin/hooks/openspec-timing.mjs
 // keeps a session's turns only while a change is current in this worktree, or once the session starts an
 // OpenSpec phase, so direct edits made before either and recorded as a change afterwards leave no events.
 // Rebuilding them afterwards, rather than having the hook keep every session's turns, keeps unrelated
@@ -24,7 +24,7 @@
 // lines spent since the line before it, cutting the transcript at the line's time. A session's first line
 // counts nothing, and a line that follows one in another change's log counts from its own turn's start at
 // the earliest, so the turns no log kept in between aren't counted on it. A line stays as it is when its
-// session has no transcript, or the transcript can't tell (see .claude/hooks/openspec-transcript.mjs). It
+// session has no transcript, or the transcript can't tell (see claude-plugin/hooks/openspec-transcript.mjs). It
 // prints each log's busy time as it is and with the amounts; --write rewrites the lines, adding the two
 // fields and changing nothing else. The turns it rebuilds carry their amounts, read the same way.
 //
@@ -39,7 +39,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, stat
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
-import { spentIn } from '../.claude/hooks/openspec-transcript.mjs'
+import { spentIn } from '../claude-plugin/hooks/openspec-transcript.mjs'
 import { formatDuration as duration, readTimingLog, workingTimes } from '../src/shared/openspec/timing.ts'
 
 const usage = [
