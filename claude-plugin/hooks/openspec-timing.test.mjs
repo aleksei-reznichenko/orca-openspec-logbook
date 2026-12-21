@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -44,6 +45,10 @@ const usage = {
   speed: 'standard',
 }
 const request = { model: 'claude-opus-5-5', effort: 'high', req: 1, in: 10, out: 100, think: 40, read: 1000, w1h: 50 }
+
+// A project's settings that run their own copy of the hook, as the README had people set up by hand.
+const ownHook = { type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/openspec-timing.mjs"' }
+const ownHooks = { hooks: { UserPromptSubmit: [{ hooks: [ownHook] }], Stop: [{ hooks: [ownHook] }] } }
 
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
@@ -687,6 +692,92 @@ test('counts an interrupted turn that no change logged on no later line either',
   assert.deepEqual(stop.use, [request])
 })
 
+test("logs each event once in a project whose settings run their own copy of the hook beside the plugin's", () => {
+  for (const file of ['settings.json', 'settings.local.json']) {
+    const worktree = scratchWorktree(`own-copy-${file}`)
+    worktree.settings(ownHooks, file)
+    const both = (event, fields) => {
+      worktree.hook(event, fields, ['--plugin'])
+      worktree.hook(event, fields)
+    }
+    both('UserPromptSubmit', { prompt: apply })
+    // Claude Code writes the prompt to the transcript once its hooks have run: a second run takes it for the
+    // start of another turn.
+    worktree.typed(applyEntry)
+    both('PostToolUse', { tool_name: 'Bash' })
+    worktree.answer()
+    both('Stop')
+    assert.equal(worktree.events(), 'prompt phase:apply stop')
+  }
+})
+
+test("goes on with the plugin in a log that the project's own copy wrote, once its hooks are removed", () => {
+  const worktree = scratchWorktree('copy-removed')
+  const turn = (args) => {
+    worktree.typed(applyEntry)
+    worktree.hook('UserPromptSubmit', { prompt: apply }, args)
+    worktree.answer()
+    worktree.hook('Stop', {}, args)
+  }
+  worktree.settings(ownHooks)
+  turn([])
+  worktree.settings({ hooks: {} })
+  turn(['--plugin'])
+  assert.equal(worktree.events(), 'prompt phase:apply stop prompt phase:apply stop')
+})
+
+test("logs with the plugin where the project's settings run no copy: a permission names it, or they can't be read", () => {
+  const settings = {
+    permission: { permissions: { allow: ['Bash(node .claude/hooks/openspec-timing.mjs)'] } },
+    unreadable: '{ "hooks": openspec-timing.mjs',
+  }
+  for (const [name, content] of Object.entries(settings)) {
+    const worktree = scratchWorktree(`no-copy-${name}`)
+    worktree.settings(content)
+    worktree.typed(applyEntry)
+    worktree.hook('UserPromptSubmit', { prompt: apply }, ['--plugin'])
+    worktree.answer()
+    worktree.hook('Stop', {}, ['--plugin'])
+    assert.equal(worktree.events(), 'prompt phase:apply stop')
+  }
+})
+
+test("keeps its state out of a Git repository that ignores nothing, and the change's log in it", () => {
+  const worktree = scratchWorktree('git')
+  worktree.git('init', '--quiet')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.answer()
+  worktree.hook('Stop')
+  const untracked = worktree.git('status', '--porcelain', '--untracked-files=all').split('\n').filter(Boolean)
+  assert.ok(untracked.includes('?? openspec/changes/demo/timing.jsonl'))
+  assert.deepEqual(
+    untracked.filter((line) => line.includes('.orca')),
+    []
+  )
+})
+
+test("gives a state folder made before its .gitignore, and leaves one that's there as it is", () => {
+  const worktree = scratchWorktree('ignore')
+  worktree.hook('PostToolUse', { tool_name: 'Bash' })
+  assert.equal(worktree.ignored(), '*\n')
+  worktree.ignored(null)
+  worktree.hook('PostToolUse', { tool_name: 'Bash' })
+  assert.equal(worktree.ignored(), '*\n')
+  worktree.ignored('state.json\n')
+  worktree.hook('PostToolUse', { tool_name: 'Bash' })
+  assert.equal(worktree.ignored(), 'state.json\n')
+})
+
+test('writes nothing in a project without OpenSpec', () => {
+  const root = mkdtempSync(join(scratch, 'no-openspec-'))
+  const input = JSON.stringify({ session_id: session, cwd: root, hook_event_name: 'UserPromptSubmit', prompt: apply })
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: root }
+  const result = spawnSync(process.execPath, [hookPath, '--plugin'], { input, env, encoding: 'utf8' })
+  assert.deepEqual([result.status, result.stdout + result.stderr], [0, ''])
+  assert.deepEqual(readdirSync(root), [])
+})
+
 /** Checks a time that the real clock stretches by the hook's own runs: `expected` ms, or up to 2 s more. */
 function near(actual, expected) {
   assert.ok(actual >= expected && actual < expected + 2000, `${actual} ms is not about ${expected} ms`)
@@ -738,9 +829,13 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
   if (change) newChange(change)
   if (transcript) writeFileSync(transcriptPath, '')
   return {
-    /** Runs the hook on a Claude Code event as Claude Code does, and checks that it logged no error. */
-    hook(event, fields = {}) {
-      const result = spawnSync(process.execPath, [...(ahead > 0 ? ['--import', clock(ahead)] : []), hookPath], {
+    /**
+     * Runs the hook on a Claude Code event as Claude Code does, with `args` after its path, and checks that it
+     * logged no error.
+     */
+    hook(event, fields = {}, args = []) {
+      const moved = ahead > 0 ? ['--import', clock(ahead)] : []
+      const result = spawnSync(process.execPath, [...moved, hookPath, ...args], {
         input: JSON.stringify({
           session_id: session,
           transcript_path: transcriptPath,
@@ -757,6 +852,19 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
     },
     /** The lines of errors.log. */
     errors: logged,
+    /** Runs Git in the worktree, and returns what it prints. */
+    git(...args) {
+      const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+      assert.equal(result.status, 0, result.stderr)
+      return result.stdout
+    },
+    /** The state folder's .gitignore, after writing `text` to it, or removing it with null, where given. */
+    ignored(text) {
+      const path = join(stateDir, '.gitignore')
+      if (text === null) return rmSync(path)
+      if (text !== undefined) writeFileSync(path, text)
+      return readFileSync(path, 'utf8')
+    },
     /** The clock's time. */
     now,
     /** Writes an entry to the transcript, timed now unless it says when. */
@@ -798,6 +906,11 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
     },
     /** Adds a change, with its proposal. */
     newChange,
+    /** Writes a file of the project's Claude Code settings: an object as JSON, a text as it is. */
+    settings(content, file = 'settings.json') {
+      mkdirSync(join(root, '.claude'), { recursive: true })
+      writeFileSync(join(root, '.claude', file), typeof content === 'string' ? content : JSON.stringify(content))
+    },
     /** Writes a file of the worktree's change. */
     file: (file, text) => writeFileSync(join(changesDir, change, file), text),
     /** Puts a folder where a file of the worktree's change goes, which the hook can't read as that file. */

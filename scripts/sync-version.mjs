@@ -1,37 +1,47 @@
-// Copies package.json's version into orca-plugin.json, the version Orca reads. Changesets keeps the
-// version in package.json (`changeset version` bumps it there and writes CHANGELOG.md), so
-// `pnpm run release:version` runs this right after it, and the release tags `v<version>` from it.
-// Only the manifest's "version" line changes, so the rest keeps its formatting.
-// Usage: node scripts/sync-version.mjs [--check]: with --check it changes nothing and exits 1 while the
-// two versions differ, as CI runs it.
+// Copies package.json's version into the manifests that Orca and Claude Code read: orca-plugin.json, and the
+// timing hook's plugin.json, whose installed copies Claude Code updates only when its version changes.
+// Changesets keeps the version in package.json (`changeset version` bumps it there and writes CHANGELOG.md),
+// so `pnpm run release:version` runs this right after it, and the release tags `v<version>` from it.
+// Only a manifest's "version" line changes, so the rest keeps its formatting.
+// Usage: node scripts/sync-version.mjs [--check]: with --check it changes nothing and exits 1 while a
+// manifest's version differs from package.json's, as CI runs it.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const packageFile = fileURLToPath(new URL('../package.json', import.meta.url))
-const manifestFile = fileURLToPath(new URL('../orca-plugin.json', import.meta.url))
+const manifests = ['orca-plugin.json', 'claude-plugin/.claude-plugin/plugin.json']
+const inRepo = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url))
 const check = process.argv.includes('--check')
 
-const { version } = JSON.parse(readFileSync(packageFile, 'utf8'))
-const manifest = readFileSync(manifestFile, 'utf8')
-const current = JSON.parse(manifest).version
-
+const { version } = JSON.parse(readFileSync(inRepo('package.json'), 'utf8'))
 if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
   fail(`package.json has no semver "version" (found ${JSON.stringify(version)})`)
 }
-if (current === version) {
-  process.stdout.write(`orca-plugin.json is at ${version}, as package.json\n`)
-  process.exit(0)
+
+const behind = []
+for (const path of manifests) {
+  const manifest = readFileSync(inRepo(path), 'utf8')
+  const current = JSON.parse(manifest).version
+  if (current === version) process.stdout.write(`${path} is at ${version}, as package.json\n`)
+  else if (check) behind.push(`${path} is at ${current}`)
+  else {
+    writeFileSync(inRepo(path), withVersion(manifest, path))
+    process.stdout.write(`${path}: ${current} → ${version}\n`)
+  }
 }
-if (check) {
-  fail(`orca-plugin.json is at ${current}, package.json at ${version}: run node scripts/sync-version.mjs`)
+if (behind.length > 0) {
+  fail(`${behind.join(' and ')}, package.json at ${version}: run node scripts/sync-version.mjs`)
 }
 
-// The first line that starts with the key: "manifestVersion" doesn't match. Parsed back before writing,
-// so a nested "version" above the top-level one would stop it rather than change the wrong value.
-const updated = manifest.replace(/^(\s*"version":\s*)"[^"]*"/m, `$1"${version}"`)
-if (JSON.parse(updated).version !== version) fail('found no top-level "version" line in orca-plugin.json to update')
-writeFileSync(manifestFile, updated)
-process.stdout.write(`orca-plugin.json: ${current} → ${version}\n`)
+/**
+ * The manifest with package.json's version on the first line that starts with the key: "manifestVersion"
+ * doesn't match. Parsed back before it is written, so a nested "version" above the top-level one would stop
+ * it rather than change the wrong value.
+ */
+function withVersion(manifest, path) {
+  const updated = manifest.replace(/^(\s*"version":\s*)"[^"]*"/m, `$1"${version}"`)
+  if (JSON.parse(updated).version !== version) fail(`found no top-level "version" line in ${path} to update`)
+  return updated
+}
 
 function fail(message) {
   process.stderr.write(`sync-version: ${message}\n`)

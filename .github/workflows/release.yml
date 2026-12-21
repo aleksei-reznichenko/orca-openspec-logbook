@@ -1,7 +1,7 @@
 name: Release
 
 # On main, while changesets wait in .changeset/, keeps a "Version Packages" pull request up to date: it
-# bumps package.json and orca-plugin.json and writes CHANGELOG.md (pnpm run release:version). Once that
+# bumps package.json and both plugins' manifests and writes CHANGELOG.md (pnpm run release:version). Once that
 # is merged and the version has no tag yet, tags v<version> and creates its GitHub Release. The package
 # is private, so `changeset publish` only tags (privatePackages.tag in .changeset/config.json).
 #

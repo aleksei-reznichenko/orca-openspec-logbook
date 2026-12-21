@@ -1,5 +1,5 @@
 // Reports the agent's time and usage on OpenSpec changes from the timing.jsonl logs that the hook in
-// .claude/hooks/openspec-timing.mjs writes. For each change: its busy time, the working time its lines
+// claude-plugin/hooks/openspec-timing.mjs writes. For each change: its busy time, the working time its lines
 // record (a line that records none counts by the clock: the time since its session's previous line, and
 // the report says how many it counted so), its requests and output tokens by model and effort, and its
 // wall-clock time by phase, and within a phase the busy time up to each artifact written (outside apply

@@ -1,6 +1,7 @@
-// Claude Code hook (see .claude/settings.json): records where the agent's time and tokens go on an
-// OpenSpec change, for `pnpm run timing`. Each event is a line in openspec/changes/<name>/timing.jsonl,
-// which the archive moves along with the change:
+// Claude Code hook: records where the agent's time and tokens go on an OpenSpec change, for the panel and
+// `pnpm run timing`. This repo's .claude/settings.json runs it by its path; the Claude Code plugin
+// openspec-timing runs an installed copy with --plugin (hooks.json). Each event is a line in
+// openspec/changes/<name>/timing.jsonl, which the archive moves along with the change:
 //   prompt    a turn starts                    stop      a turn ends, by itself or interrupted
 //   phase     /openspec-<skill> or a Skill call: explore, propose, apply, verify or archive
 //   artifact  proposal.md, design.md, tasks.md or a spec created or edited (ticks aside)
@@ -37,6 +38,8 @@
 // count, so its stop counts on to the hook's clock. Where no Interrupt ran, as in Claude Code before 2.1.335,
 // the turn stays open, so a prompt sent after it waits for the transcript too, and the turn's end lands on
 // the session's next line.
+// With --plugin it logs nothing in a project whose own settings run the hook, as this repo's do: two runs
+// for one event would log a turn's prompt and phase twice.
 import { createHash } from 'node:crypto'
 import {
   appendFileSync,
@@ -88,9 +91,12 @@ let locked = true
 // What this run appends to the logs, in order, once it has saved its state.
 const appends = []
 
-if (existsSync(changesDir)) {
+if (existsSync(changesDir) && !(process.argv.includes('--plugin') && projectRunsHook())) {
   try {
     mkdirSync(stateDir, { recursive: true })
+    // Keeps the state out of the project's Git, this file too, without touching the project's own .gitignore.
+    const ignore = join(stateDir, '.gitignore')
+    if (!existsSync(ignore)) writeFileSync(ignore, '*\n')
     // Claude Code writes a turn's last entries a moment after the turn ends, which can be after this starts.
     if (input.hook_event_name === 'Stop') awaitEnd(input.transcript_path)
     // An interrupt's mark is one of them. A turn cancelled while it waited for the model gets none: its
@@ -170,6 +176,21 @@ function run(held) {
   // The state is saved before the run's lines are written: see the header.
   writeFileSync(statePath, `${JSON.stringify(state)}\n`)
   for (const each of appends) each()
+}
+
+/**
+ * Whether a hook in the project's own settings runs this script, from wherever its copy is. Only `hooks`
+ * counts, as a permission may name the script too. Settings that can't be read run no hooks.
+ */
+function projectRunsHook() {
+  return ['settings.json', 'settings.local.json'].some((file) => {
+    try {
+      const { hooks } = JSON.parse(readFileSync(join(root, '.claude', file), 'utf8'))
+      return JSON.stringify(hooks ?? {}).includes('openspec-timing.mjs')
+    } catch {
+      return false
+    }
+  })
 }
 
 /** Opens the session's turn, which `prompt` started, and writes its prompt and the phase it starts. */
