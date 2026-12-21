@@ -44,7 +44,7 @@ test('the sample changes cover each case of the change list, newest first', () =
 })
 
 test("the archived sample changes cover each case of an archived change's row, newest first", () => {
-  // Every task checked, without a log and with a priced one, one left unchecked, and no tasks.
+  // Every task checked, with a long priced log and a short one, one left unchecked, and no tasks.
   assert.deepEqual(
     sampleArchivedChanges.map((change) => [
       change.name,
@@ -83,7 +83,7 @@ test('the sample changes show each kind of time: a busy time, a rough span, unde
       ['add-data-worker', '~3d'],
       ['show-change-time', '13m'],
       ['update-readme', undefined],
-      ['2026-12-11-pin-header-and-scroll-body', '<1d'],
+      ['2026-12-11-pin-header-and-scroll-body', '4h 00m'],
       ['2026-12-10-show-archive-dates', '9m'],
       ['2026-12-09-try-html-panel', '2m'],
     ]
@@ -100,8 +100,7 @@ test("one archived sample change was archived on the day after its folder's date
       withoutYear(archivedDayText(change, { withTime: true })),
     ]),
     [
-      // Without a log, so without an archive time.
-      ['2026-12-11-pin-header-and-scroll-body', 'Dec 11', 'Dec 11'],
+      ['2026-12-11-pin-header-and-scroll-body', 'Dec 11', 'Dec 11, 14:00'],
       ['2026-12-10-show-archive-dates', 'Dec 10', 'Dec 10, 14:00'],
       ['2026-12-09-try-html-panel', 'Dec 9 → Dec 10', 'Dec 9 → Dec 10, 14:00'],
       // No tasks, so no progress row shows this.

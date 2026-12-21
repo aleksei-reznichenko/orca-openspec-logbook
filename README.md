@@ -6,7 +6,7 @@
 
 An [Orca](https://github.com/stablyai/orca) plugin that follows [OpenSpec](https://github.com/Fission-AI/OpenSpec) work in Orca's right sidebar. It shows the changes of the worktree you have focused, from proposal to archive: their artifacts, their tasks and how far along they are, and how much agent time and cost each one took.
 
-<img src="images/panel.png" alt="The OpenSpec Logbook panel on its sample changes: a dashboard of busy time, changes and tasks, then a change opened to its task groups and their progress bars" width="351">
+<img src="images/panel.png" alt="Three views of the OpenSpec Logbook panel on its sample changes, with numbered callouts. The Todo list: the dashboard, each change's progress, busy time and cost, the switch between tasks, time spent and artifacts, and tasks grouped as in tasks.md with their costs. A change's page: its title, its dashboard and progress, and its Spent tree of time per phase, artifact and task. The Archived list: the busy time and cost of the archive, month dividers, each archived change's progress, and the Spent tree as shares by model and effort." width="1157">
 
 ## Features
 

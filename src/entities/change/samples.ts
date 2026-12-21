@@ -209,7 +209,8 @@ const activeSamples: readonly Change[] = [
  * Newest first by the dates in their names, as the worker lists a worktree's. Each one covers a case
  * of an archived change's row:
  * - `pin-header-and-scroll-body`: every task checked, as most changes are when they are archived, and
- *   archived the day it was created, with no timing log, so no archive time;
+ *   archived the day it was created, with a long timing log whose requests are all priced, so its
+ *   progress row shows a cost in hundreds of dollars, and an archive time on its folder's date, at midday UTC;
  * - `show-archive-dates`: every task checked, with a timing log whose requests are all priced, so its
  *   progress row shows its cost after its busy time, and an archive time on its folder's date, at midday UTC;
  * - `try-html-panel`: archived with a task left unchecked, its specs skipped, with a busy time and an
@@ -228,32 +229,38 @@ const archivedSamples: readonly Change[] = [
     lastModified: ago(8 * 24 * 60),
     status: 'complete',
     created: '2026-12-11',
+    busyMs: 4 * 60 * minute,
+    cost: 736,
+    archivedAt: '2026-12-11T12:00:00.000Z',
     artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
-    taskGroups: [
-      {
-        title: '1. Layout',
-        tasks: [
-          { id: '1.1', done: true, text: 'Give the root `Box` a height of 100%. Verify that it fills the panel.' },
-          {
-            id: '1.2',
-            done: true,
-            text: 'Put the header above a body that grows and scrolls. Verify with a list taller than the panel.',
-          },
-          { id: '1.3', done: true, text: 'Add a test that fails if the header moves inside the body.' },
-        ],
-      },
-      {
-        title: '2. Checks',
-        tasks: [
-          { id: '2.1', done: true, text: 'Run `orca plugin check .`. Verify that it reports no refused layout.' },
-          {
-            id: '2.2',
-            done: true,
-            text: 'Scroll the list in Orca, in light and dark themes. Verify that the header stays in place.',
-          },
-        ],
-      },
-    ],
+    taskGroups: withTaskTimes(
+      [
+        {
+          title: '1. Layout',
+          tasks: [
+            { id: '1.1', done: true, text: 'Give the root `Box` a height of 100%. Verify that it fills the panel.' },
+            {
+              id: '1.2',
+              done: true,
+              text: 'Put the header above a body that grows and scrolls. Verify with a list taller than the panel.',
+            },
+            { id: '1.3', done: true, text: 'Add a test that fails if the header moves inside the body.' },
+          ],
+        },
+        {
+          title: '2. Checks',
+          tasks: [
+            { id: '2.1', done: true, text: 'Run `orca plugin check .`. Verify that it reports no refused layout.' },
+            {
+              id: '2.2',
+              done: true,
+              text: 'Scroll the list in Orca, in light and dark themes. Verify that the header stays in place.',
+            },
+          ],
+        },
+      ],
+      [14 * 60, 38 * 60, 22 * 60, 16 * 60, 46 * 60]
+    ),
   },
   {
     name: '2026-12-10-show-archive-dates',
@@ -645,6 +652,8 @@ function withUse(key: string, breakdown: TimingBreakdown): TimingBreakdown {
  * - `show-change-time`: real data, the breakdown of this repository's archived change of that name cut
  *   at its tick of task 4.2, costs rounded to a hundredth of a cent;
  * - `add-openspec-panel`: made up to fit its task times, every request priced;
+ * - `archive/2026-12-11-pin-header-and-scroll-body`: its five tasks over four hours, every request priced,
+ *   $736 in all;
  * - `archive/2026-12-10-show-archive-dates`: its three tasks, every request priced;
  * - `archive/2026-12-09-try-html-panel`: its two tasks, with requests the rates can't price, so its
  *   Cost entry is disabled;
@@ -740,6 +749,41 @@ const timings: Readonly<Record<string, TimingBreakdown>> = {
       },
       { phase: 'verify', ...amounts(10 * minute, 4.9), wallMs: 25 * minute, items: [] },
       { phase: 'archive', ...amounts(525_000, 2.8), wallMs: 25 * minute, items: [] },
+    ],
+  },
+  'archive/2026-12-11-pin-header-and-scroll-body': {
+    ...amounts(4 * 60 * minute, 736),
+    wallMs: 11 * 60 * minute,
+    pricedCost: 736,
+    anyPriced: true,
+    current: 'archive',
+    phases: [
+      {
+        phase: 'explore',
+        ...amounts(52 * minute, 164),
+        wallMs: 3 * 60 * minute,
+        items: [
+          artifactItem('proposal.md', 'created', 18 * minute, 58),
+          artifactItem('specs/sidebar-panel/spec.md', 'created', 12 * minute, 38),
+          artifactItem('design.md', 'created', 14 * minute, 44),
+          artifactItem('tasks.md', 'created', 8 * minute, 24),
+        ],
+      },
+      {
+        phase: 'apply',
+        ...amounts(146 * minute, 430),
+        wallMs: 5 * 60 * minute,
+        items: [
+          taskItem('1.1', 14 * minute, 41),
+          taskItem('1.2', 38 * minute, 112),
+          taskItem('1.3', 22 * minute, 63),
+          taskItem('2.1', 16 * minute, 47),
+          taskItem('2.2', 46 * minute, 138),
+          restItem(10 * minute, 29),
+        ],
+      },
+      { phase: 'verify', ...amounts(24 * minute, 86), wallMs: 60 * minute, items: [] },
+      { phase: 'archive', ...amounts(18 * minute, 56), wallMs: 40 * minute, items: [] },
     ],
   },
   'archive/2026-12-10-show-archive-dates': {
