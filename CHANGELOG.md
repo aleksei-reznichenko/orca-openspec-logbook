@@ -1,5 +1,11 @@
 # openspec-logbook
 
+## 0.1.3
+
+### Patch Changes
+
+- b92646a: The panel is titled "OpenSpec Logbook", in its sidebar tab's tooltip and in its header, which now shows the name alone, with no " · Sample", " · Worktree" or " · Changes" after it.
+
 ## 0.1.2
 
 ### Patch Changes
