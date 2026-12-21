@@ -1,6 +1,10 @@
 // Reads a worktree's OpenSpec changes as the `openspec` CLI would report them, without running it.
 // Only src/worker.ts imports this file: the panel can't read files.
-import { lstat, readdir, readFile, type Stats } from 'node:fs/promises'
+//
+// Its file calls are synchronous. A read of a list makes a few hundred of them, and each asynchronous
+// call costs a promise and a trip through Node's thread pool: more CPU than the call itself. The worker
+// answers nothing else for the few milliseconds a read takes, and only this plugin's panel asks it.
+import { lstatSync, readdirSync, readFileSync, type Stats } from 'node:fs'
 import type { ArtifactStatus, Change, Task, TaskGroup, TimingAnswer } from '../shared/openspec'
 import {
   archiveTime,
@@ -189,11 +193,31 @@ function isGone(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ENOENT'
 }
 
-/** A file's text, or `undefined` when it doesn't exist or is a link, which is never followed. */
-async function readOptional(path: string): Promise<string | undefined> {
+/**
+ * A file's text, or `undefined` when it doesn't exist or isn't a regular file: a link, which is never
+ * followed, a folder, or a special file such as a named pipe, whose read would never end and, being
+ * synchronous, would hold up the whole worker.
+ */
+function readOptional(path: string): string | undefined {
   try {
-    if ((await lstat(path)).isSymbolicLink()) return undefined
-    return await readFile(path, 'utf8')
+    if (!lstatSync(path).isFile()) return undefined
+    return readFileSync(path, 'utf8')
+  } catch (error) {
+    if (isGone(error)) return undefined
+    throw error
+  }
+}
+
+/**
+ * The text of a file the walk of its folder listed as a regular file (see `listFiles`), so it was neither
+ * a link, a folder nor a special file then, or `undefined` when it went away since. The read follows a
+ * link: a file swapped for one after the walk saw it, during the rest of that walk, would be read
+ * through it. Checking again would cost the `lstat` per file this reading saves, and only whoever can
+ * already write in the worktree, as the person's account, could make that swap.
+ */
+function readListed(path: string): string | undefined {
+  try {
+    return readFileSync(path, 'utf8')
   } catch (error) {
     if (isGone(error)) return undefined
     throw error
@@ -214,19 +238,19 @@ function toMilliseconds(info: Stats): number {
  * point, where the CLI follows them, so nothing outside the `openspec` folder is read. An entry that
  * goes away while it is read is passed over too.
  */
-async function listFiles(dir: string): Promise<{ files: string[]; newest: number | undefined }> {
+function listFiles(dir: string): { files: string[]; newest: number | undefined } {
   const files: string[] = []
   let newest: number | undefined
-  const walk = async (folder: string, prefix: string): Promise<void> => {
-    for (const entry of await readdir(folder, { withFileTypes: true })) {
+  const walk = (folder: string, prefix: string): void => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
       if (entry.isSymbolicLink()) continue
       const path = `${folder}/${entry.name}`
       try {
         if (entry.isDirectory()) {
-          await walk(path, `${prefix}${entry.name}/`)
+          walk(path, `${prefix}${entry.name}/`)
           continue
         }
-        const info = await lstat(path)
+        const info = lstatSync(path)
         newest = Math.max(newest ?? -Infinity, toMilliseconds(info))
         if (info.isFile()) files.push(`${prefix}${entry.name}`)
       } catch (error) {
@@ -234,7 +258,7 @@ async function listFiles(dir: string): Promise<{ files: string[]; newest: number
       }
     }
   }
-  await walk(dir, '')
+  walk(dir, '')
   return { files, newest }
 }
 
@@ -330,10 +354,12 @@ function changeOf({ name, archived, read }: { name: string; archived: boolean; r
 /**
  * Reads the change folder `name` of `dir`, marked `archived` or not: what it found, with the `Change`
  * made from it (see `changeOf`), or `undefined` when the folder went away while it was read. It lists
- * the folder and reads its three files every time. When they are all as in `known`, what the last read
- * of this folder gave, it returns `known` itself, the same `Change` object with it, and parses nothing.
+ * the folder and reads its three files every time, each only where the listing found it as a regular
+ * file: one that is a link or a folder counts as missing. When they are all as in `known`, what the last
+ * read of this folder gave, it returns `known` itself, the same `Change` object with it, and parses
+ * nothing.
  */
-async function readChange({
+function readChange({
   dir,
   name,
   archived,
@@ -343,18 +369,21 @@ async function readChange({
   name: string
   archived: boolean
   known?: Remembered
-}): Promise<Remembered | undefined> {
+}): Remembered | undefined {
   const folder = `${dir}/${name}`
   try {
-    const { files, newest } = await listFiles(folder)
+    const { files, newest } = listFiles(folder)
+    // The listing already told a regular file from a link, a folder or a special file, so a file it found
+    // is read with no `lstat` of its own (see `readListed`).
+    const listed = (file: string) => (files.includes(file) ? readListed(`${folder}/${file}`) : undefined)
     const read: FolderRead = {
       // Sorted, as nothing promises the order a folder is listed in.
       files: files.sort(),
       // A folder that holds no file is as new as the folder itself, as in `openspec list`.
-      lastModified: newest ?? toMilliseconds(await lstat(folder)),
-      tasks: await readOptional(`${folder}/tasks.md`),
-      metadata: await readOptional(`${folder}/.openspec.yaml`),
-      log: await readOptional(`${folder}/timing.jsonl`),
+      lastModified: newest ?? toMilliseconds(lstatSync(folder)),
+      tasks: listed('tasks.md'),
+      metadata: listed('.openspec.yaml'),
+      log: listed('timing.jsonl'),
     }
     if (known && isSameRead(known, read)) return known
     return { ...read, change: changeOf({ name, archived, read }) }
@@ -365,10 +394,10 @@ async function readChange({
 }
 
 /** The names of the folders in `dir`: none when it is missing, or a link, as no link is followed. */
-async function listFolders(dir: string): Promise<string[]> {
+function listFolders(dir: string): string[] {
   try {
-    if ((await lstat(dir)).isSymbolicLink()) return []
-    const entries = await readdir(dir, { withFileTypes: true })
+    if (lstatSync(dir).isSymbolicLink()) return []
+    const entries = readdirSync(dir, { withFileTypes: true })
     return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
   } catch (error) {
     if (isGone(error)) return []
@@ -380,7 +409,7 @@ async function listFolders(dir: string): Promise<string[]> {
  * Reads the folders `names` of `dir` as changes, marked `archived` or not (see `readChange`), in that
  * order, without those that went away meanwhile. `known` is what the last read found of them, by name.
  */
-async function readFolders({
+function readFolders({
   dir,
   names,
   archived,
@@ -390,8 +419,8 @@ async function readFolders({
   names: readonly string[]
   archived: boolean
   known?: ReadonlyMap<string, Remembered>
-}): Promise<Remembered[]> {
-  const read = await Promise.all(names.map((name) => readChange({ dir, name, archived, known: known?.get(name) })))
+}): Remembered[] {
+  const read = names.map((name) => readChange({ dir, name, archived, known: known?.get(name) }))
   return read.filter((item): item is Remembered => item !== undefined)
 }
 
@@ -412,9 +441,9 @@ function byName(read: readonly Remembered[]): Map<string, Remembered> {
  * found it is the same object as then, and the memory then holds what this read found. A read that
  * fails leaves it as it was.
  */
-export async function readChanges(changesDir: string, memory?: ReaderMemory): Promise<Change[]> {
-  const names = (await listFolders(changesDir)).filter((name) => name !== 'archive')
-  const read = await readFolders({ dir: changesDir, names, archived: false, known: memory?.folders })
+export function readChanges(changesDir: string, memory?: ReaderMemory): Change[] {
+  const names = listFolders(changesDir).filter((name) => name !== 'archive')
+  const read = readFolders({ dir: changesDir, names, archived: false, known: memory?.folders })
   if (memory) memory.folders = byName(read)
   return read
     .map((item) => item.change)
@@ -495,20 +524,19 @@ function byArchiveTime(a: Change, b: Change): number {
  * With a `memory` of this list, as in `readChanges`: it then holds every archived change this call
  * read, the ones its answer leaves out too, and a change it gave back is weighed only the first time.
  */
-export async function readArchive(
-  changesDir: string,
-  memory?: ReaderMemory
-): Promise<{ changes: Change[]; older: number }> {
+export function readArchive(changesDir: string, memory?: ReaderMemory): { changes: Change[]; older: number } {
   // Looked for among the folders of `changes`, so a link in place of either one counts as missing.
-  if (!(await listFolders(changesDir)).includes('archive')) {
+  if (!listFolders(changesDir).includes('archive')) {
     if (memory) memory.folders = new Map()
     return { changes: [], older: 0 }
   }
   const archiveDir = `${changesDir}/archive`
-  const names = (await listFolders(archiveDir)).filter((name) => !name.startsWith('.')).sort(byArchiveDate)
+  const names = listFolders(archiveDir)
+    .filter((name) => !name.startsWith('.'))
+    .sort(byArchiveDate)
   let end = Math.min(names.length, ARCHIVE_LIMIT)
   while (end < names.length && archiveDateOf(names[end]) === archiveDateOf(names[end - 1])) end++
-  const found = await readFolders({
+  const found = readFolders({
     dir: archiveDir,
     names: names.slice(0, end),
     archived: true,
@@ -537,16 +565,13 @@ export async function readArchive(
  * `../specs` reads nothing, and no link is followed. `no-log` for any other key, a change without a log,
  * or a log without a timed event.
  */
-export async function readTiming(
-  changesDir: string,
-  key: string
-): Promise<Extract<TimingAnswer, { kind: 'timing' | 'no-log' }>> {
+export function readTiming(changesDir: string, key: string): Extract<TimingAnswer, { kind: 'timing' | 'no-log' }> {
   const archived = key.startsWith('archive/')
   const dir = archived ? `${changesDir}/archive` : changesDir
   const name = archived ? key.slice('archive/'.length) : key
-  const names = await listFolders(dir)
+  const names = listFolders(dir)
   if (!names.includes(name) || (!archived && name === 'archive')) return { kind: 'no-log' }
-  const log = await readOptional(`${dir}/${name}/timing.jsonl`)
+  const log = readOptional(`${dir}/${name}/timing.jsonl`)
   const breakdown = log === undefined ? undefined : timingBreakdown(readTimingLog(log), costOf)
   return breakdown ? { kind: 'timing', breakdown } : { kind: 'no-log' }
 }

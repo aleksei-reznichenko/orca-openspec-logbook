@@ -5,7 +5,7 @@ import type { PanelMemory } from '../entities/change'
 import { changeKey, panelData, sampleArchivedChanges, shownScope } from '../entities/change'
 import * as panel from '../panel'
 import { refreshing } from '../shared/lib'
-import type { ArchiveAnswer, Change, ChangesAnswer, ListInput, Unchanged } from '../shared/openspec'
+import type { ArchiveAnswer, Change, ChangesAnswer, ForWorkspace, ListInput, Unchanged } from '../shared/openspec'
 import {
   changeRequests,
   deferred,
@@ -818,6 +818,128 @@ test('drops a read that lands after another worktree is focused', async () => {
   worker.land(1, changesAnswer('show-actual-changes', 'late-change'))
   await Promise.all([refreshing, focusing])
   assert.deepEqual([listed(view), requests(view).length], [['add-main-only'], 3], 'the late read changes nothing')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+/** The id Orca gives the worktree of `workspace(displayName)`, which the worker names in its answers. */
+const idOf = (displayName: string) => workspace(displayName).context.workspaceId
+
+test('drops an answer for the worktree Orca focused before the panel learned of it, keeping the choices', async () => {
+  // "A read answered for the newly focused worktree": Orca posts the focus to the panel from a debounce,
+  // so the worker can answer for "main" while the panel still follows "show-actual-changes".
+  let answer: ChangesAnswer & ForWorkspace = {
+    kind: 'changes',
+    changes: [worker()],
+    workspaceId: idOf('show-actual-changes'),
+  }
+  const view = await mountOnWorktree(() => answer)
+  await view.emit('workspace.changed', workspace('show-actual-changes'))
+  await view.settled()
+  await pressChevron(view, 'add-data-worker', 2)
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'collapsed in "show-actual-changes"')
+
+  const theirs = answer
+  answer = { ...changesAnswer('add-main-only'), workspaceId: idOf('main') }
+  await view.press({ role: 'button', label: 'Refresh' })
+  assert.deepEqual(listed(view), ['add-data-worker'], 'the answer for "main" shows nothing')
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  assert.deepEqual(listed(view), ['add-main-only'], 'read once the panel learns of the focus')
+
+  answer = theirs
+  await view.emit('workspace.changed', workspace('show-actual-changes'))
+  await view.settled()
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'still collapsed')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('drops an archive answered for the worktree Orca focused before the panel learned of it', async () => {
+  // "The archive answered for the newly focused worktree".
+  let readFor = 'show-actual-changes'
+  const theirs = () => readFor === 'show-actual-changes'
+  const view = await mountWithArchive(
+    () => ({ ...changesAnswer(theirs() ? 'show-actual-changes' : 'add-main-only'), workspaceId: idOf(readFor) }),
+    () => ({
+      ...archiveAnswer([theirs() ? '2026-12-16-add-notes' : '2026-12-15-main-archived']),
+      workspaceId: idOf(readFor),
+    })
+  )
+  await view.settled()
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-16-add-notes'])
+  readFor = 'main'
+  await view.press({ role: 'button', label: 'Refresh' })
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-16-add-notes'], 'the archive of "main" shows nothing')
+  await showTab(view, 'active')
+  assert.deepEqual(listed(view), ['show-actual-changes'], 'nor do its active changes')
+  await showTab(view, 'archived')
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  assert.deepEqual(bodyLines(view), ['archive/2026-12-15-main-archived'], 'read once the panel learns of the focus')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('keeps the changes over an answer that no worktree is focused, until the panel learns of it', async () => {
+  // "No worktree focused any more".
+  let focused: string | null = 'show-actual-changes'
+  const view = await mountOnWorktree(() =>
+    focused
+      ? { ...changesAnswer(focused), workspaceId: idOf(focused) }
+      : { kind: 'no-worktree' as const, workspaceId: null }
+  )
+  await view.emit('workspace.changed', workspace('show-actual-changes'))
+  focused = null
+  await view.press({ role: 'button', label: 'Refresh' })
+  assert.deepEqual([listed(view), view.find({ type: 'EmptyState' })], [['show-actual-changes'], null])
+  await view.emit('workspace.changed', { context: null })
+  assert.deepEqual(
+    [listed(view), view.find({ type: 'EmptyState' })?.props.description],
+    [[], 'Open a worktree to see its changes.']
+  )
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test("keeps a read's warning over an answer for another worktree, and the next read five heartbeats after it", async () => {
+  await withHeartbeats(async (beat) => {
+    let readFor: string | 'fail' = 'show-actual-changes'
+    const view = await mountOnWorktree(() => {
+      if (readFor === 'fail') throw hostError('action_failed', denied)
+      return { ...changesAnswer('show-actual-changes'), workspaceId: idOf(readFor) }
+    })
+    await view.emit('workspace.changed', workspace('show-actual-changes'))
+    readFor = 'fail'
+    await view.press({ role: 'button', label: 'Refresh' })
+    assert.deepEqual(failure(view), ['warning', "Couldn't read changes", denied])
+    readFor = 'main'
+    beat(5)
+    await view.settled()
+    assert.equal(requests(view).length, 3, 'the heartbeat read')
+    assert.deepEqual(failure(view), ['warning', "Couldn't read changes", denied], 'the warning stays')
+    assert.deepEqual(listed(view), ['show-actual-changes'])
+    beat(4)
+    await view.settled()
+    assert.equal(requests(view).length, 3, 'counted as finished: no read four heartbeats after it')
+    readFor = 'show-actual-changes'
+    beat()
+    await view.settled()
+    assert.deepEqual([requests(view).length, failure(view)], [4, null], 'the fifth reads, and its answer lands')
+    assert.deepEqual(view.errors, [])
+    await view.unmount()
+  })
+})
+
+test("keeps answers that name a workspace while it can't tell which one it follows", async () => {
+  let names = 'add-data-worker'
+  const view = await mountOnWorktree(() => ({ ...changesAnswer(names), workspaceId: idOf('elsewhere') }))
+  assert.deepEqual(listed(view), ['add-data-worker'], "before Orca's first context")
+  await view.emit('workspace.changed', { context: { branch: 'aleksei/old', displayName: 'old', terminals: [] } })
+  await view.settled()
+  names = 'update-readme'
+  await view.press({ role: 'button', label: 'Refresh' })
+  assert.deepEqual(listed(view), ['update-readme'], 'for a context without an id')
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })

@@ -22,6 +22,14 @@ export type ListInput = {
  */
 export type Unchanged = { kind: 'unchanged' }
 
+/**
+ * Which workspace the worker read for: the id of the one Orca's context named as the request arrived, or
+ * `null` when it named none, or one without an id. Each answer of `openspec.changes`, `openspec.archive`
+ * and `openspec.timing` carries it, as Orca may focus another workspace while the panel's read is on its
+ * way, and tell the panel only later. An answer without it, as a test may write it, names no workspace.
+ */
+export type ForWorkspace = { workspaceId?: string | null }
+
 /** What the worker found in the worktree focused in Orca. */
 export type ChangesAnswer =
   /**
@@ -67,17 +75,17 @@ declare module 'orca' {
      * Reads the active changes of the worktree focused in Orca. With the version of the list the panel
      * holds, the answer may be `unchanged` (see `ListInput`).
      */
-    'openspec.changes': { input: ListInput | undefined; output: ChangesAnswer | Unchanged }
+    'openspec.changes': { input: ListInput | undefined; output: (ChangesAnswer | Unchanged) & ForWorkspace }
     /**
      * Reads its archived changes, as `openspec.changes` reads the active ones. A request of its own,
      * so a long archive can't hold the active ones back.
      */
-    'openspec.archive': { input: ListInput | undefined; output: ArchiveAnswer | Unchanged }
+    'openspec.archive': { input: ListInput | undefined; output: (ArchiveAnswer | Unchanged) & ForWorkspace }
     /**
      * Reads one change's time, by its key: its folder's name, or `archive/` and its folder's name for an
      * archived change. A request of its own, as only the Spent views that show need it.
      */
-    'openspec.timing': { input: { key: string }; output: TimingAnswer }
+    'openspec.timing': { input: { key: string }; output: TimingAnswer & ForWorkspace }
     /** Whether the panel draws its developer tools: while `pnpm run dev` runs (see `readMode`). */
     'openspec.mode': { output: ModeAnswer }
   }

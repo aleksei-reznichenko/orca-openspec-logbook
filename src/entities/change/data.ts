@@ -1,7 +1,15 @@
 import { atom, plugin, read, set } from 'orca'
-import type { ArchiveAnswer, Change, ChangesAnswer, ListInput, TimingAnswer, Unchanged } from '../../shared/openspec'
+import type {
+  ArchiveAnswer,
+  Change,
+  ChangesAnswer,
+  ForWorkspace,
+  ListInput,
+  TimingAnswer,
+  Unchanged,
+} from '../../shared/openspec'
 import { changeKey } from './keys'
-import { forgetGone } from './memory'
+import { focusedWorktree, forgetGone } from './memory'
 import { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
 import { dataSource } from './source'
 
@@ -81,6 +89,21 @@ function listInput(held: ChangesAnswer | ArchiveAnswer | null, fresh: boolean): 
   return have === undefined ? undefined : { have }
 }
 
+/**
+ * Whether `answer` was read for a workspace other than the one the panel follows (see `focusedWorktree`):
+ * Orca tells the panel of a new focus from a debounce, after the worker may already answer for it. False
+ * when the panel can't tell: for an answer that names no workspace, as a test may write it, before
+ * Orca's first context, and for a context without an id. Dropping an answer on doubt could leave the
+ * panel reading forever with nothing to show.
+ */
+function isForAnotherWorktree(answer: ForWorkspace): boolean {
+  if (answer.workspaceId === undefined) return false
+  const focused = read(focusedWorktree)
+  if (focused === undefined) return false
+  if (focused === null) return answer.workspaceId !== null
+  return focused.id !== undefined && answer.workspaceId !== focused.id
+}
+
 /** How a list is read: `fresh` for Refresh's read, which the worker answers past what it remembers. */
 type ReadOptions = { fresh?: boolean }
 
@@ -102,12 +125,16 @@ type ReadOptions = { fresh?: boolean }
  *
  * A `fresh` read, Refresh's, names no list and asks the worker to read past what it remembers, so its
  * answer is the whole list again.
+ *
+ * An answer for a workspace other than the one the panel follows (see `isForAnotherWorktree`) sets
+ * nothing and forgets nothing: the read only counts as finished. The focus event that soon follows reads
+ * the newly focused worktree.
  */
 export async function readWorktree({ fresh = false }: ReadOptions = {}): Promise<void> {
   const number = ++newestRead
   worktreeReading = true
   const input = listInput(read(worktreeData).answer, fresh)
-  let answer: ChangesAnswer | Unchanged
+  let answer: (ChangesAnswer | Unchanged) & ForWorkspace
   try {
     answer = await (input ? plugin.request('openspec.changes', input) : plugin.request('openspec.changes'))
   } catch (error) {
@@ -119,6 +146,7 @@ export async function readWorktree({ fresh = false }: ReadOptions = {}): Promise
   }
   if (number !== newestRead) return
   finishWorktreeRead()
+  if (isForAnotherWorktree(answer)) return
   const held = read(worktreeData)
   if (answer.kind === 'unchanged' || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)) {
     if (held.answer?.kind === 'changes') forgetGone({ found: held.answer.changes.map(changeKey), archived: false })
@@ -135,7 +163,7 @@ export async function readArchived({ fresh = false }: ReadOptions = {}): Promise
   const number = ++newestArchiveRead
   archiveReading = true
   const input = listInput(read(archiveData).answer, fresh)
-  let answer: ArchiveAnswer | Unchanged
+  let answer: (ArchiveAnswer | Unchanged) & ForWorkspace
   try {
     answer = await (input ? plugin.request('openspec.archive', input) : plugin.request('openspec.archive'))
   } catch (error) {
@@ -147,6 +175,7 @@ export async function readArchived({ fresh = false }: ReadOptions = {}): Promise
   }
   if (number !== newestArchiveRead) return
   archiveReading = false
+  if (isForAnotherWorktree(answer)) return
   const held = read(archiveData)
   if (answer.kind === 'unchanged' || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)) {
     if (held.answer?.kind === 'changes') forgetGone({ found: held.answer.changes.map(changeKey), archived: true })
@@ -234,7 +263,10 @@ let timingReads = 0
 /**
  * Reads the time of the change keyed `key`, whose busy time is `busyMs`, through the worker into
  * `timingData`, numbered as the other reads are, so only the newest answer for the change lands. A read
- * that fails keeps the answer an earlier read gave, if any, and its message. It never rejects.
+ * that fails keeps the answer an earlier read gave, if any, and its message. An answer for a workspace
+ * other than the one the panel follows (see `isForAnotherWorktree`) keeps both too, and asks for the
+ * change to be read again (`readAt: null`), as the focus event that empties `timingData` may not come.
+ * It never rejects.
  */
 export async function readChangeTime(key: string, busyMs: number | undefined): Promise<void> {
   const number = ++timingReads
@@ -244,13 +276,17 @@ export async function readChangeTime(key: string, busyMs: number | undefined): P
     ...read(timingData),
     [key]: { ...known, error: known?.error ?? '', reading: true, readAt: busyMs },
   })
-  const land = (result: Pick<TimingRead, 'answer' | 'error'>) => {
+  const land = (result: Pick<TimingRead, 'answer' | 'error'>, readAt: TimingRead['readAt'] = busyMs) => {
     if (newestTimingReads.get(key) !== number) return
     const now = read(timingData)[key]
-    set(timingData, { ...read(timingData), [key]: { ...now, ...result, reading: false, readAt: busyMs } })
+    set(timingData, { ...read(timingData), [key]: { ...now, ...result, reading: false, readAt } })
   }
   try {
-    land({ answer: await plugin.request('openspec.timing', { key }), error: '' })
+    const answer = await plugin.request('openspec.timing', { key })
+    if (isForAnotherWorktree(answer)) {
+      const kept = read(timingData)[key]
+      land({ answer: kept?.answer, error: kept?.error ?? '' }, null)
+    } else land({ answer, error: '' })
   } catch (error) {
     land({ answer: read(timingData)[key]?.answer, error: reasonOf(error) })
   }

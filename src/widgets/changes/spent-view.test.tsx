@@ -131,18 +131,21 @@ async function focus(view: TestPanel, name: string) {
  * Mounts the panel on a worktree, "main", whose changes are `changes` (a function for changes that
  * change between reads) and whose times are `timings`, by key, and records in `asked` the keys whose
  * time was asked for. `again()` stands for the panel shown again after being hidden, or Orca restarted:
- * it unmounts the panel and mounts it again with what it persisted.
+ * it unmounts the panel and mounts it again with what it persisted. `readFor`, when given, says which
+ * workspace each time's answer names (see `ForWorkspace`).
  */
 async function mountTimed({
   changes,
   timings,
   persisted = { plugin: { dataSource: 'worktree', rowAmount: 'time' } },
   asked = [],
+  readFor,
 }: {
   changes: Change[] | (() => Change[])
   timings: Timings
   persisted?: MountOptions['persisted']
   asked?: string[]
+  readFor?: () => string
 }): Promise<{ view: TestPanel; asked: string[]; again: () => Promise<TestPanel> }> {
   const host = mockHost({
     requests: {
@@ -151,8 +154,9 @@ async function mountTimed({
         const { key } = input as { key: string }
         asked.push(key)
         const found = timings[key]
-        if (!found) return { kind: 'no-log' }
-        return { kind: 'timing', breakdown: typeof found === 'function' ? await found() : found }
+        const named = readFor ? { workspaceId: readFor() } : {}
+        if (!found) return { kind: 'no-log', ...named }
+        return { kind: 'timing', breakdown: typeof found === 'function' ? await found() : found, ...named }
       },
     },
   })
@@ -163,7 +167,7 @@ async function mountTimed({
     const { plugin, workspace } = view.persisted
     await view.unmount()
     mounted.delete(view)
-    return (await mountTimed({ changes, timings, persisted: { plugin, workspace }, asked })).view
+    return (await mountTimed({ changes, timings, persisted: { plugin, workspace }, asked, readFor })).view
   }
   return { view, asked, again }
 }
@@ -675,6 +679,33 @@ test('says why a read of the time failed, or keeps what an earlier read found', 
     assert.equal(asked.length, 3, 'read again, and failed')
     assert.equal(text(view, 'changes-wall-logged'), 'Wall time 59m')
     assert.equal(view.find({ testId: 'changes-time-error-logged' }), null)
+  })
+})
+
+// panel-data, "Answers for another worktree"
+
+test('keeps the time that shows over an answer for another worktree, and reads it again on the next heartbeat', async () => {
+  await withSpentViews(async (beat) => {
+    let busy = minutes(32)
+    let readFor = 'workspace-main'
+    const { view, asked } = await mountTimed({
+      changes: () => [{ ...logged(), busyMs: busy }],
+      timings: { logged: () => Promise.resolve({ ...breakdown(), ms: busy, wallMs: busy + minutes(27) }) },
+      readFor: () => readFor,
+    })
+    await showTime(view, 'logged', beat)
+    assert.equal(text(view, 'changes-wall-logged'), 'Wall time 59m')
+    // Orca focused another worktree, and the worker answers for it before the panel learns of the focus.
+    readFor = 'workspace-other'
+    busy = minutes(40)
+    await nextRead(view, beat)
+    assert.deepEqual([asked.length, text(view, 'changes-wall-logged')], [2, 'Wall time 59m'], 'kept')
+    assert.equal(view.find({ testId: 'changes-time-reading-logged' }), null, 'no longer reading')
+    // Read again on the next heartbeat, though the busy time is the same: the answer for "main" lands.
+    readFor = 'workspace-main'
+    beat()
+    await landed(view, () => text(view, 'changes-wall-logged') === 'Wall time 1h 07m')
+    assert.equal(asked.length, 3)
   })
 })
 
