@@ -9,7 +9,7 @@ import { worktreeName } from './setup'
 
 // The frames the pages are drawn in. Each root fills Orca's panel container exactly, so only the body
 // scrolls and the rows above it stay in place. The tabs and change layouts have the same rows, each
-// 8px from the next: the header, naming the page; the title; a strip of tabs, the panel's own or the
+// 8px from the next: the header; the title; a strip of tabs, the panel's own or the
 // change's artifacts; a dashboard, which ends with a progress line on a change's page; then the
 // content, in a body of its own that alone scrolls, opening at the top. In the tabs layout the
 // dashboard comes under the tabs, as each list has its own, and in the change layout above them, as
@@ -26,13 +26,12 @@ export type ChangeSlots = { title: OrcaNode; pinned: OrcaNode[]; body: OrcaNode 
 export type BareSlots = { body: OrcaNode }
 
 /**
- * The tabs layout, around the page of the tab `tab`. The header names the page "Sample" while the
- * sample changes show, and otherwise "Worktree" while Orca names the focused worktree. The title
- * reads "Sample changes" while the sample changes show, and otherwise the focused worktree's name, as
- * a change's page shows the change's name: 16px text from the left edge, shortened with an ellipsis
- * when it is too long. While the worktree's changes show and no worktree is named, there is no title
- * and the header names no page. Then the tabs, the Active one named after its state, "Active", "Todo"
- * or "Done" (see `activeView`), and pressed as `pressTab` says, their row ending with the page's `end`,
+ * The tabs layout, around the page of the tab `tab`: the header, then the title, which reads "Sample
+ * changes" while the sample changes show, and otherwise the focused worktree's name, as a change's
+ * page shows the change's name: 16px text from the left edge, shortened with an ellipsis when it is
+ * too long. While the worktree's changes show and no worktree is named, there is no title. Then the
+ * tabs, the Active one named after its state, "Active", "Todo" or "Done" (see `activeView`), and
+ * pressed as `pressTab` says, their row ending with the page's `end`,
  * such as the button that expands or collapses the listed changes' details (see `changesToggle`), as
  * the artifacts' row ends with the one for a change's groups; then the page's `dashboard` rows and
  * its `body`.
@@ -72,20 +71,13 @@ export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlot
   )
   return (
     <Box direction="column" height="100%" gap="sm">
-      {[
-        header(sampleShown ? 'Sample' : worktree !== '' ? 'Worktree' : ''),
-        ...worktreeTitle,
-        tabRow,
-        ...dashboard,
-        bodyBox,
-      ]}
+      {[header(), ...worktreeTitle, tabRow, ...dashboard, bodyBox]}
     </Box>
   )
 }
 
 /**
- * The change layout, around a change's page: the header, naming the page "Changes", which the page's
- * back button returns to; the page's `title` row, its `pinned` rows and its `body`.
+ * The change layout, around a change's page: the header; the page's `title` row, its `pinned` rows and its `body`.
  *
  * Keys: `header`, and `change-page-body` for the body.
  */
@@ -97,20 +89,20 @@ export function changeLayout({ title, pinned, body }: ChangeSlots): OrcaNode {
   )
   return (
     <Box direction="column" height="100%" gap="sm">
-      {[header('Changes'), title, ...pinned, bodyBox]}
+      {[header(), title, ...pinned, bodyBox]}
     </Box>
   )
 }
 
 /**
- * The bare layout, around the component gallery: the header, naming no page, and the gallery's `body`.
+ * The bare layout, around the component gallery: the header and the gallery's `body`.
  *
  * Keys: `header`, and `gallery-body` for the body.
  */
 export function bareLayout({ body }: BareSlots): OrcaNode {
   return (
     <Box direction="column" height="100%" gap="sm">
-      {header('')}
+      {header()}
       <Box key="gallery-body" grow scroll="y">
         {body}
       </Box>

@@ -20,19 +20,18 @@ Pressing the open button in a change's row in the Changes view SHALL open that c
 - **THEN** the page for "add-view-switcher" shows
 
 ### Requirement: Change page header
-While a change's page shows, the panel's header SHALL read "OpenSpec · Changes", with " · Changes" muted and "OpenSpec" as it always shows. The header's buttons SHALL stay as they are. Once the page closes, " · Changes" SHALL no longer show.
+While a change's page shows, the panel's header SHALL read "OpenSpec Logbook" alone, as on every view, with no " · Changes" after it. The header's buttons SHALL stay as they are. Once the page closes, the header SHALL read the same.
 
 #### Scenario: Header on a change's page
 - **GIVEN** the page for "add-data-worker" shows
 - **WHEN** the person looks at the header
-- **THEN** it reads "OpenSpec · Changes"
-- **AND** " · Changes" is muted
+- **THEN** it reads "OpenSpec Logbook", with no " · Changes" after it
 - **AND** the Refresh button is still at the end of the header
 
 #### Scenario: Leaving the page
 - **GIVEN** the page for "add-data-worker" shows
 - **WHEN** the person presses the back button
-- **THEN** the header no longer reads " · Changes"
+- **THEN** the header still reads "OpenSpec Logbook"
 
 ### Requirement: Change page title row
 A change's page SHALL show a title row directly under the header: a back button, then the change's name, in larger text than the names in the list. The name SHALL start right after the back button, where an active change's name starts in its row in the Changes view, and SHALL be shortened with an ellipsis when it is too long. The row SHALL show no task count.
