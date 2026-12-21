@@ -328,9 +328,11 @@ test('names the focused worktree on the main layout while its changes show: its 
   // The list of its changes follows, in the body.
   assert.ok(view.find({ testId: 'changes-row-add-view-switcher' })?.path.includes('/active-body/'))
 
-  // A workspace without a name of its own shows its branch; a newly focused one, its own name.
+  // A workspace without a name of its own shows its branch, which the facts under it don't name
+  // again; a newly focused one, its own name.
   await view.emit('workspace.changed', workspace('', 'aleksei/no-name'))
   assert.equal(nameText(), 'aleksei/no-name')
+  assert.equal(text(view, 'worktree-title-description')?.includes('Branch'), false, 'no branch under it')
   await view.emit('workspace.changed', workspace('main'))
   assert.equal(nameText(), 'main')
 
@@ -750,6 +752,28 @@ function failure(view: TestPanel) {
 }
 
 const denied = "EACCES: permission denied, scandir '/repo/openspec/changes'"
+
+test('keeps the time of the last sync that worked while reads fail, and moves it with the next that works', async () => {
+  await withHeartbeats(async (beat) => {
+    let fail = false
+    const view = await mountOnWorktree(() => {
+      if (fail) throw hostError('action_failed', denied)
+      return changesAnswer('add-data-worker')
+    })
+    await view.emit('workspace.changed', workspace('main'))
+    const synced = () => text(view, 'worktree-title-description')?.split(' · ').at(-1)
+    assert.equal(synced(), 'synced 12:00')
+    // A minute of heartbeats, every read failing.
+    fail = true
+    beat(60)
+    await view.settled()
+    assert.deepEqual([synced(), failure(view)?.[1]], ['synced 12:00', "Couldn't read changes"])
+    fail = false
+    await view.press({ role: 'button', label: 'Refresh' })
+    assert.deepEqual([synced(), failure(view)], ['synced 12:01', null])
+    await done(view)
+  })
+})
 
 test('warns "Couldn\'t read changes" with the reason above the last changes when a read fails, until one works', async () => {
   let fail = false
@@ -1202,6 +1226,20 @@ function bodyLines(view: TestPanel): string[] {
   const isBody: Matcher = ({ key = '' }) => ['active-body', 'archived-body', 'specs-body'].includes(key)
   return lines(chainTo(view.tree(), isBody)?.at(-1) ?? null)
 }
+
+test('counts the archived changes under the title once the archive is read, with the older ones the worker left out', async () => {
+  const view = await mountWithArchive(
+    changesAnswer('add-data-worker'),
+    archiveAnswer(['2026-12-17-tidy-up', '2026-12-16-add-notes'], 23),
+    { tab: 'active' }
+  )
+  const facts = () => text(view, 'worktree-title-description') ?? ''
+  assert.match(facts(), /^Branch aleksei\/show-actual-changes · 1 active · synced \d{2}:\d{2}$/, 'no archive count yet')
+  await showTab(view, 'archived')
+  await view.settled()
+  assert.match(facts(), /^Branch aleksei\/show-actual-changes · 1 active · 25 archived · synced \d{2}:\d{2}$/)
+  await done(view)
+})
 
 test('reads the archived changes at once from a press on "Archived", with "Reading archived changes" in place of the active ones until the answer', async () => {
   const archive = answersInTurn<ArchiveAnswer>()
