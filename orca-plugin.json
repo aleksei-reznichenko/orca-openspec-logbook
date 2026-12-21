@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "openspec-logbook",
   "name": "OpenSpec Logbook",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Follow OpenSpec work in Orca's right sidebar.",
   "license": "MIT",
   "repository": "https://github.com/aleksei-reznichenko/orca-openspec-logbook",
