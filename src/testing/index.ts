@@ -4,6 +4,7 @@ export {
   artifacts,
   change,
   group,
+  localDaysAgo,
   localTime,
   pinTimeZone,
   sixArchived,

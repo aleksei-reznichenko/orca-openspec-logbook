@@ -11,6 +11,7 @@ import {
   detailKeys,
   done,
   group,
+  localDaysAgo,
   mountWith,
   nodes,
   openArchived,
@@ -134,7 +135,7 @@ test("shows an active change's time spent, number of tasks, next task and progre
     {
       ...change('tidy-up', [group('1. Work', task('1.1', true), task('1.2', true))]),
       lastModified: daysAgo(8),
-      created: daysAgo(11).slice(0, 10),
+      created: localDaysAgo(11),
     },
     // Without either, a dash.
     { ...change('add-view-switcher'), lastModified: daysAgo(11) },

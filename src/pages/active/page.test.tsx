@@ -12,6 +12,7 @@ import {
   emptyState,
   group,
   listed,
+  localDaysAgo,
   look,
   mountWith,
   noActive,
@@ -45,7 +46,7 @@ test('sums up the listed changes under the tabs, active or archived, without a p
     { ...change('add-data-worker', [work(2, 4)]), lastModified: daysAgo(6), busyMs: 13 * 60_000 },
     { ...change('update-readme', [work(3, 0)]), lastModified: daysAgo(2), busyMs: 73 * 60_000 },
     // Without a log, not counted in the time spent.
-    { ...change('add-view-switcher'), lastModified: daysAgo(9), created: daysAgo(9).slice(0, 10) },
+    { ...change('add-view-switcher'), lastModified: daysAgo(9), created: localDaysAgo(9) },
     { ...change('tidy-up', [work(1, 0)]), lastModified: daysAgo(4), busyMs: 37_000 },
   ]
   const undated = archived('old-experiment', [work(0, 1)])
