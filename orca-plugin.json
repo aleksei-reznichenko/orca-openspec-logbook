@@ -14,7 +14,7 @@
     "panels": [
       {
         "id": "openspec",
-        "title": "OpenSpec",
+        "title": "OpenSpec Logbook",
         "icon": "layers",
         "entry": "src/panel.tsx",
         "ui": "components"

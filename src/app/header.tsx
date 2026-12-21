@@ -12,36 +12,24 @@ const loadNothing = () => Promise.resolve()
 const loadAfresh = () => readShown({ fresh: true })
 
 /**
- * The panel's header: its title, "OpenSpec", going on with a muted "·" and `section`, the name of the
- * page the pane shows, unless that is ''; then the buttons that switch the pane to the component
- * gallery and back, switch between the sample changes and the worktree's, and refresh them. The first
- * two are developer tools, drawn only while `pnpm run dev` runs (see `devTools`).
+ * The panel's header: its title, "OpenSpec Logbook", the same on every view; then the buttons that
+ * switch the pane to the component gallery and back, switch between the sample changes and the
+ * worktree's, and refresh them. The first two are developer tools, drawn only while `pnpm run dev`
+ * runs (see `devTools`).
  *
  * Key: `header`.
  */
-export function header(section: string): OrcaNode {
+export function header(): OrcaNode {
   const galleryShown = read(showGallery)
   const sampleShown = read(dataSource) === 'sample'
   const devToolsShown = read(devTools)
   return (
     <Row key="header" justify="between">
       {/* The title and the buttons keep their size when the row runs short of room. */}
-      {/* The title goes on with a muted "·" and the page shown, in the regular weight, 4px
-          apart; with no page to name, it reads "OpenSpec" alone. */}
-      <Box key="title" direction="row" align="center" gap="sm" shrink={false}>
+      <Box key="title" direction="row" align="center" shrink={false}>
         <Text size="xs" weight="semibold">
-          OpenSpec
+          OpenSpec Logbook
         </Text>
-        {section ? (
-          <Text key="title-dot" size="xs" muted>
-            ·
-          </Text>
-        ) : null}
-        {section ? (
-          <Text key="title-view" size="xs" muted>
-            {section}
-          </Text>
-        ) : null}
       </Box>
       <Box key="header-buttons" direction="row" align="center" gap="none" shrink={false}>
         {/* Switches the pane to the component gallery and back; filled while the gallery shows. */}

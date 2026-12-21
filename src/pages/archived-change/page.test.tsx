@@ -76,7 +76,7 @@ test("opens an archived change's page from its row, with its name alone in the t
     'the date from its name'
   )
   assert.ok(view.find({ testId: `change-page-groups-archive/${name}` }), 'its groups button')
-  assert.equal(view.find({ testId: 'title' })?.text, 'OpenSpec · Changes')
+  assert.equal(view.find({ testId: 'title' })?.text, 'OpenSpec Logbook')
   // Back to the list, with the archived changes still there.
   await view.press({ testId: 'change-page-back' })
   assert.ok(view.find({ testId: `changes-row-archive/${name}` }))

@@ -217,7 +217,7 @@ test('opens on the tab the person left showing, and on the active changes until 
 
 // The header on a change's page.
 
-test('reads "OpenSpec · Changes" in the header on a change\'s page, "· Changes" muted, thin and spaced', async () => {
+test('reads "OpenSpec Logbook" alone in the header on a change\'s page, as on the list', async () => {
   const view = await mountWith([worker(3)])
   // The title's texts, as [text, size, weight, muted].
   const title = () =>
@@ -230,23 +230,16 @@ test('reads "OpenSpec · Changes" in the header on a change\'s page, "· Changes
       .findAll({ type: 'IconButton' })
       .filter((button) => button.path.includes('/header-buttons/'))
       .map((button) => button.label)
-  // The list of the sample changes reads "OpenSpec · Sample".
-  const sample = [
-    ['OpenSpec', 'xs', 'semibold', false],
-    ['·', 'xs', undefined, true],
-    ['Sample', 'xs', undefined, true],
-  ]
-  assert.deepEqual(title(), sample, 'the list: "OpenSpec · Sample"')
+  // The list of the sample changes reads "OpenSpec Logbook", and nothing after it.
+  const sample = [['OpenSpec Logbook', 'xs', 'semibold', false]]
+  assert.deepEqual(title(), sample, 'the list: "OpenSpec Logbook"')
 
   await openPage(view, 'add-data-worker')
-  // "·" and "Changes" are texts of their own, muted and in the regular weight, 4px apart.
-  assert.deepEqual(title(), [
-    ['OpenSpec', 'xs', 'semibold', false],
-    ['·', 'xs', undefined, true],
-    ['Changes', 'xs', undefined, true],
-  ])
-  assert.equal(view.find({ testId: 'title' })?.props.gap, 'sm')
-  assert.equal(view.find({ testId: 'title' })?.text, 'OpenSpec · Changes')
+  // The same title, with no "·" or "Changes" after it.
+  assert.deepEqual(title(), sample)
+  assert.equal(view.find({ testId: 'title' })?.text, 'OpenSpec Logbook')
+  assert.equal(view.find({ testId: 'title-dot' }), null)
+  assert.equal(view.find({ testId: 'title-view' }), null)
   assert.deepEqual(
     headerButtons(),
     ['Show component gallery', "Show this worktree's changes", 'Refresh'],
@@ -254,6 +247,6 @@ test('reads "OpenSpec · Changes" in the header on a change\'s page, "· Changes
   )
 
   await view.press({ testId: 'change-page-back' })
-  assert.deepEqual(title(), sample, 'and "OpenSpec · Sample" again')
+  assert.deepEqual(title(), sample, 'and "OpenSpec Logbook" again')
   await done(view)
 })
