@@ -71,12 +71,12 @@ While the data switch shows, the panel SHALL show the sample changes until the p
 - **THEN** the Changes view shows the focused worktree's changes
 
 ### Requirement: Marking the sample changes
-While the sample changes show and no change's page is open, the header SHALL read "OpenSpec · Sample", with " · Sample" muted, and a title row under the header SHALL read "Sample changes" in place of the focused worktree's name. Neither SHALL show while the worktree's changes show.
+While the sample changes show and no change's page is open, a title row under the header SHALL read "Sample changes" in place of the focused worktree's name. The header SHALL read "OpenSpec Logbook" alone, as it does while the worktree's changes show. The "Sample changes" row SHALL NOT show while the worktree's changes show.
 
 #### Scenario: Sample changes showing
 - **GIVEN** the sample changes show
 - **WHEN** the person looks at the top of the panel
-- **THEN** the header reads "OpenSpec · Sample", with " · Sample" muted
+- **THEN** the header reads "OpenSpec Logbook", with no " · Sample" after it
 - **AND** the row under the header reads "Sample changes", above the tabs
 
 #### Scenario: A worktree focused
@@ -88,7 +88,8 @@ While the sample changes show and no change's page is open, the header SHALL rea
 #### Scenario: The worktree's changes showing
 - **GIVEN** the sample changes show
 - **WHEN** the person switches to the worktree's changes
-- **THEN** neither " · Sample" nor "Sample changes" shows
+- **THEN** "Sample changes" no longer shows
+- **AND** the header still reads "OpenSpec Logbook"
 
 ### Requirement: Reading the worktree's changes
 While the worktree's changes show, the Active tab SHALL list one change per folder in the focused worktree's `openspec/changes` folder, leaving out `archive`, each named after its folder. A change's task counts, groups and tasks SHALL come from its `tasks.md`, and its artifacts' states from which of its files exist, matching what `openspec list` and `openspec status` report for the spec-driven schema.
