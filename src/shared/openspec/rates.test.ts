@@ -2,10 +2,9 @@ import { assert, test } from 'orca/testing'
 import { costOf } from './rates'
 
 test('prices every kind of token at the rates of its model', () => {
-  const cost = costOf([
-    { model: 'claude-opus-5-5', in: 1_000_000, out: 1_000_000, read: 1_000_000, w5m: 1_000_000, w1h: 1_000_000 },
-  ])
-  assert.equal(cost, 4 + 20 + 0.2 + 5 + 8)
+  const million = { in: 1_000_000, out: 1_000_000, read: 1_000_000, w5m: 1_000_000, w1h: 1_000_000 }
+  assert.equal(costOf([{ model: 'claude-opus-5-5', ...million }]), 4 + 20 + 0.2 + 5 + 8)
+  assert.equal(costOf([{ model: 'claude-opus-5-6', ...million }]), 4 + 20 + 0.2 + 5 + 8)
 })
 
 test('adds up rows of different models', () => {

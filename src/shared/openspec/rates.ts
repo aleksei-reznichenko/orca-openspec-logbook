@@ -12,8 +12,10 @@
  * "cost-state": `modelUsage.<model>` holds the session's `inputTokens`, `outputTokens`,
  * `cacheReadInputTokens`, `cacheCreationEphemeral5mInputTokens` and `cacheCreationEphemeral1hInputTokens`,
  * and their `costUSD`. A row is confirmed when those five totals at its rates give that `costUSD` to the
- * cent, in a session without web searches. Both rows were on 2026-12-19, in every finished session here that
- * used the model. Requests in fast mode have no row: no session has confirmed their price.
+ * cent, in a session without web searches. Fable 5.2 and Opus 5.5 were on 2026-12-19, in every finished
+ * session here that used the model, and Opus 5.6 on 2026-12-21, in the one there was. That one wrote nothing to
+ * the 5-minute cache, so the price of that is only the published one. Requests in fast mode have no row: no
+ * session has confirmed their price.
  */
 
 /** A model's prices: dollars per million tokens of each kind. */
@@ -22,6 +24,7 @@ export type Rate = { in: number; out: number; read: number; w5m: number; w1h: nu
 export const rates: Readonly<Record<string, Rate>> = {
   'claude-fable-5-2': { in: 8, out: 40, read: 0.2, w5m: 10, w1h: 16 },
   'claude-opus-5-5': { in: 4, out: 20, read: 0.2, w5m: 5, w1h: 8 },
+  'claude-opus-5-6': { in: 4, out: 20, read: 0.2, w5m: 5, w1h: 8 },
 }
 
 /** What a priced row holds: its model, whether it ran in fast mode, and its tokens by kind. */
