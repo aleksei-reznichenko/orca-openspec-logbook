@@ -2,21 +2,24 @@
 // Code does, with an event as JSON on stdin, in a scratch worktree with a transcript that the test writes,
 // and checks the events that the hook logs for the change and what they say the session spent.
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
+import { execFile, spawn, spawnSync } from 'node:child_process'
 import {
   appendFileSync,
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -752,9 +755,10 @@ test("keeps its state out of a Git repository that ignores nothing, and the chan
   const untracked = worktree.git('status', '--porcelain', '--untracked-files=all').split('\n').filter(Boolean)
   assert.ok(untracked.includes('?? openspec/changes/demo/timing.jsonl'))
   assert.deepEqual(
-    untracked.filter((line) => line.includes('.orca')),
+    untracked.filter((line) => line.includes('openspec/.local')),
     []
   )
+  assert.deepEqual([worktree.has('openspec/.local/timing/state.json'), worktree.has('.orca')], [true, false])
 })
 
 test("gives a state folder made before its .gitignore, and leaves one that's there as it is", () => {
@@ -767,6 +771,101 @@ test("gives a state folder made before its .gitignore, and leaves one that's the
   worktree.ignored('state.json\n')
   worktree.hook('PostToolUse', { tool_name: 'Bash' })
   assert.equal(worktree.ignored(), 'state.json\n')
+})
+
+test('moves explore time that waited for its change under an earlier version into the log of that change', () => {
+  const worktree = scratchWorktree('update-explore', { change: null })
+  worktree.typed('<command-name>/openspec-explore</command-name>')
+  worktree.hook('UserPromptSubmit', { prompt: '/openspec-explore' })
+  worktree.wait(10_000)
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  worktree.earlier()
+  worktree.typed('capture it')
+  worktree.hook('UserPromptSubmit', { prompt: 'capture it' })
+  worktree.newChange('captured')
+  worktree.answer({ id: 'r2', calls: { a: 'Write' } })
+  worktree.hook('PostToolUse', { tool_name: 'Write', tool_use_id: 'a' })
+  assert.equal(worktree.events('captured'), 'prompt phase:explore stop prompt artifact')
+  const stop = worktree.log('captured')[2]
+  near(stop.ms, 10_000)
+  assert.deepEqual(stop.use, [request])
+})
+
+test('logs the stop of a turn that started under an earlier version, with what it spent since its last line', () => {
+  const worktree = scratchWorktree('update-turn')
+  worktree.file('tasks.md', '- [ ] 1.1 One\n')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.wait(10_000)
+  worktree.answer({ id: 'r1', calls: { a: 'Edit' } })
+  worktree.file('tasks.md', '- [x] 1.1 One\n')
+  worktree.hook('PostToolUse', { tool_name: 'Edit', tool_use_id: 'a' })
+  worktree.result('a')
+  worktree.earlier()
+  worktree.wait(20_000)
+  worktree.answer({ id: 'r2' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(), 'prompt phase:apply task stop')
+  const stop = worktree.log().at(-1)
+  near(stop.ms, 20_000)
+  assert.deepEqual(stop.use, [request])
+})
+
+test("leaves Orca's files in .orca/ as they are when it takes over those of an earlier version", () => {
+  const worktree = scratchWorktree('update-orca')
+  const others = { 'dev-tools': 'on\n' }
+  worktree.hook('PostToolUse', { tool_name: 'Bash' })
+  worktree.earlier(others)
+  worktree.hook('PostToolUse', { tool_name: 'Bash' })
+  assert.deepEqual(worktree.files('.orca'), others)
+})
+
+test('removes .orca/ when it held nothing but the files of an earlier version', () => {
+  const worktree = scratchWorktree('update-alone')
+  worktree.hook('PostToolUse', { tool_name: 'Bash' })
+  worktree.earlier()
+  worktree.hook('PostToolUse', { tool_name: 'Bash' })
+  assert.deepEqual([worktree.has('openspec/.local/timing/state.json'), worktree.has('.orca')], [true, false])
+})
+
+test("logs the work where the files of an earlier version can't be moved, and leaves them as they are", () => {
+  const worktree = scratchWorktree('update-stuck')
+  const turn = () => {
+    worktree.typed(applyEntry)
+    worktree.hook('UserPromptSubmit', { prompt: apply })
+    worktree.wait(10_000)
+    worktree.answer({ id: worktree.now() })
+    worktree.hook('Stop')
+  }
+  turn()
+  worktree.earlier()
+  const before = worktree.files('.orca')
+  worktree.stuck(turn)
+  assert.deepEqual(worktree.files('.orca'), before)
+  assert.equal(worktree.events(), 'prompt phase:apply stop prompt phase:apply stop')
+  const stop = worktree.log().at(-1)
+  near(stop.ms, 10_000)
+  assert.deepEqual(stop.use, [request])
+})
+
+test('keeps the state of an earlier version when several runs find it at once, as after calls made together', async () => {
+  const worktree = scratchWorktree('update-at-once')
+  const calls = { a: 'Bash', b: 'Bash', c: 'Bash', d: 'Bash', e: 'Bash', f: 'Bash' }
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.answer({ id: 'r1', calls })
+  worktree.earlier()
+  await worktree.hooksAtOnce(
+    'PostToolUse',
+    Object.entries(calls).map(([id, tool]) => ({ tool_name: tool, tool_use_id: id }))
+  )
+  for (const id of Object.keys(calls)) worktree.result(id)
+  worktree.answer({ id: 'r2' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(), 'prompt phase:apply stop')
+  assert.equal(worktree.log().at(-1).use[0].req, 2)
+  assert.equal(worktree.has('.orca'), false)
 })
 
 test('writes nothing in a project without OpenSpec', () => {
@@ -794,7 +893,7 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
   assert.ok(!existsSync(root), `two tests use the scratch worktree "${name}"`)
   const changesDir = join(root, 'openspec', 'changes')
   const transcriptPath = join(root, 'transcript.jsonl')
-  const stateDir = join(root, '.orca', 'openspec-timing')
+  const stateDir = join(root, 'openspec', '.local', 'timing')
   const errorsPath = join(stateDir, 'errors.log')
   let ahead = 0
   const now = () => new Date(Date.now() + ahead).toISOString()
@@ -824,6 +923,17 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
       .filter(Boolean)
       .map((line) => JSON.parse(line))
   }
+  // What Claude Code gives the hook on an event.
+  const given = (event, fields) => ({
+    input: JSON.stringify({
+      session_id: session,
+      transcript_path: transcriptPath,
+      cwd: root,
+      hook_event_name: event,
+      ...fields,
+    }),
+    env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+  })
   const logged = () => (existsSync(errorsPath) ? readFileSync(errorsPath, 'utf8').split('\n').filter(Boolean) : [])
   mkdirSync(changesDir, { recursive: true })
   if (change) newChange(change)
@@ -836,19 +946,28 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
     hook(event, fields = {}, args = []) {
       const moved = ahead > 0 ? ['--import', clock(ahead)] : []
       const result = spawnSync(process.execPath, [...moved, hookPath, ...args], {
-        input: JSON.stringify({
-          session_id: session,
-          transcript_path: transcriptPath,
-          cwd: root,
-          hook_event_name: event,
-          ...fields,
-        }),
-        env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+        ...given(event, fields),
         encoding: 'utf8',
       })
       assert.equal(result.status, 0, result.stderr)
       assert.equal(result.stdout + result.stderr, '')
       if (!errors) assert.deepEqual(logged(), [])
+    },
+    /**
+     * Runs the hook on an event once for each of `runs`, the runs' fields, all at once, and checks that none
+     * logged an error. A run that renames a folder does so a second on, when all of them have looked for it.
+     */
+    async hooksAtOnce(event, runs) {
+      const args = ['--import', renamesAt(Date.now() + 1000), hookPath]
+      const results = runs.map((fields) => {
+        const { input, env } = given(event, fields)
+        return new Promise((resolve) => {
+          const done = (error, stdout, stderr) => resolve([error, stdout + stderr])
+          execFile(process.execPath, args, { env }, done).stdin.end(input)
+        })
+      })
+      for (const result of await Promise.all(results)) assert.deepEqual(result, [null, ''])
+      assert.deepEqual(logged(), [])
     },
     /** The lines of errors.log. */
     errors: logged,
@@ -857,6 +976,33 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
       const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
       assert.equal(result.status, 0, result.stderr)
       return result.stdout
+    },
+    /** Whether the worktree has a file or a folder at `path`. */
+    has: (path) => existsSync(join(root, path)),
+    /** The files in a folder of the worktree and in its subfolders, as { path: text }. */
+    files(folder) {
+      const dir = join(root, folder)
+      const paths = readdirSync(dir, { recursive: true }).filter((path) => statSync(join(dir, path)).isFile())
+      return Object.fromEntries(paths.map((path) => [path, readFileSync(join(dir, path), 'utf8')]))
+    },
+    /**
+     * Puts the hook's files where an earlier version kept them, in .orca/, as if that one had run until now,
+     * next to `others`, files of Orca's as { name: text }.
+     */
+    earlier(others = {}) {
+      mkdirSync(join(root, '.orca'))
+      renameSync(stateDir, join(root, '.orca', 'openspec-timing'))
+      rmdirSync(dirname(stateDir))
+      for (const [name, text] of Object.entries(others)) writeFileSync(join(root, '.orca', name), text)
+    },
+    /** Runs `fn` while nothing in .orca/ can be moved. */
+    stuck(fn) {
+      chmodSync(join(root, '.orca'), 0o555)
+      try {
+        fn()
+      } finally {
+        chmodSync(join(root, '.orca'), 0o755)
+      }
     },
     /** The state folder's .gitignore, after writing `text` to it, or removing it with null, where given. */
     ignored(text) {
@@ -956,5 +1102,18 @@ globalThis.Date = class extends Real {
   constructor(...args) { super(...(args.length > 0 ? args : [Real.now() + ${ahead}])) }
   static now() { return Real.now() + ${ahead} }
 }`
+  return `data:text/javascript,${encodeURIComponent(code)}`
+}
+
+/** A module for the hook to load first that has it wait until `at`, in ms, before it renames anything. */
+function renamesAt(at) {
+  const code = `import fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+const { renameSync } = fs
+fs.renameSync = (...args) => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ${at} - Date.now()))
+  renameSync(...args)
+}
+syncBuiltinESMExports()`
   return `data:text/javascript,${encodeURIComponent(code)}`
 }

@@ -42,7 +42,7 @@ The hooks are a Claude Code plugin of their own, `openspec-timing`, which this r
 /plugin install openspec-timing --marketplace arigalil/orca-openspec-logbook
 ```
 
-Then run `/reload-plugins`, or start a new session. The plugin logs every project that has an `openspec/changes/` folder and writes nothing in the others. Commit each change's `timing.jsonl` along with the change. Archiving moves the log with it.
+Then run `/reload-plugins`, or start a new session. The plugin logs every project that has an `openspec/changes/` folder and writes nothing in the others. Commit each change's `timing.jsonl` along with the change. Archiving moves the log with it. The plugin keeps its own files in `openspec/.local/timing/`, which Git ignores.
 
 Claude Code doesn't update the plugin by itself, unless you turn on auto-update for the `openspec-logbook` marketplace in `/plugin`. To update it from a terminal, refresh the marketplace first, then start a new session:
 
