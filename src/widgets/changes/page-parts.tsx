@@ -42,7 +42,7 @@ function synced(archived: boolean): string | undefined {
 
 /**
  * The title row of the page of the change keyed `key` (see `changeKey`), which takes the main title's
- * place under the header: a back button at the left edge, and right after it the change's name in `md`
+ * place in the header: a back button at the left edge, and right after it the change's name in `md`
  * text, 16px, the largest Orca's Text has and two sizes up from the list's 12px names, shortened
  * with an ellipsis when it is too long, on one line, and right after it the page's kind in a badge,
  * "Active" or "Archived" (see `badgedTitle`), and under them a muted line of facts about the change
@@ -53,7 +53,7 @@ function synced(archived: boolean): string | undefined {
  *
  * The button that expands or collapses the change's task groups ends the strip of its artifacts (see
  * `artifactStrip`). Only a change without artifacts, which has no strip, has it here, at the row's
- * right end.
+ * right end, and so right before the header's buttons.
  *
  * The back button and the name share a box with no gap, as a change's details button and name do
  * in the list's rows. The back button takes the 24px the details button takes there, so the name

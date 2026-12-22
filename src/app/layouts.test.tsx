@@ -1,8 +1,8 @@
-// The layouts the pages show in (src/app/layouts.tsx), in the mounted panel: the tabs under the title row,
-// and the header on a change's page.
+// The layouts the pages show in (src/app/layouts.tsx), in the mounted panel: the tabs under the header, and
+// the header on a change's page.
 
 import type { TreeSnapshot } from 'orca/testing'
-import { assert, test } from 'orca/testing'
+import { assert, mockHost, test } from 'orca/testing'
 import { sampleArchivedChanges } from '../entities/change'
 import {
   boxes,
@@ -69,13 +69,13 @@ test('names the Active tab after its state, which a press on the tab while it sh
   await done(view)
 })
 
-test("draws the tabs as it draws a change's artifacts, right under the title row", async () => {
+test("draws the tabs as it draws a change's artifacts, right under the header", async () => {
   // With a timing log, so the change's Spent is enabled, as the panel's own tabs are.
   const view = await mountWith([{ ...worker(), busyMs: 60_000 }])
   const node = (key: string) => nodes(view).find((item) => item.key === key)
   assert.deepEqual(
     boxes(nodes(view)[0]?.children).map((child) => child.key),
-    ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body']
+    ['header', 'tabs', 'changes-dashboard', 'active-body']
   )
   /**
    * A tab's look, but for its largest width, its share of the row, which depends on how many tabs there are,
@@ -217,36 +217,68 @@ test('opens on the tab the person left showing, and on the active changes until 
 
 // The header on a change's page.
 
-test('reads "OpenSpec Logbook" alone in the header on a change\'s page, as on the list', async () => {
-  const view = await mountWith([worker(3)])
-  // The title's texts, as [text, size, weight, muted].
-  const title = () =>
-    view
-      .findAll({ type: 'Text' })
-      .filter((item) => item.path.includes('/header/title/'))
-      .map((item) => [item.text, item.props.size, item.props.weight, item.props.muted ?? false])
-  const headerButtons = () =>
-    view
-      .findAll({ type: 'IconButton' })
-      .filter((button) => button.path.includes('/header-buttons/'))
-      .map((button) => button.label)
-  // The list of the sample changes reads "OpenSpec Logbook", and nothing after it.
-  const sample = [['OpenSpec Logbook', 'xs', 'semibold', false]]
-  assert.deepEqual(title(), sample, 'the list: "OpenSpec Logbook"')
+test("shows a change's title row in the header while its page shows, in place of the worktree's, with the buttons as they were", async () => {
+  const host = mockHost({ requests: { 'openspec.changes': { kind: 'changes', changes: [worker()] } } })
+  const view = await mountPanel({ host, persisted: { plugin: { dataSource: 'worktree' } } })
+  const main = { workspaceId: 'workspace-main', branch: 'main', displayName: 'main', terminals: [] }
+  await view.emit('workspace.changed', { context: main })
+  const inHeader = (type: 'Text' | 'Badge' | 'IconButton') =>
+    view.findAll({ type }).filter((item) => item.path.includes('/header/'))
+  /** The names in the header, in the title's 16px, and its badges. */
+  const title = () => [
+    inHeader('Text')
+      .filter((item) => item.props.size === 'md')
+      .map((item) => item.text),
+    inHeader('Badge').map((item) => item.text),
+  ]
+  /** The header's own buttons, as drawn. */
+  const buttons = () => nodes(view).find((node) => node.key === 'header-buttons')
+  const before = buttons()
+  assert.deepEqual(title(), [['main'], ['Workspace']])
 
   await openPage(view, 'add-data-worker')
-  // The same title, with no "·" or "Changes" after it.
-  assert.deepEqual(title(), sample)
-  assert.equal(view.find({ testId: 'title' })?.text, 'OpenSpec Logbook')
-  assert.equal(view.find({ testId: 'title-dot' }), null)
-  assert.equal(view.find({ testId: 'title-view' }), null)
+  assert.deepEqual(title(), [['add-data-worker'], ['Active']], 'the change alone, not the worktree')
+  assert.deepEqual(buttons(), before)
   assert.deepEqual(
-    headerButtons(),
-    ['Show component gallery', "Show this worktree's changes", 'Refresh'],
-    'the buttons stay as they are'
+    inHeader('IconButton').map((button) => button.label),
+    ['Back to Changes', 'Show component gallery', 'Show sample changes', 'Refresh'],
+    'the back button first, and Refresh still last'
   )
 
-  await view.press({ testId: 'change-page-back' })
-  assert.deepEqual(title(), sample, 'and "OpenSpec Logbook" again')
+  await goBack(view)
+  assert.deepEqual([title(), buttons()], [[['main'], ['Workspace']], before], 'the worktree again')
+  await done(view)
+})
+
+test("ends the title row of a change without artifacts with its groups button, right before the header's buttons", async () => {
+  const research = change('try-research', [group('Tasks', task('1', true), task('2', false))])
+  const view = await mountWith([{ ...research, artifacts: [] }, worker()])
+  /** The buttons in the header, in order: those with a key by it, and Refresh by its name. */
+  const buttons = () =>
+    view
+      .findAll({ type: 'IconButton' })
+      .filter((button) => button.path.includes('/header/'))
+      .map((button) => button.key ?? button.label)
+  await openPage(view, 'try-research')
+  assert.deepEqual(buttons(), [
+    'change-page-back',
+    'change-page-groups-try-research',
+    'gallery-switch',
+    'data-switch',
+    'Refresh',
+  ])
+  // Each on the name's line, at the top of its row, not in the middle of the height the facts add.
+  const rows = nodes(view).filter((node) => node.key === 'header' || node.key === 'change-page-title')
+  assert.deepEqual(
+    rows.map((row) => [row.key, row.props?.align]),
+    [
+      ['header', 'start'],
+      ['change-page-title', 'start'],
+    ]
+  )
+  // With artifacts, the button ends their strip instead.
+  await goBack(view)
+  await openPage(view, 'add-data-worker')
+  assert.deepEqual(buttons(), ['change-page-back', 'gallery-switch', 'data-switch', 'Refresh'])
   await done(view)
 })

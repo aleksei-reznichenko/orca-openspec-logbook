@@ -70,7 +70,6 @@ test("opens an archived change's page from its row, with its name alone in the t
   // "Details on the page": as an active change's, every group collapsed as every task is checked.
   assert.deepEqual(rootKeys(view), [
     'header',
-    'change-page-title',
     'change-page-dashboard',
     `change-page-artifacts-archive/${name}`,
     'change-page-body',
@@ -87,7 +86,6 @@ test("opens an archived change's page from its row, with its name alone in the t
     'the date from its name'
   )
   assert.ok(view.find({ testId: `change-page-groups-archive/${name}` }), 'its groups button')
-  assert.equal(view.find({ testId: 'title' })?.text, 'OpenSpec Logbook')
   // Back to the list, with the archived changes still there.
   await view.press({ testId: 'change-page-back' })
   assert.ok(view.find({ testId: `changes-row-archive/${name}` }))
@@ -243,11 +241,7 @@ test('keeps the page with a "No longer in the archive" warning when a reload no 
   await openArchived(view, name)
 
   await reload(view, active, [])
-  assert.deepEqual(
-    rootKeys(view),
-    ['header', 'change-page-title', 'change-page-body'],
-    'the page stays, without dashboard or artifacts'
-  )
+  assert.deepEqual(rootKeys(view), ['header', 'change-page-body'], 'the page stays, without dashboard or artifacts')
   assert.deepEqual(
     titleTexts(view).map(([words]) => words),
     ['show-actual-changes'],

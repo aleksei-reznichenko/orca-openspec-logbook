@@ -71,7 +71,7 @@ function endsHeaderRow(tree: Drawn, matches: Matcher): boolean {
   return row.children?.at(-1) === chain[chain.indexOf(row) + 1]
 }
 
-test('pins the header, with its title, and the title row, the tabs and the dashboard under it above the scrolling body', async () => {
+test('pins the header, with the title row in it, and the tabs and the dashboard under it above the scrolling body', async () => {
   const view = await mountPanel()
   const chain = chainTo(view.tree(), isHeader)
   assert.ok(chain, 'the header is drawn')
@@ -79,9 +79,9 @@ test('pins the header, with its title, and the title row, the tabs and the dashb
     element?.children?.map((child) => (typeof child === 'object' ? child?.key : child))
 
   // The root fills the panel, so the body, not Orca's container, is what scrolls. It holds the
-  // header, the sample changes' title row, the tabs, the dashboard and the body; there is no footer.
+  // header, the tabs, the dashboard and the body; there is no footer.
   assert.equal(chain[0].props?.height, '100%')
-  assert.deepEqual(keys(chain[0]), ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body'])
+  assert.deepEqual(keys(chain[0]), ['header', 'tabs', 'changes-dashboard', 'active-body'])
   assert.equal(view.find({ testId: 'footer' }), null, 'no footer')
   // Any of those rows inside anything that scrolls would scroll out of view with it.
   const pinned = ['worktree-title', 'tabs', 'changes-dashboard'].flatMap(
@@ -93,17 +93,18 @@ test('pins the header, with its title, and the title row, the tabs and the dashb
     []
   )
   assert.equal(view.find({ testId: 'active-body' })?.props.scroll, 'y')
-  // The header holds the title and, at the other end, its icon buttons.
-  assert.deepEqual(keys(chain.at(-1)), ['title', 'header-buttons'])
-  assert.equal(chain.at(-1)?.props?.justify, 'between')
-  const title = view.findAll({ type: 'Text' }).filter((text) => text.path.includes('/header/title/'))
+  // The header holds the sample changes' title row, in the room its icon buttons leave, and the buttons,
+  // which keep their size at the end of the title's first line, not in the middle of its height.
+  const header = chain.at(-1)
+  assert.deepEqual([header?.type, header?.props?.align, header?.props?.gap], ['Row', 'start', 'sm'])
   assert.deepEqual(
-    title.map((text) => [text.text, text.props.size, text.props.weight, text.props.muted]),
-    [['OpenSpec Logbook', 'xs', 'semibold', undefined]],
-    'the 12px title alone, with the sample changes showing'
+    boxes(header?.children).map((box) => [box.key, box.props?.grow, box.props?.width, box.props?.shrink]),
+    [
+      ['header-title', true, 0, undefined],
+      ['header-buttons', undefined, undefined, false],
+    ]
   )
-  assert.equal(view.find({ testId: 'title-dot' }), null)
-  assert.equal(view.find({ testId: 'title-view' }), null)
+  assert.deepEqual(keys(boxes(header?.children)[0]), ['worktree-title'])
   assert.equal(
     view.findAll({ type: 'Separator' }).filter((line) => line.path.includes('/header/')).length,
     0,
@@ -239,7 +240,6 @@ test("draws the component gallery over a change's page and back", async () => {
   const view = await mountPanel()
   set(panelData, { changes: [summary('add-view-switcher', 2, 8)], archive: [] })
   await view.settled()
-  const titleText = () => view.find({ testId: 'title' })?.text
 
   // Hiding the gallery returns to the page it was drawn over.
   await view.press({ testId: 'changes-open-add-view-switcher' })
@@ -247,11 +247,9 @@ test("draws the component gallery over a change's page and back", async () => {
   await view.press({ testId: 'gallery-switch' })
   assert.ok(view.find({ testId: 'gallery' }), 'the gallery shows')
   assert.equal(view.find({ testId: 'change-page-title' }), null, 'over the page')
-  assert.equal(titleText(), 'OpenSpec Logbook', 'the name alone while the gallery shows')
   await view.press({ testId: 'gallery-switch' })
   assert.equal(view.find({ testId: 'gallery' }), null)
   assert.equal(pageTitle(view), 'add-view-switcher Active', 'back on the page')
-  assert.equal(titleText(), 'OpenSpec Logbook')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -270,7 +268,7 @@ function rootKeys(view: TestPanel) {
     : []
 }
 
-test('names the focused worktree on the main layout while its changes show: its name in the title row above the tabs, the header unchanged', async () => {
+test('names the focused worktree in the header while its changes show, above the tabs, and nothing while no worktree is known', async () => {
   const view = await mountOnWorktree({
     kind: 'changes',
     changes: [summary('add-view-switcher', 2, 8), summary('update-readme', 0, 2)],
@@ -278,27 +276,24 @@ test('names the focused worktree on the main layout while its changes show: its 
   const title = () => view.find({ testId: 'worktree-title' })
   const name = () => view.findAll({ type: 'Text' }).find((text) => text.path.includes('/worktree-title/'))
   const nameText = () => (title() ? name()?.text : null)
-  const header = () => view.find({ testId: 'title' })?.text
-  const withTitle = ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body']
-  const withoutTitle = ['header', 'tabs', 'changes-dashboard', 'active-body']
+  // The panel's rows are the same with a title or without: the tabs come right under the header either way.
+  const rows = ['header', 'tabs', 'changes-dashboard', 'active-body']
 
-  // Until Orca names the focused workspace: no title row, so the tabs come right under the header, and
-  // "OpenSpec Logbook" in it, as on every view. The button that expands the changes ends the tabs all the same.
-  assert.deepEqual([title(), header(), rootKeys(view)], [null, 'OpenSpec Logbook', withoutTitle])
+  // Until Orca names the focused workspace: no title row. The button that expands the changes ends the tabs
+  // all the same.
+  assert.deepEqual([title(), rootKeys(view)], [null, rows])
   assert.ok(view.find({ testId: 'changes-toggle' })?.path.includes('/tabs/'))
 
-  // Then the worktree's name takes the title row under the header, as a change's name does: pinned
-  // with it, 8px apart, above the tabs, the dashboard and the scrolling body. The header stays as it is.
+  // Then the worktree's name starts the header, as a change's name does on its page: pinned with it above
+  // the tabs, the dashboard and the scrolling body.
   await view.emit('workspace.changed', workspace('open-change-view'))
-  assert.deepEqual([header(), rootKeys(view)], ['OpenSpec Logbook', withTitle])
+  assert.deepEqual([title()?.path.includes('/header/'), rootKeys(view)], [true, rows])
   // 16px, the full text colour and shortened to fit.
   assert.deepEqual(
     [name()?.text, name()?.props.size, name()?.props.weight, name()?.props.muted ?? false, name()?.props.truncate],
     ['open-change-view', 'md', undefined, false, true]
   )
-  const row = (view.tree() as TreeSnapshot).children?.find(
-    (child) => typeof child === 'object' && child?.key === 'worktree-title'
-  ) as TreeSnapshot | undefined
+  const row = chainTo(view.tree(), (element) => element.key === 'worktree-title')?.at(-1)
   // On one line: the name, then the page's kind in a badge that keeps its size; under them, with no
   // gap, a muted 12px line of facts: the branch, as the title shows the worktree's own name, how many
   // changes are active, and when they were last synced. The archive isn't read yet: no count.
@@ -336,20 +331,20 @@ test('names the focused worktree on the main layout while its changes show: its 
   await view.emit('workspace.changed', workspace('main'))
   assert.equal(nameText(), 'main')
 
-  // Not on a change's page, which has the change's name for its title, and not under the component
-  // gallery; the header reads the same on both.
+  // Not on a change's page, which has the change's name for its title, and not over the component
+  // gallery, which has none.
   await view.press({ testId: 'changes-open-add-view-switcher' })
-  assert.deepEqual([title(), header()], [null, 'OpenSpec Logbook'])
+  assert.deepEqual([title(), pageTitle(view)], [null, 'add-view-switcher Active'])
   await view.press({ testId: 'change-page-back' })
-  assert.deepEqual([nameText(), header()], ['main', 'OpenSpec Logbook'])
+  assert.equal(nameText(), 'main')
   await view.press({ testId: 'gallery-switch' })
-  assert.deepEqual([title(), header()], [null, 'OpenSpec Logbook'])
+  assert.equal(title(), null)
   await view.press({ testId: 'gallery-switch' })
-  assert.deepEqual([nameText(), header()], ['main', 'OpenSpec Logbook'])
+  assert.equal(nameText(), 'main')
 
   // With no workspace focused, the title row goes.
   await view.emit('workspace.changed', { context: null })
-  assert.deepEqual([title(), header(), rootKeys(view)], [null, 'OpenSpec Logbook', withoutTitle])
+  assert.deepEqual([title(), rootKeys(view)], [null, rows])
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -432,13 +427,6 @@ function dataSwitch(view: TestPanel) {
 
 const offersWorktree = ['database', 'xs', 'ghost', "Show this worktree's changes", undefined]
 const offersSample = ['database', 'xs', 'solid', 'Show sample changes', undefined]
-
-/** The header title's texts, as [text, muted]. */
-const headerTitle = (view: TestPanel) =>
-  view
-    .findAll({ type: 'Text' })
-    .filter((text) => text.path.includes('/header/title/'))
-    .map((text) => [text.text, text.props.muted ?? false])
 
 test('puts the data switch right before Refresh, or before the spinner that takes its place', async () => {
   const view = await mountPanel()
@@ -606,17 +594,71 @@ test("keeps each set of changes' page through the data switch, showing the other
   await view.unmount()
 })
 
-test('marks the sample changes with "Sample changes" above the tabs, focused worktree or not, the header reading "OpenSpec Logbook" alone', async () => {
+test("shows the plugin's name only as the sample project's: nowhere on the worktree's changes, a change's page or the component gallery", async () => {
+  const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
+  const view = await mountPanel({ host })
+  await view.emit('workspace.changed', workspace('main'))
+  /** How often the name is drawn, in any text, name or tooltip. */
+  const names = () => JSON.stringify(view.tree()).split('OpenSpec Logbook').length - 1
+  assert.equal(names(), 1, 'over the sample changes, once')
+  // Each view, as [what only it draws, the press that leads to it from the one before].
+  const views = [
+    ['changes-row-show-actual-changes', 'data-switch'],
+    ['change-page-title', 'changes-open-show-actual-changes'],
+    ['gallery', 'gallery-switch'],
+  ] as const
+  for (const [shown, press] of views) {
+    await view.press({ testId: press })
+    assert.ok(view.find({ testId: shown }), shown)
+    assert.equal(names(), 0, shown)
+  }
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})
+
+test("holds the header's buttons alone where there is no title, in the place they have beside one: until a worktree is named, and over the component gallery", async () => {
+  const view = await mountOnWorktree(changesAnswer('add-view-switcher'))
+  /** The header: the keys of what its title's box holds, how it and its two boxes are laid out, and its buttons. */
+  const header = () => {
+    const row = chainTo(view.tree(), isHeader)?.at(-1)
+    const [title, buttons] = boxes(row?.children)
+    return {
+      title: boxes(title?.children).map((child) => child.key),
+      layout: [row?.props, title?.props, buttons?.props],
+      buttons: headerButtons(view),
+    }
+  }
+
+  // Until Orca names the focused workspace.
+  const alone = header()
+  assert.deepEqual([alone.title, alone.buttons], [[], ['gallery-switch', 'data-switch', 'refresh-slot']])
+  assert.ok(endsHeaderRow(view.tree(), isRefreshButton))
+  assert.deepEqual(rootKeys(view), ['header', 'tabs', 'changes-dashboard', 'active-body'])
+
+  // Beside a title, the same buttons in the same place.
+  await view.emit('workspace.changed', workspace('main'))
+  assert.deepEqual(header(), { ...alone, title: ['worktree-title'] })
+
+  // The gallery has no title, and comes right under the header.
+  await view.press({ testId: 'gallery-switch' })
+  assert.deepEqual([header(), rootKeys(view)], [alone, ['header', 'gallery-body']])
+  assert.ok(endsHeaderRow(view.tree(), isRefreshButton))
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})
+
+test('names the sample project over the sample changes, in the header above the tabs, focused worktree or not', async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
   const view = await mountPanel({ host })
   const titleRow = () => view.findAll({ type: 'Text' }).find((text) => text.path.includes('/worktree-title/'))
-  const name = [['OpenSpec Logbook', false]]
-  const marked = () => [headerTitle(view), titleRow()?.text, titleRow()?.props.size, rootKeys(view)]
-  const withTitle = ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body']
+  const marked = () => [titleRow()?.text, titleRow()?.props.size, titleRow()?.path.includes('/header/'), rootKeys(view)]
+  const rows = ['header', 'tabs', 'changes-dashboard', 'active-body']
 
-  // The title row comes right under the header, with how many sample changes are active and archived
-  // under it, and when they were loaded. No branch and no sync, as they are never read.
-  assert.deepEqual(marked(), [name, 'Sample changes', 'md', withTitle])
+  // The title row starts the header, with how many sample changes are active and archived under it, and
+  // when they were loaded. No branch and no sync, as they are never read.
+  assert.deepEqual(marked(), ['OpenSpec Logbook', 'md', true, rows])
   assert.equal(text(view, 'worktree-title-badge'), 'Workspace')
   assert.match(
     text(view, 'worktree-title-description') ?? '',
@@ -624,16 +666,16 @@ test('marks the sample changes with "Sample changes" above the tabs, focused wor
   )
   // A focused worktree doesn't name the sample changes.
   await view.emit('workspace.changed', workspace('show-actual-changes'))
-  assert.deepEqual(marked(), [name, 'Sample changes', 'md', withTitle])
-  // Not on a change's page, whose header reads the same.
+  assert.deepEqual(marked(), ['OpenSpec Logbook', 'md', true, rows])
+  // Not on a change's page, which has the change's name for its title.
   await view.press({ testId: 'changes-open-add-data-worker' })
-  assert.deepEqual([headerTitle(view), titleRow()], [name, undefined])
+  assert.deepEqual([titleRow(), pageTitle(view)], [undefined, 'add-data-worker Active'])
   await view.press({ testId: 'change-page-back' })
 
-  // The worktree's changes: no mark, but the worktree's name, and the same header.
+  // The worktree's changes: the worktree's name alone.
   await view.press({ testId: 'data-switch' })
-  assert.deepEqual(marked(), [name, 'show-actual-changes', 'md', withTitle])
-  assert.equal(view.find({ text: /Sample/ }), null)
+  assert.deepEqual(marked(), ['show-actual-changes', 'md', true, rows])
+  assert.equal(view.find({ text: /OpenSpec Logbook/ }), null)
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
