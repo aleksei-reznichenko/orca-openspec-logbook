@@ -648,7 +648,7 @@ test("counts a turn that no change logged on no later line, as after a change's 
   worktree.result('a')
   worktree.answer({ id: 'r2' })
   worktree.hook('Stop')
-  assert.equal(worktree.events(archived), 'prompt phase:apply archived stop')
+  assert.equal(worktree.events(archived), 'prompt phase:apply archived')
   worktree.typed('and now something else')
   worktree.hook('UserPromptSubmit', { prompt: 'and now something else' })
   worktree.wait(30_000)
@@ -659,7 +659,7 @@ test("counts a turn that no change logged on no later line, as after a change's 
   worktree.wait(5000)
   worktree.answer({ id: 'r4' })
   worktree.hook('Stop')
-  assert.equal(worktree.events(archived), 'prompt phase:apply archived stop')
+  assert.equal(worktree.events(archived), 'prompt phase:apply archived')
   assert.equal(worktree.events('other'), 'prompt phase:apply stop')
   const [prompt, , stop] = worktree.log('other')
   assert.equal(prompt.ms, 0)
@@ -693,6 +693,363 @@ test('counts an interrupted turn that no change logged on no later line either',
   assert.equal(prompt.ms, 0)
   near(stop.ms, 5000)
   assert.deepEqual(stop.use, [request])
+})
+
+test("ends a change's log with its archive, so a commit later in the same turn leaves nothing behind", () => {
+  const worktree = scratchWorktree('closed')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.wait(10_000)
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.wait(20_000)
+  worktree.bash(() => worktree.commit())
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt phase:apply archived')
+  assert.equal(worktree.uncommitted(), '')
+  // The log keeps what the archive itself took, up to its line.
+  const last = worktree.log(archived).at(-1)
+  near(last.ms, 10_000)
+  assert.deepEqual(last.use, [request])
+})
+
+test("logs nothing of a turn whose prompt was sent during the archive's turn", () => {
+  const worktree = scratchWorktree('closed-queued')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.hook('UserPromptSubmit', { prompt: 'commit' })
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  worktree.typed('commit')
+  worktree.bash(() => worktree.commit())
+  worktree.answer({ id: 'r2' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt phase:apply archived')
+  assert.equal(worktree.uncommitted(), '')
+})
+
+test("logs no stop of another session's turn that ends after the archive", () => {
+  const worktree = scratchWorktree('closed-other')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  const other = worktree.other('and what is this?')
+  worktree.hook('UserPromptSubmit', { ...other, prompt: 'and what is this?' })
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.bash(() => worktree.commit())
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  worktree.hook('Stop', other)
+  assert.equal(worktree.events(archived), 'prompt phase:apply prompt archived')
+  assert.equal(worktree.uncommitted(), '')
+})
+
+for (const [how, name] of [
+  ['stops', 'closed-stopped'],
+  ['is cut off', 'closed-cut-off'],
+])
+  test(`counts the rest of an archive's turn on no later line when the turn ${how}`, () => {
+    const worktree = scratchWorktree(name)
+    worktree.newChange('other')
+    worktree.typed(applyEntry)
+    worktree.hook('UserPromptSubmit', { prompt: apply })
+    worktree.bash(() => worktree.archive())
+    worktree.wait(30_000)
+    worktree.bash()
+    if (how === 'stops') {
+      worktree.answer({ id: 'r1' })
+      worktree.hook('Stop')
+    } else worktree.add(interrupt)
+    worktree.typed(applyOtherEntry)
+    worktree.hook('UserPromptSubmit', { prompt: '/openspec-apply-change other' })
+    worktree.wait(5000)
+    worktree.answer({ id: 'r2' })
+    worktree.hook('Stop')
+    assert.equal(worktree.events('other'), 'prompt phase:apply stop')
+    const [prompt, , stop] = worktree.log('other')
+    assert.equal(prompt.ms, 0)
+    near(stop.ms, 5000)
+    assert.deepEqual(stop.use, [request])
+  })
+
+test('goes on counting a turn on the change it applies after it archives another', () => {
+  const worktree = scratchWorktree('closed-not-current')
+  worktree.newChange('other')
+  worktree.typed(applyOtherEntry)
+  worktree.hook('UserPromptSubmit', { prompt: '/openspec-apply-change other' })
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.wait(30_000)
+  worktree.bash()
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'archived')
+  assert.equal(worktree.events('other'), 'prompt phase:apply stop')
+  near(worktree.log('other').at(-1).ms, 30_000)
+})
+
+test('goes on in the log of an archived change that is moved back, up to its next archive', () => {
+  const worktree = scratchWorktree('closed-again')
+  worktree.file('tasks.md', '- [ ] 1.1 One\n')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.bash(() => worktree.archive())
+  worktree.bash(() => worktree.restore())
+  worktree.bash(() => worktree.file('tasks.md', '- [x] 1.1 One\n'))
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt phase:apply archived artifact artifact task archived')
+})
+
+test('logs the phase of a command that reached the hook expanded ahead of the archive that ends the log', () => {
+  const worktree = scratchWorktree('closed-expanded')
+  worktree.typed('<command-name>/openspec-archive-change</command-name>\n<command-args>demo</command-args>')
+  worktree.hook('UserPromptSubmit', { prompt: 'Archive a completed change in the experimental workflow.' })
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt phase:archive archived')
+})
+
+test("logs the phase of a command that reached the hook expanded to the change it names, not to another's archive", () => {
+  const worktree = scratchWorktree('closed-expanded-other')
+  worktree.newChange('other')
+  worktree.typed(applyOtherEntry)
+  worktree.hook('UserPromptSubmit', { prompt: 'Implement tasks from an OpenSpec change.' })
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.bash(() => worktree.newChange('other', '# Another proposal\n'))
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt archived')
+  assert.equal(worktree.events('other'), 'artifact phase:apply stop')
+})
+
+test('logs nothing more to an archived change that an earlier version left as the current one', () => {
+  const worktree = scratchWorktree('closed-earlier')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.stillOpen(archived)
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt phase:apply archived')
+})
+
+test('logs an archive phase that started before any change was worked on with the change it archives', () => {
+  const worktree = scratchWorktree('archive-first')
+  worktree.newChange('other')
+  worktree.typed('<command-name>/openspec-archive-change</command-name>')
+  worktree.hook('UserPromptSubmit', { prompt: '/openspec-archive-change' })
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  worktree.typed(applyOtherEntry)
+  worktree.hook('UserPromptSubmit', { prompt: '/openspec-apply-change other' })
+  worktree.answer({ id: 'r2' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt phase:archive archived')
+  assert.equal(worktree.events('other'), 'prompt phase:apply stop')
+})
+
+test('logs an archive phase with the change that the turn archives, and not with one it edits before', () => {
+  const worktree = scratchWorktree('archive-edited')
+  worktree.newChange('other')
+  worktree.typed('<command-name>/openspec-archive-change</command-name>')
+  worktree.hook('UserPromptSubmit', { prompt: '/openspec-archive-change' })
+  worktree.bash(() => worktree.newChange('other', '# Another proposal\n'))
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'phase:archive archived')
+  assert.equal(worktree.events('other'), 'prompt artifact stop')
+})
+
+test("logs each of two archives in a turn with its phase, the second started once the first one's log ended", () => {
+  const worktree = scratchWorktree('archive-two')
+  worktree.newChange('other')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  worktree.typed('archive both')
+  worktree.hook('UserPromptSubmit', { prompt: 'archive both' })
+  worktree.skill('openspec-archive-change')
+  worktree.wait(10_000)
+  const first = worktree.bash(() => worktree.archive())
+  worktree.wait(5000)
+  worktree.skill('openspec-archive-change')
+  worktree.wait(20_000)
+  const second = worktree.bash(() => worktree.archive('other'))
+  worktree.answer({ id: 'r2' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(first), 'prompt phase:apply stop prompt phase:archive archived')
+  assert.equal(worktree.events(second), 'phase:archive archived')
+  // Each line counts from the one before it, whichever log that is in.
+  near(worktree.log(first).at(-1).ms, 10_000)
+  const [phase, archived] = worktree.log(second)
+  near(phase.ms, 5000)
+  near(archived.ms, 20_000)
+})
+
+test("keeps an archive phase out of the change that a session's explore time waits for", () => {
+  const worktree = scratchWorktree('archive-idea')
+  worktree.typed('<command-name>/openspec-explore</command-name>')
+  worktree.hook('UserPromptSubmit', { prompt: '/openspec-explore' })
+  worktree.wait(10_000)
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  worktree.typed('<command-name>/openspec-archive-change</command-name>')
+  worktree.hook('UserPromptSubmit', { prompt: '/openspec-archive-change' })
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.answer({ id: 'r2' })
+  worktree.hook('Stop')
+  worktree.typed('<command-name>/openspec-propose</command-name>')
+  worktree.hook('UserPromptSubmit', { prompt: '/openspec-propose' })
+  worktree.bash(() => worktree.newChange('idea'))
+  assert.equal(worktree.events(archived), 'phase:archive archived')
+  assert.match(worktree.events('idea'), /^prompt phase:explore stop [^:]*phase:propose artifact$/)
+  near(worktree.log('idea')[2].ms, 10_000)
+})
+
+test('leaves no archive phase waiting when the specs are synced after the archive', () => {
+  const worktree = scratchWorktree('archive-synced')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.skill('openspec-sync-specs')
+  worktree.bash()
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt phase:apply archived')
+  assert.equal(worktree.has('openspec/.local/timing/pending.jsonl'), false)
+})
+
+test("takes the archive's folder for no change when a command's first word is archive", () => {
+  const worktree = scratchWorktree('names-archive')
+  worktree.newChange('archive/2026-12-01-earlier')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  const words = 'archive it and commit'
+  worktree.typed(`<command-name>/openspec-archive-change</command-name>\n<command-args>${words}</command-args>`)
+  worktree.hook('UserPromptSubmit', { prompt: `/openspec-archive-change ${words}` })
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.bash(() => worktree.commit())
+  worktree.answer({ id: 'r2' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt phase:apply stop prompt phase:archive archived')
+  assert.equal(worktree.has('openspec/changes/archive/timing.jsonl'), false)
+})
+
+test('changes nothing in an archived change whose name only ends the same as that of a dropped one', () => {
+  const worktree = scratchWorktree('names-dropped', { change: 'view' })
+  worktree.newChange('archive/2026-12-01-add-view')
+  worktree.typed('drop view')
+  worktree.hook('UserPromptSubmit', { prompt: 'drop view' })
+  worktree.bash(() => worktree.remove('.'))
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.deepEqual(worktree.files('openspec/changes'), { 'archive/2026-12-01-add-view/proposal.md': '# Proposal\n' })
+})
+
+test('logs the archive of a change whose own name starts with a date, which the archive keeps as it is', () => {
+  const worktree = scratchWorktree('names-dated', { change: '2026-12-01-demo' })
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: '/openspec-apply-change 2026-12-01-demo' })
+  const archived = worktree.bash(() => worktree.archive())
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(archived, 'archive/2026-12-01-demo')
+  assert.equal(worktree.events(archived), 'prompt phase:apply archived')
+})
+
+test('adds nothing to an archive that a pull brings', () => {
+  const worktree = scratchWorktree('committed-pulled')
+  worktree.commit()
+  // Someone else archives the change and commits that, on a branch here, while it is active in this checkout.
+  worktree.git('checkout', '--quiet', '-b', 'elsewhere')
+  const archived = worktree.archive()
+  worktree.commit()
+  worktree.git('checkout', '--quiet', '-')
+  worktree.typed('pull')
+  worktree.hook('UserPromptSubmit', { prompt: 'pull' })
+  worktree.bash(() => worktree.git('pull', '--quiet', '--ff-only', '.', 'elsewhere'))
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(worktree.has(`openspec/changes/${archived}/proposal.md`), true)
+  assert.equal(worktree.uncommitted(), '')
+})
+
+test('adds nothing to an archive that the person made and committed by hand', () => {
+  const worktree = scratchWorktree('committed-by-hand')
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  const archived = worktree.archive()
+  worktree.commit()
+  worktree.typed('go on')
+  worktree.hook('UserPromptSubmit', { prompt: 'go on' })
+  worktree.bash()
+  worktree.answer({ id: 'r2' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt phase:apply stop')
+  assert.equal(worktree.uncommitted(), '')
+})
+
+test('adds nothing to an archive that is committed by the command that made it', () => {
+  const worktree = scratchWorktree('committed-at-once')
+  worktree.typed('<command-name>/openspec-archive-change</command-name>\n<command-args>demo</command-args>')
+  worktree.hook('UserPromptSubmit', { prompt: '/openspec-archive-change demo' })
+  const archived = worktree.bash(() => worktree.archiveAndCommit())
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt phase:archive')
+  assert.equal(worktree.uncommitted(), '')
+})
+
+for (const [where, name] of [
+  ['outside Git', 'committed-outside'],
+  ['whose .gitignore lists openspec/', 'committed-ignored'],
+])
+  test(`logs an archive in a project ${where}`, () => {
+    const worktree = scratchWorktree(name)
+    if (where !== 'outside Git') {
+      worktree.ignoreChanges()
+      worktree.commit()
+    }
+    worktree.typed(applyEntry)
+    worktree.hook('UserPromptSubmit', { prompt: apply })
+    const archived = worktree.bash(() => worktree.archive())
+    worktree.answer({ id: 'r1' })
+    worktree.hook('Stop')
+    assert.equal(worktree.events(archived), 'prompt phase:apply archived')
+  })
+
+test('logs an archive that a linked worktree has yet to commit, though another worktree has', () => {
+  const main = scratchWorktree('committed-main')
+  main.commit()
+  const linked = scratchWorktree('committed-linked', { of: main })
+  main.archiveAndCommit()
+  linked.typed(applyEntry)
+  linked.hook('UserPromptSubmit', { prompt: apply })
+  const archived = linked.bash(() => linked.archive())
+  linked.bash(() => linked.commit())
+  linked.answer({ id: 'r1' })
+  linked.hook('Stop')
+  assert.equal(linked.events(archived), 'prompt phase:apply archived')
+  assert.equal(linked.uncommitted(), '')
+})
+
+test('logs an archive, committed or not, where there is no Git to ask', () => {
+  const worktree = scratchWorktree('committed-unknown', { env: { PATH: '/nowhere' } })
+  worktree.typed(applyEntry)
+  worktree.hook('UserPromptSubmit', { prompt: apply })
+  const archived = worktree.bash(() => worktree.archiveAndCommit())
+  worktree.answer({ id: 'r1' })
+  worktree.hook('Stop')
+  assert.equal(worktree.events(archived), 'prompt phase:apply archived')
 })
 
 test("logs each event once in a project whose settings run their own copy of the hook beside the plugin's", () => {
@@ -885,9 +1242,10 @@ function near(actual, expected) {
 /**
  * A worktree in the scratch folder, with the change `change` and an empty transcript (none with
  * `transcript: false`). Its clock, the hook's included, runs ahead of the real one after `wait()`. With
- * `errors`, the hook may log to errors.log, which `errors()` gives.
+ * `errors`, the hook may log to errors.log, which `errors()` gives. `env` changes the hook's environment. `of`,
+ * a worktree with a commit, makes this one a linked worktree of its repository, on that commit.
  */
-function scratchWorktree(name, { change = 'demo', transcript = true, errors = false } = {}) {
+function scratchWorktree(name, { change = 'demo', transcript = true, errors = false, env = {}, of } = {}) {
   const root = join(scratch, name)
   // Two tests in one folder would read each other's log.
   assert.ok(!existsSync(root), `two tests use the scratch worktree "${name}"`)
@@ -896,6 +1254,7 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
   const stateDir = join(root, 'openspec', '.local', 'timing')
   const errorsPath = join(stateDir, 'errors.log')
   let ahead = 0
+  let made = 0
   const now = () => new Date(Date.now() + ahead).toISOString()
   const entry = (fields) => `${JSON.stringify({ sessionId: session, timestamp: now(), ...fields })}\n`
   const add = (fields) => appendFileSync(transcriptPath, entry(fields))
@@ -911,10 +1270,19 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
     const message = { role: 'assistant', content, ...(id ? { id, model: request.model, usage } : {}) }
     return { type: 'assistant', timestamp: at, ...(id ? { effort: request.effort } : {}), message }
   }
-  const newChange = (folder) => {
+  const newChange = (folder, proposal = '# Proposal\n') => {
     mkdirSync(join(changesDir, folder), { recursive: true })
-    writeFileSync(join(changesDir, folder, 'proposal.md'), '# Proposal\n')
+    writeFileSync(join(changesDir, folder, 'proposal.md'), proposal)
   }
+  // Runs Git without the settings of whoever runs the tests, such as one that signs each commit.
+  const git = (...args) => {
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', env })
+    assert.equal(result.status, 0, result.stderr)
+    return result.stdout
+  }
+  // A change's folder in the archive, named as the OpenSpec CLI does: a name that starts with a date gets no other.
+  const archiveOf = (name) => `archive/${/^\d{4}-\d{2}-\d{2}-/.test(name) ? name : `2026-12-19-${name}`}`
   const log = (folder = change) => {
     const path = join(changesDir, folder, 'timing.jsonl')
     if (!existsSync(path)) return []
@@ -932,26 +1300,79 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
       hook_event_name: event,
       ...fields,
     }),
-    env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: root, ...env },
   })
   const logged = () => (existsSync(errorsPath) ? readFileSync(errorsPath, 'utf8').split('\n').filter(Boolean) : [])
+  const commit = () => {
+    if (!existsSync(join(root, '.git'))) git('init', '--quiet')
+    git('add', '--all')
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '--message', 'Commit')
+  }
+  const archive = (name = change) => {
+    const folder = archiveOf(name)
+    mkdirSync(join(changesDir, 'archive'), { recursive: true })
+    renameSync(join(changesDir, name), join(changesDir, folder))
+    return folder
+  }
+  of?.git('worktree', 'add', '--quiet', '--detach', root)
   mkdirSync(changesDir, { recursive: true })
   if (change) newChange(change)
   if (transcript) writeFileSync(transcriptPath, '')
+  const hook = (event, fields = {}, args = []) => {
+    const moved = ahead > 0 ? ['--import', clock(ahead)] : []
+    const result = spawnSync(process.execPath, [...moved, hookPath, ...args], {
+      ...given(event, fields),
+      encoding: 'utf8',
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.stdout + result.stderr, '')
+    if (!errors) assert.deepEqual(logged(), [])
+  }
+  // Writes the request that makes a call of `tool`, and returns the call's id.
+  const call = (tool) => {
+    made += 1
+    const id = `call-${made}`
+    write([answered({ id: `request-${made}`, calls: { [id]: tool } })])
+    return id
+  }
+  const result = (id) =>
+    add({
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] },
+      permissionDecision: { source: 'config', decision: 'accept' },
+    })
   return {
     /**
      * Runs the hook on a Claude Code event as Claude Code does, with `args` after its path, and checks that it
      * logged no error.
      */
-    hook(event, fields = {}, args = []) {
-      const moved = ahead > 0 ? ['--import', clock(ahead)] : []
-      const result = spawnSync(process.execPath, [...moved, hookPath, ...args], {
-        ...given(event, fields),
-        encoding: 'utf8',
-      })
-      assert.equal(result.status, 0, result.stderr)
-      assert.equal(result.stdout + result.stderr, '')
-      if (!errors) assert.deepEqual(logged(), [])
+    hook,
+    /**
+     * Makes a Bash call that does `work`, from the request that calls it to its result, with the hook that runs
+     * after it. Returns what `work` does.
+     */
+    bash(work = () => undefined) {
+      const id = call('Bash')
+      const done = work()
+      hook('PostToolUse', { tool_name: 'Bash', tool_use_id: id })
+      result(id)
+      return done
+    },
+    /** Makes a Skill call, from the request that calls it to its result, with the hook that runs before it. */
+    skill(skill) {
+      const id = call('Skill')
+      hook('PreToolUse', { tool_name: 'Skill', tool_use_id: id, tool_input: { skill } })
+      result(id)
+    },
+    /**
+     * What the hook gets on an event of another session, whose own transcript holds the prompt `text` and its
+     * answer.
+     */
+    other(text) {
+      const path = join(root, 'other.jsonl')
+      const typed = { type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: text } }
+      writeFileSync(path, [typed, answered({ id: 'other' })].map(entry).join(''))
+      return { session_id: 'bbbbcccc-1111-2222-3333-444455556666', transcript_path: path }
     },
     /**
      * Runs the hook on an event once for each of `runs`, the runs' fields, all at once, and checks that none
@@ -972,11 +1393,11 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
     /** The lines of errors.log. */
     errors: logged,
     /** Runs Git in the worktree, and returns what it prints. */
-    git(...args) {
-      const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
-      assert.equal(result.status, 0, result.stderr)
-      return result.stdout
-    },
+    git,
+    /** Commits everything in the worktree, which this makes a Git repository unless it is one. */
+    commit,
+    /** What `git status` lists under openspec/. */
+    uncommitted: () => git('status', '--porcelain', '--untracked-files=all', '--', 'openspec'),
     /** Whether the worktree has a file or a folder at `path`. */
     has: (path) => existsSync(join(root, path)),
     /** The files in a folder of the worktree and in its subfolders, as { path: text }. */
@@ -1040,17 +1461,12 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
     /** Writes the start of a call to the transcript. */
     started: (id) => add({ type: 'call-started', toolUseId: id }),
     /** Writes a call's result to the transcript, as approved by the settings. */
-    result: (id) =>
-      add({
-        type: 'user',
-        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] },
-        permissionDecision: { source: 'config', decision: 'accept' },
-      }),
+    result,
     /** Moves the clock `ms` ahead, as if that much time had passed. */
     wait(ms) {
       ahead += ms
     },
-    /** Adds a change, with its proposal. */
+    /** Adds a change, with its proposal, or gives the one it has another. */
     newChange,
     /** Writes a file of the project's Claude Code settings: an object as JSON, a text as it is. */
     settings(content, file = 'settings.json') {
@@ -1071,12 +1487,24 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
     },
     /** Lets the hook's lock go. */
     unlock: () => rmSync(join(stateDir, 'lock'), { recursive: true }),
-    /** Moves the worktree's change to the archive, and returns its folder there. */
-    archive() {
-      const folder = `archive/2026-12-19-${change}`
-      mkdirSync(join(changesDir, 'archive'), { recursive: true })
-      renameSync(join(changesDir, change), join(changesDir, folder))
+    /** Moves a change to the archive, the worktree's unless named, and returns its folder there. */
+    archive,
+    /** Archives the worktree's change and commits everything, and returns its folder in the archive. */
+    archiveAndCommit() {
+      const folder = archive()
+      commit()
       return folder
+    },
+    /** Has the project's .gitignore list the folder that holds its changes. */
+    ignoreChanges: () => writeFileSync(join(root, '.gitignore'), 'openspec/\n'),
+    /** Moves the worktree's change back from the archive. */
+    restore: () => renameSync(join(changesDir, archiveOf(change)), join(changesDir, change)),
+    /** Makes an archived change the current one in the hook's state, as an earlier version left it. */
+    stillOpen(folder) {
+      const path = join(stateDir, 'state.json')
+      const state = JSON.parse(readFileSync(path, 'utf8'))
+      for (const turn of Object.values(state.turns)) delete turn.closed
+      writeFileSync(path, JSON.stringify({ ...state, current: folder }))
     },
     /** Empties the transcript, as a new one in its place is. */
     restart: () => writeFileSync(transcriptPath, ''),
