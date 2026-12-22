@@ -1,12 +1,13 @@
 // Claude Code hook: records where the agent's time and tokens go on an OpenSpec change, for the panel and
-// `pnpm run timing`. This repo's .claude/settings.json runs it by its path; the Claude Code plugin
-// openspec-timing runs an installed copy with --plugin (hooks.json). Each event is a line in
+// `pnpm run timing`. The Claude Code plugin openspec-timing runs it with --plugin (hooks.json), in this repo
+// too. So an edit here does nothing until it is released, but for a session started with `claude --plugin-dir
+// claude-plugin`, where it replaces the installed copy. Each event is a line in
 // openspec/changes/<name>/timing.jsonl, which the archive moves along with the change:
 //   prompt    a turn starts                    stop      a turn ends, by itself or interrupted
 //   phase     /openspec-<skill> or a Skill call: explore, propose, apply, verify or archive
 //   artifact  proposal.md, design.md, tasks.md or a spec created or edited (ticks aside)
 //   task      a task in tasks.md ticked (done: true) or unticked
-//   archived  the change moved to openspec/changes/archive/
+//   archived  the change moved to openspec/changes/archive/: the last line of its log
 // A line also says what its session spent since its previous line, read from the session's transcript by
 // openspec-transcript.mjs:
 //   ms    its working time, the person's waits left out
@@ -15,10 +16,10 @@
 // transcript gained. A session starts one at its turn's start, on the turn's first line, from the
 // transcript's size as noted when the prompt was sent; the lines at that instant, the turn's prompt and the
 // phase it starts, count nothing and read nothing. The cursor outlives its turn, so the end of an
-// interrupted turn lands on the session's next line. It goes when a turn leaves no line, so work that no
-// change logged isn't counted on a later one, and after 30 days. At the end of a turn the hook didn't see
-// start, which gets no stop, it moves to the transcript's end: what that turn did after its last line isn't
-// counted on a later turn's line either.
+// interrupted turn lands on the session's next line. It goes when a turn leaves no line or no log takes its
+// stop, so work that no change logged isn't counted on a later one, and after 30 days. At the end of a turn
+// the hook didn't see start, which gets no stop, it moves to the transcript's end: what that turn did after
+// its last line isn't counted on a later turn's line either.
 // When the hook can't tell, a line carries no `ms` and no `use`, and readers count it by the clock: the
 // reading gave a reason (see openspec-transcript.mjs), the session has no cursor in a turn that already has
 // lines, or the run didn't get its lock within 2 s, so another run may be reading the same cursor.
@@ -28,11 +29,18 @@
 // the next run counts their time once; one that fails after it loses lines, which beats counting twice.
 // Turn events go to the change last worked on in this worktree. Until there is one, as while exploring
 // before a change exists, a session's events wait in pending.jsonl once it starts an OpenSpec phase, and
-// move into the first change worked on; turns of other sessions aren't kept. The hook never blocks Claude:
-// it prints nothing and logs its own errors to errors.log.
+// move into the first change worked on; turns of other sessions aren't kept. An archive phase waits in its
+// turn instead, as its change exists: it goes ahead of that turn's `archived` line, or goes with the turn.
+// The hook never blocks Claude: it prints nothing and logs its own errors to errors.log.
 // These files of its own are in openspec/.local/timing/, inside the folder where the OpenSpec CLI keeps the
 // state of one machine. An earlier version kept them in .orca/openspec-timing/: the first run that finds
 // that folder and not the new one moves it, so an update loses no open turn and no waiting events.
+// An archive is often committed in the turn that makes it, and a line written after that would change a
+// committed file. So `archived` ends the change's log: that change is no longer current, and what the turn
+// still does counts on the one that is, or that it goes on to. With neither, the turn gets no stop. An
+// archive that Git's last commit already has when the hook first sees it isn't logged either, as after a
+// pull or an archive by hand. A merge that stops on a conflict elsewhere brings its archives uncommitted, so
+// one that was logged where it was made is logged again, and the merge's own commit takes that line along.
 // A prompt sent while a turn runs is queued: Claude Code takes it into that turn at a tool call, or starts
 // a turn with it once that turn ends, and records it in the transcript only then. UserPromptSubmit runs as
 // it is sent, so its prompt is written once the transcript shows its turn: written at once, it would end
@@ -41,8 +49,9 @@
 // count, so its stop counts on to the hook's clock. Where no Interrupt ran, as in Claude Code before 2.1.335,
 // the turn stays open, so a prompt sent after it waits for the transcript too, and the turn's end lands on
 // the session's next line.
-// With --plugin it logs nothing in a project whose own settings run the hook, as this repo's do: two runs
-// for one event would log a turn's prompt and phase twice.
+// With --plugin it logs nothing in a project whose own settings run a copy of the hook, as people set it up
+// before there was a plugin: two runs for one event would log a turn's prompt and phase twice.
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   appendFileSync,
@@ -123,15 +132,20 @@ function run(held) {
   const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : { files: undefined, turns: {} }
   state.queued ??= {}
   state.spent ??= {}
+  // An earlier version kept an archived change current, and went on with its log.
+  if (state.current?.startsWith('archive/')) state.current = undefined
   for (const [id, cursor] of Object.entries(state.spent)) if (clock - cursor.at > KEPT) delete state.spent[id]
   const session = String(input.session_id ?? '').slice(0, 8)
   const t = clock.toISOString()
-  const emit = (event, change) => write(state, { t, s: session, ...event }, change)
+  const emit = (event, change) => {
+    // The archive ends the change's log, so a phase that only the transcript has can't wait for the turn's stop.
+    if (event.e === 'archived') typedPhase(state, session, change)
+    return write(state, { t, s: session, ...event }, change)
+  }
   if (state.files === undefined) scan(state, emit)
 
   switch (input.hook_event_name) {
     case 'UserPromptSubmit': {
-      if (state.current?.startsWith('archive/')) state.current = undefined
       const phase = phaseOf(COMMAND.exec(input.prompt ?? '') ?? /^\s*\/([\w:-]+)(?:\s+(\S+))?/.exec(input.prompt ?? ''))
       if (phase?.change) state.current = phase.change
       // A prompt queued earlier may have its turn by now: not this one's, sent just now.
@@ -171,10 +185,10 @@ function run(held) {
         if (state.spent[session]) state.spent[session] = { offset: transcriptSize(), at: clock.getTime() }
         break
       }
-      // A typed /openspec-<skill> may reach UserPromptSubmit already expanded; the transcript has it.
-      const phase = !turn.phase && phaseOf(lastCommand())
-      if (phase) write(state, { t: turn.start, s: session, e: 'phase', phase: phase.phase, skill: phase.skill })
-      emit({ e: 'stop' })
+      typedPhase(state, session)
+      // A turn whose last line closed its log gets no stop, not even in pending. A stop that no log takes drops the
+      // cursor, so what the turn did since its last line counts on no later one.
+      if (!turn.closed && !emit({ e: 'stop' })) delete state.spent[session]
       end(state, session)
       // A prompt still queued starts its turn after this one, if it wasn't taken into this one.
       if (state.queued[session]) state.queued[session].after = t
@@ -226,10 +240,26 @@ function begin(state, session, { start, phase, skill, size }) {
   if (phase) write(state, { t: start, s: session, e: 'phase', phase, skill })
 }
 
-/** Closes the session's turn. One that left no line takes the cursor along: nothing logged its work. */
+/**
+ * Writes the phase of a typed /openspec-<skill> that reached UserPromptSubmit already expanded, as the transcript
+ * has it: to the log of `change`, an archived one, unless the command names a change that is still active, else to
+ * the current change's.
+ */
+function typedPhase(state, session, change) {
+  const turn = state.turns[session]
+  const phase = turn && !turn.phase && phaseOf(lastCommand())
+  if (!phase || (change && phase.change)) return
+  turn.phase = true
+  write(state, { t: turn.start, s: session, e: 'phase', phase: phase.phase, skill: phase.skill }, change)
+}
+
+/**
+ * Closes the session's turn. One that left no line takes the cursor along, as nothing logged its work, and so does
+ * one whose last line closed its log.
+ */
 function end(state, session) {
   const turn = state.turns[session]
-  if (turn && !turn.logged) delete state.spent[session]
+  if (turn && (!turn.logged || turn.closed)) delete state.spent[session]
   delete state.turns[session]
   delete state.told?.[session]
 }
@@ -265,13 +295,17 @@ function lastTurnStart(before) {
   return any ? Number.NEGATIVE_INFINITY : undefined
 }
 
-/** The phase a skill starts, with the change its arguments name first, if that change exists. */
+/**
+ * The phase a skill starts, with the change its arguments name first, if that change exists. `archive` names
+ * none: it is the folder of the archived ones.
+ */
 function phaseOf(match) {
   const skill = match?.[1]?.split(':').pop()
   const phase = PHASES[skill]
   if (!phase) return undefined
   const name = /^\s*([a-z0-9][a-z0-9-]*)/.exec(match[2] ?? '')?.[1]
-  return { phase, skill, change: name && existsSync(join(changesDir, name)) ? name : undefined }
+  const exists = name && name !== 'archive' && existsSync(join(changesDir, name))
+  return { phase, skill, change: exists ? name : undefined }
 }
 
 /** The slash command of the transcript's last typed prompt, as a COMMAND match. */
@@ -312,7 +346,8 @@ function transcriptSize() {
 
 /**
  * Compares the changes' artifacts with the last scan and emits what changed. The first scan in a worktree
- * only records what is there. A change that left openspec/changes and shows up in its archive is archived.
+ * only records what is there. A change that left openspec/changes and shows up in its archive is archived, which
+ * ends its log. If it was the current one, none is until another is worked on.
  */
 function scan(state, emit) {
   const baseline = state.files === undefined
@@ -343,14 +378,29 @@ function scan(state, emit) {
   const gone = new Set(Object.keys(before).map((key) => key.split('/')[0]))
   for (const key of Object.keys(files)) gone.delete(key.split('/')[0])
   for (const change of gone) {
+    // Its folder in the archive has its name, after a date unless the name starts with one itself.
     const archived = folders(join(changesDir, 'archive'))
-      .filter((name) => name.endsWith(`-${change}`))
+      .filter((name) => name === change || name.replace(/^\d{4}-\d{2}-\d{2}-/, '') === change)
       .sort()
       .pop()
-    if (archived) emit({ e: 'archived', as: archived }, `archive/${archived}`)
-    if (state.current === change) state.current = archived ? `archive/${archived}` : undefined
+    if (state.current === change) state.current = undefined
+    if (archived && !isCommitted(archived)) emit({ e: 'archived', as: archived }, `archive/${archived}`)
   }
   state.files = files
+}
+
+/**
+ * Whether Git's last commit has an archived change's folder. Where Git can't tell, it doesn't: without Git or a
+ * repository, before the first commit, for a folder that Git ignores, or after a second without an answer.
+ */
+function isCommitted(folder) {
+  try {
+    const cwd = join(changesDir, 'archive')
+    execFileSync('git', ['cat-file', '-e', `HEAD:./${folder}`], { cwd, stdio: 'ignore', timeout: 1000 })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** The artifact files in a change's folder: proposal, design, tasks and the specs' markdown. */
@@ -370,16 +420,23 @@ function artifacts(dir) {
 /**
  * Has the run append an event to the given change's log, else the current change's, with what its session
  * spent since its previous line. With neither change, it goes to pending only for a session that started an
- * OpenSpec phase; others' events aren't kept. A turn's prompt is written with its first kept event, so a
- * turn that turns into OpenSpec work keeps its start.
+ * OpenSpec phase; others' events aren't kept, and an archive phase waits with its turn for an archive. A turn's
+ * prompt is written with its first kept event, so a turn that turns into OpenSpec work keeps its start. Returns
+ * whether the event is kept.
  */
 function write(state, event, change) {
   const target = change ?? state.current
   const pending = join(stateDir, 'pending.jsonl')
   const kept = target && existsSync(join(changesDir, target))
+  const turn = state.turns[event.s]
+  // Pending is for a change that is still to be made. An archive's is there already, and `archived` names it.
+  if (!kept && event.phase === 'archive') {
+    if (turn) turn.held ??= event
+    return false
+  }
   state.pending ??= {}
   if (!kept && event.e === 'phase') state.pending[event.s] = true
-  if (!kept && !state.pending[event.s]) return
+  if (!kept && !state.pending[event.s]) return false
   const log = kept ? join(changesDir, target, 'timing.jsonl') : pending
   if (kept && !target.startsWith('archive/')) {
     state.current = target
@@ -391,11 +448,19 @@ function write(state, event, change) {
     })
     state.pending = {}
   }
-  const turn = state.turns[event.s]
   if (turn && !turn.logged && event.e !== 'prompt')
     append(log, withAmounts(state, { t: turn.start, s: event.s, e: 'prompt' }))
+  if (event.e === 'archived' && turn?.held) {
+    append(log, withAmounts(state, turn.held))
+    delete turn.held
+  }
   append(log, withAmounts(state, event))
-  if (turn) turn.logged = true
+  if (turn) {
+    turn.logged = true
+    // An archive closes the log that the turn's events went to, unless another change is the current one.
+    turn.closed = event.e === 'archived' && !state.current
+  }
+  return true
 }
 
 /** Has the run append an event's line to `log` once it has saved its state. */
