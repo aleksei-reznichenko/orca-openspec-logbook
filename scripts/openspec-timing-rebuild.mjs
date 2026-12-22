@@ -49,7 +49,7 @@ const usage = [
 const phases = ['explore', 'propose', 'apply', 'verify', 'archive']
 const root = process.cwd()
 const changesDir = join(root, 'openspec', 'changes')
-const pending = join(root, '.orca', 'openspec-timing', 'pending.jsonl')
+const pending = join(root, 'openspec', '.local', 'timing', 'pending.jsonl')
 const projectsDir = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects')
 // Claude Code keeps a folder's sessions in a folder named after its path, every other character a dash.
 const sessionsDir = join(projectsDir, root.replace(/[^a-zA-Z0-9]/g, '-'))

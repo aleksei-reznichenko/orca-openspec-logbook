@@ -27,9 +27,12 @@
 // A run saves state.json before it appends its lines. One that fails before that writes none of them, so
 // the next run counts their time once; one that fails after it loses lines, which beats counting twice.
 // Turn events go to the change last worked on in this worktree. Until there is one, as while exploring
-// before a change exists, a session's events wait in .orca/openspec-timing/pending.jsonl once it starts an
-// OpenSpec phase, and move into the first change worked on; turns of other sessions aren't kept. The hook
-// never blocks Claude: it prints nothing and logs its own errors to errors.log there.
+// before a change exists, a session's events wait in pending.jsonl once it starts an OpenSpec phase, and
+// move into the first change worked on; turns of other sessions aren't kept. The hook never blocks Claude:
+// it prints nothing and logs its own errors to errors.log.
+// These files of its own are in openspec/.local/timing/, inside the folder where the OpenSpec CLI keeps the
+// state of one machine. An earlier version kept them in .orca/openspec-timing/: the first run that finds
+// that folder and not the new one moves it, so an update loses no open turn and no waiting events.
 // A prompt sent while a turn runs is queued: Claude Code takes it into that turn at a tool call, or starts
 // a turn with it once that turn ends, and records it in the transcript only then. UserPromptSubmit runs as
 // it is sent, so its prompt is written once the transcript shows its turn: written at once, it would end
@@ -47,11 +50,13 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { awaitEnd, awaitsAnswer, spent } from './openspec-transcript.mjs'
 
 const PHASES = {
@@ -80,7 +85,9 @@ const input = JSON.parse(readFileSync(0, 'utf8'))
 const clock = new Date()
 const root = process.env.CLAUDE_PROJECT_DIR || input.cwd
 const changesDir = join(root, 'openspec', 'changes')
-const stateDir = join(root, '.orca', 'openspec-timing')
+const stateDir = join(root, 'openspec', '.local', 'timing')
+// Where an earlier version kept what stateDir holds.
+const oldStateDir = join(root, '.orca', 'openspec-timing')
 let transcript
 // Whether a line of this run got no amounts: then its later lines get none either.
 let unsure = false
@@ -93,6 +100,7 @@ const appends = []
 
 if (existsSync(changesDir) && !(process.argv.includes('--plugin') && projectRunsHook())) {
   try {
+    moveOldState()
     mkdirSync(stateDir, { recursive: true })
     // Keeps the state out of the project's Git, this file too, without touching the project's own .gitignore.
     const ignore = join(stateDir, '.gitignore')
@@ -191,6 +199,22 @@ function projectRunsHook() {
       return false
     }
   })
+}
+
+/**
+ * Moves an earlier version's folder to where this one keeps its files, unless this one has its folder already,
+ * and removes .orca/ if that leaves it empty. It can't wait for the lock, which is in the folder that moves.
+ */
+function moveOldState() {
+  if (existsSync(stateDir) || !existsSync(oldStateDir)) return
+  try {
+    mkdirSync(dirname(stateDir), { recursive: true })
+    renameSync(oldStateDir, stateDir)
+    rmdirSync(dirname(oldStateDir))
+  } catch {
+    // Another run moved it first, it can't be moved, as to another volume, or .orca/ holds other files, as
+    // Orca's own. The run goes on all the same.
+  }
 }
 
 /** Opens the session's turn, which `prompt` started, and writes its prompt and the phase it starts. */

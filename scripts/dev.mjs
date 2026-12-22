@@ -3,9 +3,10 @@
 //
 // Orca reloads the whole plugin, its worker and its panel, when any file of the folder it loaded changes,
 // but for those under `.git`, `.orca` and `node_modules`. This repo's root also holds `openspec/`, so
-// loading the root would start the panel over at every task ticked in a `tasks.md` and every line the
-// timing hook logs, where an installed copy redraws the ticked rows alone. So this loads a copy of only
-// what the plugin is made of (`parts`), in `.orca/dev/`, and copies each save there while it runs.
+// loading the root would start the panel over at every task ticked in a `tasks.md` and every run of the
+// timing hook, which keeps its state there, where an installed copy redraws the ticked rows alone. So this
+// loads a copy of only what the plugin is made of (`parts`), in `.orca/dev/`, and copies each save there
+// while it runs.
 //
 // The copy also gets `.orca/dev-tools`, the marker the worker's `openspec.mode` looks for, until `orca
 // plugin dev watch` ends: then the panel hides the tools from its next show. `.orca/` is gitignored, so no
