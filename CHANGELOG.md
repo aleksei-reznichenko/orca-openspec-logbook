@@ -1,5 +1,11 @@
 # openspec-logbook
 
+## 0.4.1
+
+### Patch Changes
+
+- f032128: The panel starts with the name of the worktree or change it shows, with Refresh at the end of that line. The row above it that read "OpenSpec Logbook" is gone, so everything under the name moves up.
+
 ## 0.4.0
 
 ### Minor Changes
