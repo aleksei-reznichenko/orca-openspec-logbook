@@ -40,7 +40,8 @@
 //
 // The format is Claude Code's own and changes between versions. So a read gives { reason } and no amounts
 // when it can't be sure: the transcript can't be read or is shorter than the cursor says, an input has none
-// of the marks above, or, at a Stop, the newest entry is more than 5 s older than the clock.
+// of the marks above, or, at a Stop, the newest entry is more than 5 s older than the clock. After a Claude
+// Code update, run `pnpm run test:hooks` and look for such reasons in the hook's errors.log.
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
 
 /** The tools that ask the person something: their wait runs to their result. */

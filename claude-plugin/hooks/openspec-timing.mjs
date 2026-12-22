@@ -1,6 +1,7 @@
 // Claude Code hook: records where the agent's time and tokens go on an OpenSpec change, for the panel and
-// `pnpm run timing`. This repo's .claude/settings.json runs it by its path; the Claude Code plugin
-// openspec-timing runs an installed copy with --plugin (hooks.json). Each event is a line in
+// `pnpm run timing`. The Claude Code plugin openspec-timing runs it with --plugin (hooks.json), in this repo
+// too. So an edit here does nothing until it is released, but for a session started with `claude --plugin-dir
+// claude-plugin`, where it replaces the installed copy. Each event is a line in
 // openspec/changes/<name>/timing.jsonl, which the archive moves along with the change:
 //   prompt    a turn starts                    stop      a turn ends, by itself or interrupted
 //   phase     /openspec-<skill> or a Skill call: explore, propose, apply, verify or archive
@@ -48,8 +49,8 @@
 // count, so its stop counts on to the hook's clock. Where no Interrupt ran, as in Claude Code before 2.1.335,
 // the turn stays open, so a prompt sent after it waits for the transcript too, and the turn's end lands on
 // the session's next line.
-// With --plugin it logs nothing in a project whose own settings run the hook, as this repo's do: two runs
-// for one event would log a turn's prompt and phase twice.
+// With --plugin it logs nothing in a project whose own settings run a copy of the hook, as people set it up
+// before there was a plugin: two runs for one event would log a turn's prompt and phase twice.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
