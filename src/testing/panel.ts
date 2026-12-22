@@ -143,8 +143,8 @@ export const pageTitle = (view: TestPanel): string | null => {
 }
 
 /**
- * The keys of the panel root's children: the header, then the title row, the tabs and the body, or the
- * page's title row, its artifacts and its body.
+ * The keys of the panel root's children: the header, which holds the title row, then the tabs, the
+ * dashboard and the body, or a page's dashboard, its artifacts and its body.
  */
 export const rootKeys = (view: TestPanel) => boxes(nodes(view)[0]?.children).map((child) => child.key)
 

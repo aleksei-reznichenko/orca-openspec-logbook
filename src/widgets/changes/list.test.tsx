@@ -309,9 +309,9 @@ test("starts the list right under the dashboard, and a page's groups right under
   /** The panel root's children, by key, and its gap. */
   const root = () => [boxes(nodes(view)[0]?.children).map((child) => child.key), nodes(view)[0]?.props?.gap]
 
-  // The main layout: the panel's 8px gap between the title row, the tabs, the dashboard and the body,
+  // The main layout: the panel's 8px gap between the header, the tabs, the dashboard and the body,
   // which the first change's row starts, with no padding or row above it.
-  assert.deepEqual(root(), [['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body'], 'sm'])
+  assert.deepEqual(root(), [['header', 'tabs', 'changes-dashboard', 'active-body'], 'sm'])
   assert.deepEqual(
     [childKeys('active-body'), childKeys('changes-list')[0], node('active-body')?.props?.paddingY],
     [['changes-list'], 'changes-rows', undefined]
@@ -325,13 +325,7 @@ test("starts the list right under the dashboard, and a page's groups right under
   // with no padding or row above it.
   await openPage(view, 'add-data-worker')
   assert.deepEqual(root(), [
-    [
-      'header',
-      'change-page-title',
-      'change-page-dashboard',
-      'change-page-artifacts-add-data-worker',
-      'change-page-body',
-    ],
+    ['header', 'change-page-dashboard', 'change-page-artifacts-add-data-worker', 'change-page-body'],
     'sm',
   ])
   const details = boxes(node('change-page-content')?.children)[0]

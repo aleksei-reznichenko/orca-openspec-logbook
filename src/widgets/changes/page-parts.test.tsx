@@ -191,7 +191,7 @@ test('opens the page of a change without artifacts with no strip under the dashb
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
   await openPage(view, 'try-research')
-  assert.deepEqual(rootKeys(view), ['header', 'change-page-title', 'change-page-dashboard', 'change-page-body'])
+  assert.deepEqual(rootKeys(view), ['header', 'change-page-dashboard', 'change-page-body'])
   assert.deepEqual(detailKeys(view, 'change-page').slice(0, 2), ['progress-try-research', 'group-try-research:1'])
   assert.equal(text(view, 'change-page-progress-try-research'), '1/3 · 33%')
   // With no strip to end, its groups button ends the title row.
@@ -202,7 +202,7 @@ test('opens the page of a change without artifacts with no strip under the dashb
   assert.deepEqual(titleRow(), ['Box', 'change-page-groups-try-research'])
   await view.press({ testId: 'change-page-back' })
   await openPage(view, 'try-notes')
-  assert.deepEqual(rootKeys(view), ['header', 'change-page-title', 'change-page-dashboard', 'change-page-body'])
+  assert.deepEqual(rootKeys(view), ['header', 'change-page-dashboard', 'change-page-body'])
   assert.deepEqual(detailKeys(view, 'change-page'), ['no-tasks-try-notes'])
   assert.deepEqual(titleRow(), ['Box'], 'no groups, so no button')
   await done(view)
@@ -437,8 +437,8 @@ test('goes back to the Changes view with its details as they were', async () => 
   await view.press({ testId: 'change-page-back' })
   assert.deepEqual(
     rootKeys(view),
-    ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body'],
-    'the title row, the tabs, the dashboard and the list are back'
+    ['header', 'tabs', 'changes-dashboard', 'active-body'],
+    'the header, the tabs, the dashboard and the list are back'
   )
   assert.ok(view.find({ testId: 'changes-artifacts-update-readme' }), 'the opened change still shows its details')
   assert.equal(

@@ -899,6 +899,9 @@ function withTaskCosts(changes: readonly Change[]): readonly Change[] {
   })
 }
 
+/** The project the sample changes are work on, this plugin, named where a worktree's name would be. */
+export const sampleProject = 'OpenSpec Logbook'
+
 /** The placeholder active changes (see `activeSamples`), with their tasks' costs. */
 export const sampleChanges: readonly Change[] = withTaskCosts(activeSamples)
 

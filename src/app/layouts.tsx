@@ -7,6 +7,7 @@ import {
   factsLine,
   focusedWorktree,
   panelData,
+  sampleProject,
   samplesLoadedAt,
   syncedAt,
   timeFact,
@@ -19,7 +20,7 @@ import { worktreeName } from './setup'
 
 // The frames the pages are drawn in. Each root fills Orca's panel container exactly, so only the body
 // scrolls and the rows above it stay in place. The tabs and change layouts have the same rows, each
-// 8px from the next: the header; the title; a strip of tabs, the panel's own or the
+// 8px from the next: the header, which holds the title; a strip of tabs, the panel's own or the
 // change's artifacts; a dashboard, which ends with a progress line on a change's page; then the
 // content, in a body of its own that alone scrolls, opening at the top. In the tabs layout the
 // dashboard comes under the tabs, as each list has its own, and in the change layout above them, as
@@ -58,17 +59,17 @@ function workspaceFacts(title: string, sampleShown: boolean): string {
 }
 
 /**
- * The tabs layout, around the page of the tab `tab`: the header, then the title, which reads "Sample
- * changes" while the sample changes show, and otherwise the focused worktree's name, as a change's
- * page shows the change's name: 16px text from the left edge, shortened with an ellipsis when it is
- * too long, on one line, and right after it the page's kind in a badge, "Workspace" (see
+ * The tabs layout, around the page of the tab `tab`: the header, whose title is the sample project's
+ * name while the sample changes show (see `sampleProject`), and otherwise the focused worktree's, as a
+ * change's page shows the change's name: 16px text from the left edge, shortened with an ellipsis when
+ * it is too long, on one line, and right after it the page's kind in a badge, "Workspace" (see
  * `badgedTitle`), and under them a muted line of facts about the changes that show (see
- * `workspaceFacts`). While the worktree's changes show and no worktree is named, there is no title. Then the
- * tabs, the Active one named after its state, "Active", "Todo" or "Done" (see `activeView`), and
- * pressed as `pressTab` says, their row ending with the page's `end`,
- * such as the button that expands or collapses the listed changes' details (see `changesToggle`), as
- * the artifacts' row ends with the one for a change's groups; then the page's `dashboard` rows and
- * its `body`.
+ * `workspaceFacts`). While the worktree's changes show and no worktree is named, there is no title, and
+ * the header holds its buttons alone. Then the tabs, the Active one named after its state, "Active",
+ * "Todo" or "Done" (see `activeView`), and pressed as `pressTab` says, their row ending with the page's
+ * `end`, such as the button that expands or collapses the listed changes' details (see
+ * `changesToggle`), as the artifacts' row ends with the one for a change's groups; then the page's
+ * `dashboard` rows and its `body`.
  *
  * Keys: `header`, `worktree-title` for the title, the sample changes' too, `worktree-title-badge` for
  * its badge, `worktree-title-description` for the line under it, `tabs`, and `<tab>-body`
@@ -77,20 +78,18 @@ function workspaceFacts(title: string, sampleShown: boolean): string {
 export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlots): OrcaNode {
   const sampleShown = read(dataSource) === 'sample'
   const worktree = read(worktreeName)
-  const titleText = sampleShown ? 'Sample changes' : worktree
+  const titleText = sampleShown ? sampleProject : worktree
   const worktreeTitle =
-    titleText === ''
-      ? []
-      : [
-          <Box key="worktree-title" direction="row">
-            {badgedTitle({
-              id: 'worktree-title',
-              text: titleText,
-              badge: 'Workspace',
-              description: workspaceFacts(titleText, sampleShown),
-            })}
-          </Box>,
-        ]
+    titleText === '' ? null : (
+      <Box key="worktree-title" direction="row">
+        {badgedTitle({
+          id: 'worktree-title',
+          text: titleText,
+          badge: 'Workspace',
+          description: workspaceFacts(titleText, sampleShown),
+        })}
+      </Box>
+    )
   const tabRow = tabStrip({
     key: 'tabs',
     end: [end],
@@ -109,13 +108,14 @@ export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlot
   )
   return (
     <Box direction="column" height="100%" gap="sm">
-      {[header(), ...worktreeTitle, tabRow, ...dashboard, bodyBox]}
+      {[header(worktreeTitle), tabRow, ...dashboard, bodyBox]}
     </Box>
   )
 }
 
 /**
- * The change layout, around a change's page: the header; the page's `title` row, its `pinned` rows and its `body`.
+ * The change layout, around a change's page: the header, with the page's `title` row in it, then the page's
+ * `pinned` rows and its `body`.
  *
  * Keys: `header`, and `change-page-body` for the body.
  */
@@ -127,20 +127,21 @@ export function changeLayout({ title, pinned, body }: ChangeSlots): OrcaNode {
   )
   return (
     <Box direction="column" height="100%" gap="sm">
-      {[header(), title, ...pinned, bodyBox]}
+      {[header(title), ...pinned, bodyBox]}
     </Box>
   )
 }
 
 /**
- * The bare layout, around the component gallery: the header and the gallery's `body`.
+ * The bare layout, around the component gallery, which has no title: the header, its buttons alone, and the
+ * gallery's `body`.
  *
  * Keys: `header`, and `gallery-body` for the body.
  */
 export function bareLayout({ body }: BareSlots): OrcaNode {
   return (
     <Box direction="column" height="100%" gap="sm">
-      {header()}
+      {header(null)}
       <Box key="gallery-body" grow scroll="y">
         {body}
       </Box>

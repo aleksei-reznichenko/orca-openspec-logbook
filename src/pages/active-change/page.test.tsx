@@ -29,15 +29,14 @@ import {
 
 test("opens a change's page from its row, in place of the list", async () => {
   const view = await mountWith([worker(3), change('add-view-switcher')])
-  // The sample changes' title row, the tabs and the dashboard, then the list.
-  assert.deepEqual(rootKeys(view), ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body'])
+  // The header, with the sample changes' title row, the tabs and the dashboard, then the list.
+  assert.deepEqual(rootKeys(view), ['header', 'tabs', 'changes-dashboard', 'active-body'])
 
   await openPage(view, 'add-data-worker')
-  // The page in the place of the title row, the tabs and the list, in the main layout's order: under
-  // the header, the title row, then the dashboard and the artifacts, pinned, then the body, 4px apart.
+  // The page in the place of the tabs and the list, in the main layout's order: the header, with the page's
+  // title row in place of theirs, then the dashboard and the artifacts, pinned, then the body, 8px apart.
   assert.deepEqual(rootKeys(view), [
     'header',
-    'change-page-title',
     'change-page-dashboard',
     'change-page-artifacts-add-data-worker',
     'change-page-body',
@@ -67,11 +66,7 @@ test('keeps the page with a "No longer active" warning when a reload no longer f
 
   // Archived, say: the next reload doesn't list it.
   await reload(view, [other])
-  assert.deepEqual(
-    rootKeys(view),
-    ['header', 'change-page-title', 'change-page-body'],
-    'the page stays, without dashboard or artifacts'
-  )
+  assert.deepEqual(rootKeys(view), ['header', 'change-page-body'], 'the page stays, without dashboard or artifacts')
   assert.equal(pageTitle(view), 'add-data-worker Active', 'with its name in the title row')
   assert.equal(
     view.find({ testId: 'change-page-groups-add-data-worker' }),
@@ -96,7 +91,6 @@ test('keeps the page with a "No longer active" warning when a reload no longer f
   assert.equal(view.find({ testId: 'change-page-gone' }), null)
   assert.deepEqual(rootKeys(view), [
     'header',
-    'change-page-title',
     'change-page-dashboard',
     'change-page-artifacts-add-data-worker',
     'change-page-body',
@@ -114,7 +108,7 @@ test('goes back from the warning to a list without the change', async () => {
   await openPage(view, 'add-data-worker')
   await reload(view, [other])
   await view.press({ testId: 'change-page-back' })
-  assert.deepEqual(rootKeys(view), ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body'])
+  assert.deepEqual(rootKeys(view), ['header', 'tabs', 'changes-dashboard', 'active-body'])
   assert.equal(view.find({ testId: 'changes-row-add-data-worker' }), null, 'no row for it')
   assert.ok(view.find({ testId: 'changes-row-update-readme' }))
   await done(view)
@@ -311,11 +305,7 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
   assert.deepEqual(checkDashboard('no-tasks-yet'), ['Spent', 'Tasks'])
   await view.press({ testId: 'change-page-back' })
   await openArchived(view, name)
-  assert.deepEqual(
-    rootKeys(view),
-    ['header', 'change-page-title', 'change-page-dashboard', 'change-page-body'],
-    'with or without artifacts'
-  )
+  assert.deepEqual(rootKeys(view), ['header', 'change-page-dashboard', 'change-page-body'], 'with or without artifacts')
   assert.deepEqual(checkDashboard(`archive/${name}`), ['Spent', 'Archived', 'Tasks'])
   await done(view)
 })
@@ -330,7 +320,7 @@ test('shows the page again when the panel shows again, and goes back to the tab 
   view = await remount(view)
   assert.equal(pageTitle(view), 'add-view-switcher Active')
   await view.press({ testId: 'change-page-back' })
-  assert.deepEqual(rootKeys(view), ['header', 'worktree-title', 'tabs', 'changes-dashboard', 'active-body'])
+  assert.deepEqual(rootKeys(view), ['header', 'tabs', 'changes-dashboard', 'active-body'])
   assert.deepEqual([view.find({ testId: 'tab-active' })?.props.current, text(view, 'tab-active')], [true, 'Todo'])
   await done(view)
 })

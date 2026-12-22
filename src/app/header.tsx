@@ -1,5 +1,5 @@
 import type { OrcaNode } from 'orca'
-import { Box, IconButton, Row, read, Spinner, set, Text } from 'orca'
+import { Box, IconButton, Row, read, Spinner, set } from 'orca'
 import { dataSource, noteSamplesLoaded } from '../entities/change'
 import { refresh, refreshing } from '../shared/lib'
 import { devTools } from './dev-tools'
@@ -18,24 +18,24 @@ const loadSampleChanges = () => {
 const loadAfresh = () => readShown({ fresh: true })
 
 /**
- * The panel's header: its title, "OpenSpec Logbook", the same on every view; then the buttons that
- * switch the pane to the component gallery and back, switch between the sample changes and the
- * worktree's, and refresh them. The first two are developer tools, drawn only while `pnpm run dev`
- * runs (see `devTools`).
+ * The panel's header, the top row of every layout: `title`, the title row of what shows, in the room the
+ * buttons leave; then, at the end of its first line, the buttons that switch the pane to the component
+ * gallery and back, switch between the sample changes and the worktree's, and refresh them. The first two
+ * are developer tools, drawn only while `pnpm run dev` runs (see `devTools`). Where there is no title to
+ * show, over the component gallery or while no worktree is known, `title` is null and the buttons keep
+ * their place.
  *
- * Key: `header`.
+ * Keys: `header`, `header-title` for the title's box and `header-buttons` for the buttons'.
  */
-export function header(): OrcaNode {
+export function header(title: OrcaNode): OrcaNode {
   const galleryShown = read(showGallery)
   const sampleShown = read(dataSource) === 'sample'
   const devToolsShown = read(devTools)
   return (
-    <Row key="header" justify="between">
-      {/* The title and the buttons keep their size when the row runs short of room. */}
-      <Box key="title" direction="row" align="center" shrink={false}>
-        <Text size="xs" weight="semibold">
-          OpenSpec Logbook
-        </Text>
+    <Row key="header" align="start" gap="sm">
+      {/* The title gives way when the row runs short of room; the buttons keep their size. */}
+      <Box key="header-title" grow width={0}>
+        {title}
       </Box>
       <Box key="header-buttons" direction="row" align="center" gap="none" shrink={false}>
         {/* Switches the pane to the component gallery and back; filled while the gallery shows. */}

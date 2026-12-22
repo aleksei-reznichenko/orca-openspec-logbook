@@ -52,7 +52,7 @@ export {
   showPage,
 } from './memory'
 export { currentChange, currentGroup, hasTasksLeft, isDone, shownGroups, taskCounts } from './progress'
-export { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
+export { sampleArchivedChanges, sampleChanges, sampleProject, sampleTimings } from './samples'
 export { dataSource } from './source'
 export type { ChangeTime } from './time'
 export { changeTime, localDate } from './time'

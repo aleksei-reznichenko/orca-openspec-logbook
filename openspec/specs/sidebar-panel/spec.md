@@ -16,26 +16,28 @@ The plugin SHALL add a panel titled "OpenSpec Logbook" to Orca's right sidebar, 
 - **WHEN** the person hovers over the OpenSpec Logbook tab
 - **THEN** the tooltip reads "OpenSpec Logbook"
 
-### Requirement: Panel header
-The panel SHALL show a header at its top with the title "OpenSpec Logbook" at the start and an icon-only Refresh button at the end of the same row, matching the header style of Orca's built-in Agents panel. The title SHALL read "OpenSpec Logbook" alone on every view, with nothing after it.
+### Requirement: Title and Refresh in the header
+The panel SHALL show a header at its top. It SHALL start with the title row of what shows, the one above the tabs (see "Title row above the tabs") or a change's (see `change-page`), and an icon-only Refresh button SHALL end the title's line. Where there is no title to show, the header SHALL show its buttons alone, in the same place. The panel SHALL NOT show its own name: "OpenSpec Logbook" SHALL show in it only as the sample project's name.
 
 #### Scenario: Header contents
-- **WHEN** the panel is shown
-- **THEN** the header shows the title "OpenSpec Logbook"
-- **AND** an icon-only Refresh button sits at the end of the same row
+- **GIVEN** Orca focuses the worktree "open-change-view" and its changes show
+- **WHEN** the Active tab shows
+- **THEN** the panel's first line starts with "open-change-view", then a "Workspace" badge
+- **AND** an icon-only Refresh button sits at the right end of the same line
 
-#### Scenario: Nothing after the title
-- **WHEN** the panel shows the sample changes, the worktree's changes, a change's page or the component gallery
-- **THEN** the header's title reads "OpenSpec Logbook", with no "·" or view name after it
+#### Scenario: No plugin name
+- **WHEN** the panel shows the worktree's changes, a change's page or the component gallery
+- **THEN** "OpenSpec Logbook" shows nowhere in the panel
+
+#### Scenario: No title to show
+- **GIVEN** the panel shows its developer tools
+- **WHEN** the person switches to the component gallery
+- **THEN** the header shows its buttons alone, where they were beside the title
+- **AND** the gallery comes right under the header
 
 #### Scenario: Refresh button name
 - **WHEN** the person hovers over or focuses the Refresh button
 - **THEN** its tooltip and accessible name read "Refresh"
-
-#### Scenario: Matching the Agents panel header
-- **WHEN** the OpenSpec Logbook panel and Orca's Agents panel are compared at the same sidebar width
-- **THEN** both titles use the same text size and weight
-- **AND** both Refresh buttons have the same size
 
 ### Requirement: Fixed header
 The panel's header SHALL stay at the top of the panel while the content below it scrolls.
@@ -47,28 +49,30 @@ The panel's header SHALL stay at the top of the panel while the content below it
 - **AND** only the content below the header moves
 
 ### Requirement: Title row above the tabs
-While the tabs show, the panel SHALL show a title row between the header and the tabs: the focused worktree's name, or its branch when it has no name of its own, or "Sample changes" while the sample changes show, then a "Workspace" badge. The name and the badge SHALL stay on one line: a long name SHALL be shortened with an ellipsis, with the badge kept in view right after it. While the worktree's changes show and no worktree is known, there SHALL be no title row.
+While the tabs show, the header SHALL start with a title row, above the tabs: the focused worktree's name, or its branch when it has no name of its own, or "OpenSpec Logbook", the name of the sample project, while the sample changes show, then a "Workspace" badge. The name and the badge SHALL stay on one line: a long name SHALL be shortened with an ellipsis, with the badge kept in view right after it. While the worktree's changes show and no worktree is known, there SHALL be no title row.
 
 #### Scenario: A worktree's changes
 - **GIVEN** Orca focuses the worktree "open-change-view" and its changes show
 - **WHEN** the Active tab shows
-- **THEN** the row between the header and the tabs reads "open-change-view", then a "Workspace" badge
+- **THEN** the header reads "open-change-view", then a "Workspace" badge, above the tabs
 
 #### Scenario: The sample changes
 - **GIVEN** the sample changes show
 - **WHEN** the Active tab shows
-- **THEN** the title row reads "Sample changes", then a "Workspace" badge
+- **THEN** the title row reads "OpenSpec Logbook", then a "Workspace" badge
 
 #### Scenario: A long name
 - **GIVEN** a worktree whose name is longer than the title row has room for
 - **WHEN** its changes show
 - **THEN** the name is shortened with an ellipsis on a single line
 - **AND** the "Workspace" badge shows in full right after it
+- **AND** the Refresh button shows in full at the end of the same line
 
 #### Scenario: No worktree known
 - **GIVEN** the worktree's changes show and Orca hasn't named a focused worktree yet
 - **WHEN** the panel shows
-- **THEN** there is no title row, and the tabs come right under the header
+- **THEN** there is no title row, and the header shows its buttons alone, where they are beside a title
+- **AND** the tabs come right under the header
 
 ### Requirement: Facts under the title row
 Under the title row's name and badge, the panel SHALL show a muted line of facts, apart by " · ": the focused worktree's branch where the title shows another name, how many changes are active once read, how many are archived once the archive is read, then when the changes were last synced, or the sample changes loaded (see `panel-data`). A fact the panel doesn't know yet SHALL be left out; with none, there SHALL be no line.
@@ -184,7 +188,7 @@ The plugin SHALL ask Orca for one capability, reading the person's projects and 
 - **AND** no file outside the worktree's `openspec` folder is read
 
 ### Requirement: Views
-The panel SHALL show three tabs, Active, Archived and Specs, in that order, as a row under the header, or under the title row while one shows there, and SHALL show the selected tab's content below that row, from its top. Active lists the active changes and Archived the archived ones, never both; the two together are the Changes view. While a change's page shows, the tabs and the selected tab's content SHALL be hidden, and closing the page SHALL show them again with the same tab selected.
+The panel SHALL show three tabs, Active, Archived and Specs, in that order, as a row right under the header, and SHALL show the selected tab's content below that row, from its top. Active lists the active changes and Archived the archived ones, never both; the two together are the Changes view. While a change's page shows, the tabs and the selected tab's content SHALL be hidden, and closing the page SHALL show them again with the same tab selected.
 
 #### Scenario: Views on first show
 - **WHEN** the panel is shown for the first time
@@ -204,9 +208,9 @@ The panel SHALL show three tabs, Active, Archived and Specs, in that order, as a
 - **AND** closing the page shows them again, with the Archived tab selected
 
 #### Scenario: Under a title row
-- **GIVEN** a title row shows under the header, such as "Sample changes"
+- **GIVEN** the header shows a title row, such as "open-change-view", with its facts under the name
 - **WHEN** the panel is shown
-- **THEN** the tabs come directly under the title row
+- **THEN** the tabs come directly under those facts
 
 ### Requirement: Active tab states
 The Active tab SHALL list the active changes in one of three states, and its label SHALL name the state it is in: "Active" lists every active change, "Todo" only those with an unchecked task, and "Done" only those with every task checked. A press on the Active tab while it is selected SHALL move it to the next state, from "Active" to "Todo", "Done" and "Active" again, and a press while another tab is selected SHALL select it in the state it was left in.
@@ -306,10 +310,10 @@ The selected tab SHALL be filled and its label shown at full strength and bold, 
 - **AND** each tab keeps its place and its width
 
 ### Requirement: Fixed views
-The tabs SHALL stay under the header, at the top of the panel, with any title row above them and any dashboard right below them, while the content below those scrolls.
+The tabs SHALL stay right under the header, at the top of the panel, with any dashboard right below them, while the content below those scrolls.
 
 #### Scenario: Scrolling a long view
 - **GIVEN** the selected tab's list is taller than the space the panel gives it
 - **WHEN** the person scrolls the panel
-- **THEN** the header, the title row, the tabs and the dashboard stay visible at the top of the panel
+- **THEN** the header with its title row, the tabs and the dashboard stay visible at the top of the panel
 - **AND** only the list moves

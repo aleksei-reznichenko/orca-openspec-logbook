@@ -71,25 +71,24 @@ While the data switch shows, the panel SHALL show the sample changes until the p
 - **THEN** the Changes view shows the focused worktree's changes
 
 ### Requirement: Marking the sample changes
-While the sample changes show and no change's page is open, a title row under the header SHALL read "Sample changes" in place of the focused worktree's name. The header SHALL read "OpenSpec Logbook" alone, as it does while the worktree's changes show. The "Sample changes" row SHALL NOT show while the worktree's changes show.
+While the sample changes show and no change's page is open, the header's title row SHALL read "OpenSpec Logbook", the name of the sample project, in place of the focused worktree's name. It SHALL NOT read so while the worktree's changes show.
 
 #### Scenario: Sample changes showing
 - **GIVEN** the sample changes show
 - **WHEN** the person looks at the top of the panel
-- **THEN** the header reads "OpenSpec Logbook", with no " · Sample" after it
-- **AND** the row under the header reads "Sample changes", above the tabs
+- **THEN** the header reads "OpenSpec Logbook", above the tabs
 
 #### Scenario: A worktree focused
 - **GIVEN** Orca focuses the worktree "show-actual-changes"
 - **AND** the sample changes show
 - **WHEN** the panel is shown
-- **THEN** the title row reads "Sample changes", not "show-actual-changes"
+- **THEN** the title row reads "OpenSpec Logbook", not "show-actual-changes"
 
 #### Scenario: The worktree's changes showing
-- **GIVEN** the sample changes show
+- **GIVEN** the sample changes show, and Orca focuses the worktree "show-actual-changes"
 - **WHEN** the person switches to the worktree's changes
-- **THEN** "Sample changes" no longer shows
-- **AND** the header still reads "OpenSpec Logbook"
+- **THEN** "OpenSpec Logbook" no longer shows
+- **AND** the title row reads "show-actual-changes"
 
 ### Requirement: Reading the worktree's changes
 While the worktree's changes show, the Active tab SHALL list one change per folder in the focused worktree's `openspec/changes` folder, leaving out `archive`, each named after its folder. A change's task counts, groups and tasks SHALL come from its `tasks.md`, and its artifacts' states from which of its files exist, matching what `openspec list` and `openspec status` report for the spec-driven schema.
