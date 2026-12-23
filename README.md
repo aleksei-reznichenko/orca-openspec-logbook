@@ -44,6 +44,8 @@ The hooks are a Claude Code plugin of their own, `openspec-timing`, which this r
 
 Then run `/reload-plugins`, or start a new session. The plugin logs every project that has an `openspec/changes/` folder and writes nothing in the others. Commit each change's `timing.jsonl` along with the change. Archiving moves the log with it and ends it, so one prompt can archive a change and commit it. The plugin keeps its own files in `openspec/.local/timing/`, which Git ignores.
 
+Each chat's time and cost go to its own change: the one it last named in an OpenSpec command, created or edited. When it goes on to another change, the time up to there stays with the first. So several chats can work in one folder at once, and a chat that works on no change isn't logged. What a chat explores before it has a change waits, for up to 30 days, for the change that it goes on to. A chat that you start with `/clear` takes over nothing: neither the change nor the time that was still waiting for one.
+
 Claude Code doesn't update the plugin by itself, unless you turn on auto-update for the `openspec-logbook` marketplace in `/plugin`. To update it from a terminal, refresh the marketplace first, then start a new session:
 
 ```sh

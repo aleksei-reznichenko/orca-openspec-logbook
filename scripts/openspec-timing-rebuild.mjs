@@ -1,9 +1,9 @@
 // Rebuilds, for `pnpm run timing`, the timing events of a session's turns that no timing.jsonl kept, from
 // the session's transcript, Claude Code's own record of it. The hook in claude-plugin/hooks/openspec-timing.mjs
-// keeps a session's turns only while a change is current in this worktree, or once the session starts an
-// OpenSpec phase, so direct edits made before either and recorded as a change afterwards leave no events.
-// Rebuilding them afterwards, rather than having the hook keep every session's turns, keeps unrelated
-// sessions' turns out of the change worked on next.
+// keeps a session's turns only while that session works on a change, or once it starts an OpenSpec phase,
+// so direct edits made before either and recorded as a change afterwards leave no events. Rebuilding them
+// afterwards, rather than having the hook keep every turn, keeps a session's unrelated turns out of the
+// change that it works on next.
 //
 // It prints the session's turns, numbered, up to its first event in any change's log or among the hook's
 // pending events, so that no turn counts twice. With --write it appends their events to the change's
