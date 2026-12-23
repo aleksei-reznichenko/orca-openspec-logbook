@@ -10,12 +10,13 @@ const plugin = `${root}claude-plugin`
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const { hooks } = read(`${plugin}/hooks/hooks.json`)
 
-test('runs the hook on each prompt, Skill call, call that can change a file, and end of a turn', () => {
+test('runs the hook on each prompt, Skill call, call that can change a file, failed or not, and end of a turn', () => {
   const matchers = Object.entries(hooks).map(([event, groups]) => [event, groups.map((group) => group.matcher)])
   assert.deepEqual(Object.fromEntries(matchers), {
     UserPromptSubmit: [undefined],
     PreToolUse: ['Skill'],
     PostToolUse: ['Write|Edit|MultiEdit|NotebookEdit|Bash'],
+    PostToolUseFailure: ['Write|Edit|MultiEdit|NotebookEdit|Bash'],
     Stop: [undefined],
     Interrupt: [undefined],
   })
