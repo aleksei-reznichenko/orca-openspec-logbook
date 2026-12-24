@@ -1,5 +1,11 @@
 # openspec-logbook
 
+## 0.7.1
+
+### Patch Changes
+
+- 8623045: In the Sessions footer, the circle of a working session is now blue and pulses, and that of an idle one is filled with gray instead of hollow. The circles at the end of the heading line up with the buttons under them.
+
 ## 0.7.0
 
 ### Minor Changes
