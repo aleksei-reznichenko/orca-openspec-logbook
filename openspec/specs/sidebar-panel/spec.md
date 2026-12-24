@@ -17,22 +17,22 @@ The plugin SHALL add a panel titled "OpenSpec Logbook" to Orca's right sidebar, 
 - **THEN** the tooltip reads "OpenSpec Logbook"
 
 ### Requirement: Title and Refresh in the header
-The panel SHALL show a header at its top. It SHALL start with the title row of what shows, the one above the tabs (see "Title row above the tabs") or a change's (see `change-page`), and an icon-only Refresh button SHALL end the title's line. Where there is no title to show, the header SHALL show its buttons alone, in the same place. The panel SHALL NOT show its own name: "OpenSpec Logbook" SHALL show in it only as the sample project's name.
+The panel SHALL show a header at its top. It SHALL start with the title row of what shows, the one above the tabs (see "Title row above the tabs"), a change's (see `change-page`) or "About" (see `about-page`), and an icon-only Refresh button, then the About button (see `about-page`), SHALL end the title's line. Where there is no title to show, the header SHALL show its buttons alone, in the same place. Off the About page, "OpenSpec Logbook" SHALL show only as the sample project's name.
 
 #### Scenario: Header contents
 - **GIVEN** Orca focuses the worktree "open-change-view" and its changes show
 - **WHEN** the Active tab shows
 - **THEN** the panel's first line starts with "open-change-view", then a "Workspace" badge
-- **AND** an icon-only Refresh button sits at the right end of the same line
+- **AND** an icon-only Refresh button and, right after it, the (i) button sit at the right end of the same line
 
 #### Scenario: No plugin name
 - **WHEN** the panel shows the worktree's changes, a change's page or the component gallery
 - **THEN** "OpenSpec Logbook" shows nowhere in the panel
 
 #### Scenario: No title to show
-- **GIVEN** the panel shows its developer tools
+- **GIVEN** the About page shows its developer tools
 - **WHEN** the person switches to the component gallery
-- **THEN** the header shows its buttons alone, where they were beside the title
+- **THEN** the header shows its buttons alone, where they are beside a title
 - **AND** the gallery comes right under the header
 
 #### Scenario: Refresh button name
@@ -66,7 +66,7 @@ While the tabs show, the header SHALL start with a title row, above the tabs: th
 - **WHEN** its changes show
 - **THEN** the name is shortened with an ellipsis on a single line
 - **AND** the "Workspace" badge shows in full right after it
-- **AND** the Refresh button shows in full at the end of the same line
+- **AND** the header's buttons show in full at the end of the same line
 
 #### Scenario: No worktree known
 - **GIVEN** the worktree's changes show and Orca hasn't named a focused worktree yet
@@ -174,7 +174,7 @@ While the focused worktree's changes show and there is nowhere to read them from
 - **THEN** the tab's empty state reads "Changes in remote worktrees can't be read yet."
 
 ### Requirement: Requested access
-The plugin SHALL ask Orca for one capability, reading the person's projects and workspaces, and SHALL run its own code in a separate process only to read the `openspec` folder of the worktree focused in Orca. It SHALL change no file, and SHALL read no file outside that folder.
+The plugin SHALL ask Orca for one capability, reading the person's projects and workspaces, and SHALL run its own code in a separate process to read the `openspec` folder of the worktree focused in Orca, and for what the About page shows and its buttons do (see `about-page`). That code SHALL change no file itself, and SHALL read no file outside that folder but the plugin's own.
 
 #### Scenario: Approving the plugin
 - **WHEN** Orca asks the person to approve the plugin
@@ -186,6 +186,12 @@ The plugin SHALL ask Orca for one capability, reading the person's projects and 
 - **WHEN** the panel reads them
 - **THEN** no file in the worktree changes
 - **AND** no file outside the worktree's `openspec` folder is read
+
+#### Scenario: Checking versions
+- **GIVEN** the person has pressed no install or update button
+- **WHEN** the plugin checks which versions are installed and which release is the latest
+- **THEN** the plugin and the timing hook stay as they are
+- **AND** no file in the worktree changes
 
 ### Requirement: Views
 The panel SHALL show three tabs, Active, Archived and Specs, in that order, as a row right under the header, and SHALL show the selected tab's content below that row, from its top. Active lists the active changes and Archived the archived ones, never both; the two together are the Changes view. While a change's page shows, the tabs and the selected tab's content SHALL be hidden, and closing the page SHALL show them again with the same tab selected.
