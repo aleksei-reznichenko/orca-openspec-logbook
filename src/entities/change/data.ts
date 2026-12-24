@@ -8,8 +8,8 @@ import type {
   TimingAnswer,
   Unchanged,
 } from '../../shared/openspec'
-import { changeKey } from './keys'
-import { focusedWorktree, forgetGone } from './memory'
+import { changeKey, isArchiveOf, readChangeKey } from './keys'
+import { focusedWorktree, forgetGone, movePage, shownPage } from './memory'
 import { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
 import { dataSource } from './source'
 
@@ -32,7 +32,7 @@ type WorktreeData = { answer: ChangesAnswer | null; error: string }
 const worktreeData = atom<WorktreeData>({ answer: null, error: '' })
 
 /**
- * Reading its archived changes, while the Archived tab shows too: the worker's last answer (null
+ * Reading its archived changes, while they show or to look for one: the worker's last answer (null
  * until a read first finishes) and the last read's error message ('' once a read works). They are
  * read apart from the active ones, so neither list waits for the other, or goes when it fails.
  */
@@ -102,6 +102,25 @@ export function archiveReadRunning(): boolean {
   return archiveReading
 }
 
+/**
+ * The key of the open page whose change was last found in neither list (see `lookForPage` and
+ * `settleArchivedPage`), or '' for none: what has the page warn (see `isSought`). Set only when it changes, so
+ * further looks that find nothing draw nothing.
+ */
+const missingPage = atom('')
+
+/** Notes that the open page keyed `key` lacks its change, or, for '', that none does (see `missingPage`). */
+function noteMissing(key: string): void {
+  if (read(missingPage) !== key) set(missingPage, key)
+}
+
+/**
+ * The key of the active change that the archive is being looked in for, or '' for none (see `lookForPage`). A plain
+ * variable, as nothing draws it. While it is set, every read of the archive that can still land began after the
+ * change went missing, so the next one to land says whether the archive has it.
+ */
+let soughtPage = ''
+
 /** Why a read failed, as its warning says it. */
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -157,6 +176,10 @@ type ReadOptions = { fresh?: boolean }
  * An answer for a workspace other than the one the panel follows (see `isForAnotherWorktree`) sets
  * nothing and forgets nothing: the read only counts as finished. The focus event that soon follows reads
  * the newly focused worktree.
+ *
+ * A read that finds the changes, or confirms them `unchanged`, then looks for the open page's change where the
+ * list lacks it (see `lookForPage`). It counts as finished before that, but ends only once the look has. Every
+ * read that lands also settles where an archived change's open page belongs (see `settleArchivedPage`).
  */
 export async function readWorktree({ fresh = false }: ReadOptions = {}): Promise<void> {
   const number = ++newestRead
@@ -170,6 +193,7 @@ export async function readWorktree({ fresh = false }: ReadOptions = {}): Promise
     finishWorktreeRead()
     const reason = reasonOf(error)
     if (read(worktreeData).error !== reason) set(worktreeData, { ...read(worktreeData), error: reason })
+    settleArchivedPage()
     return
   }
   if (number !== newestRead) return
@@ -180,14 +204,130 @@ export async function readWorktree({ fresh = false }: ReadOptions = {}): Promise
   if (answer.kind === 'unchanged' || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)) {
     if (held.answer?.kind === 'changes') forgetGone({ found: held.answer.changes.map(changeKey), archived: false })
     if (held.error !== '') set(worktreeData, { ...held, error: '' })
+    settleArchivedPage()
+    await lookForPage({ fresh })
     return
   }
   if (answer.kind === 'changes') forgetGone({ found: answer.changes.map(changeKey), archived: false })
   set(panelData, { ...read(panelData), changes: answer.kind === 'changes' ? answer.changes : [] })
   set(worktreeData, { answer, error: '' })
+  settleArchivedPage()
+  await lookForPage({ fresh })
 }
 
-/** Reads its archived changes into `archiveData` and `panelData`, as `readWorktree` does the active ones. */
+/**
+ * Looks in the archive for the change of an active change's open page, which the active changes just read lack, as
+ * one does that was archived since. It reads the archive for that, and `endLook` moves the page once that read, or
+ * a later one, lands. What the panel held of the archive before says nothing: it may be older than the move, and
+ * hold only an older change of the same name. A look still running for the same change is left to finish, so an
+ * archive that takes long to read isn't asked again and again.
+ *
+ * `readWorktree` calls it as each read lands, so it looks again on every reload while the page warns. With the
+ * change among the active ones, the page lacks nothing, and a look still running for it is dropped.
+ */
+async function lookForPage({ fresh }: { fresh: boolean }): Promise<void> {
+  if (read(worktreeData).answer?.kind !== 'changes') return
+  const key = read(shownPage)
+  if (key === '' || readChangeKey(key).archived) return
+  if (read(panelData).changes.some((change) => changeKey(change) === key)) {
+    soughtPage = ''
+    noteMissing('')
+    return
+  }
+  if (soughtPage === key) return
+  soughtPage = key
+  await readArchived({ fresh })
+}
+
+/**
+ * Ends a look for the open page's change (see `lookForPage`), if one runs, as a read of the archive lands, `failed`
+ * or not: the page moves to the archived change, the newest of its name, or, where the archive has none or couldn't
+ * be read, it warns (see `isSought`). A page closed or left for another since stays as it is.
+ */
+function endLook({ failed }: { failed: boolean }): void {
+  const key = soughtPage
+  soughtPage = ''
+  if (key === '' || key !== read(shownPage)) return
+  const found = failed ? undefined : read(panelData).archive.find(({ name }) => isArchiveOf(name, key))
+  if (found) followChange(key, changeKey(found))
+  else noteMissing(key)
+}
+
+/**
+ * Says where the open page of an archived change belongs, as a read of either list lands: it stays while the archive
+ * has the change. Where the archive lacks it and an active change has its folder's name, whole or else without the
+ * date, as after an archive undone, the page moves to that change; and where neither has it, it warns (see
+ * `isSought`).
+ *
+ * A reload reads both lists at once, so it waits for the last of them to land: the page then neither warns for the
+ * moment between the two, nor goes by a list that is behind the other.
+ */
+function settleArchivedPage(): void {
+  const key = read(shownPage)
+  if (!readChangeKey(key).archived || worktreeReading || archiveReading) return
+  if (archiveListState().kind !== 'changes') return
+  const { changes, archive } = read(panelData)
+  if (archive.some((change) => changeKey(change) === key)) {
+    noteMissing('')
+    return
+  }
+  const folder = key.slice('archive/'.length)
+  const found = changes.find(({ name }) => name === folder) ?? changes.find(({ name }) => isArchiveOf(folder, name))
+  if (found) followChange(key, changeKey(found))
+  else noteMissing(key)
+}
+
+/**
+ * Has the open page keyed `from` show the change keyed `to`, the same change where a read found it (see
+ * `movePage`). What was read of its time goes along, to be read again by the next heartbeat (see `refreshTimes`),
+ * so its Spent view shows at once.
+ */
+function followChange(from: string, to: string): void {
+  const { [from]: time, ...times } = read(timingData)
+  if (time) set(timingData, { ...times, [to]: { ...time, reading: false, readAt: null } })
+  movePage(from, to)
+  noteMissing('')
+}
+
+/**
+ * Reads the list that the open page's change belongs in at once, where that list was read without it and isn't being
+ * read: for a page that opens. The Sessions footer can name a change that the lists don't have yet, or no longer
+ * have, as it is read apart from them, and its page would otherwise wait for the next reload. What a look found
+ * before the page opened no longer counts (see `missingPage`), nor does one still running.
+ *
+ * It doesn't look in the archive itself (see `lookForPage`): a change just created would be looked for there while
+ * only its list is behind.
+ */
+export function readOpenPage(): void {
+  soughtPage = ''
+  noteMissing('')
+  const key = read(shownPage)
+  if (key === '' || read(dataSource) === 'sample') return
+  const { archived } = readChangeKey(key)
+  const { changes, archive } = read(panelData)
+  if ((archived ? archiveListState() : activeListState()).kind !== 'changes') return
+  if ((archived ? archive : changes).some((change) => changeKey(change) === key)) return
+  if (archived ? archiveReading : worktreeReading) return
+  void (archived ? readArchived() : readWorktree())
+}
+
+/**
+ * Whether the page keyed `key`, whose change isn't in the list it shows from, may still find it, so it shows a busy
+ * indicator and doesn't warn: while that list is unread, or was read without it but the other list hasn't been
+ * looked in yet (see `lookForPage` and `settleArchivedPage`). False once neither has it, after a failed read, and
+ * where there is nowhere to read from, the sample changes included.
+ */
+export function isSought(key: string): boolean {
+  if (read(dataSource) === 'sample') return false
+  const list = readChangeKey(key).archived ? archiveListState() : activeListState()
+  return isUnread(list) || (list.kind === 'changes' && list.error === '' && read(missingPage) !== key)
+}
+
+/**
+ * Reads its archived changes into `archiveData` and `panelData`, as `readWorktree` does the active ones. Each read
+ * that lands ends a look for an active change's open page, if one runs (see `endLook`), and one that works settles
+ * where an archived change's belongs (see `settleArchivedPage`).
+ */
 export async function readArchived({ fresh = false }: ReadOptions = {}): Promise<void> {
   const number = ++newestArchiveRead
   archiveReading = true
@@ -200,21 +340,30 @@ export async function readArchived({ fresh = false }: ReadOptions = {}): Promise
     archiveReading = false
     const reason = reasonOf(error)
     if (read(archiveData).error !== reason) set(archiveData, { ...read(archiveData), error: reason })
+    endLook({ failed: true })
     return
   }
   if (number !== newestArchiveRead) return
   archiveReading = false
-  if (isForAnotherWorktree(answer)) return
+  if (isForAnotherWorktree(answer)) {
+    // It says nothing of this worktree's archive: the next reload looks again.
+    soughtPage = ''
+    return
+  }
   noteSynced('archive')
   const held = read(archiveData)
   if (answer.kind === 'unchanged' || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)) {
     if (held.answer?.kind === 'changes') forgetGone({ found: held.answer.changes.map(changeKey), archived: true })
     if (held.error !== '') set(archiveData, { ...held, error: '' })
+    endLook({ failed: false })
+    settleArchivedPage()
     return
   }
   if (answer.kind === 'changes') forgetGone({ found: answer.changes.map(changeKey), archived: true })
   set(panelData, { ...read(panelData), archive: answer.kind === 'changes' ? answer.changes : [] })
   set(archiveData, { answer, error: '' })
+  endLook({ failed: false })
+  settleArchivedPage()
 }
 
 /**
@@ -227,6 +376,7 @@ export function dropReads(): void {
   worktreeReading = false
   newestArchiveRead += 1
   archiveReading = false
+  soughtPage = ''
   newestTimingReads.clear()
 }
 
@@ -241,6 +391,7 @@ export function forgetWorktree(): void {
   set(syncedAt, { changes: null, archive: null })
   set(panelData, { changes: [], archive: [] })
   set(timingData, {})
+  noteMissing('')
 }
 
 /** What a list of changes can show: see `activeListState` and `archiveListState`. */

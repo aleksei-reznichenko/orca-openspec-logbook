@@ -219,6 +219,24 @@ export function showPage(key: string): void {
 }
 
 /**
+ * Moves the page left open from the change keyed `from` to the one keyed `to`, among the changes that show: the
+ * same change, archived or brought back since, whose key that changed (see `changeKey`). The choices about it go
+ * with it, in the same write: they name its groups and tasks by their titles and places, which its move leaves as
+ * they were. Those `to` may have of its own stay only where `from` has none, so the page shows as it did. A read
+ * calls it, once it finds where the change went.
+ */
+export function movePage(from: string, to: string): void {
+  if (read(shownScope) === '') {
+    set(pageBeforeScope, to)
+    return
+  }
+  writeScope((memory) => {
+    const { [from]: choices, ...changes } = memory.changes
+    return { ...memory, changes: choices ? { ...changes, [to]: choices } : changes, page: to }
+  })
+}
+
+/**
  * Puts a page opened before any worktree was known (scope '') in the worktree now known, so the
  * first context, which names the worktree the panel opened on, doesn't close it.
  */

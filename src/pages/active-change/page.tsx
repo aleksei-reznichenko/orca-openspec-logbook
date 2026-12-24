@@ -1,6 +1,6 @@
 import type { OrcaNode } from 'orca'
 import { read } from 'orca'
-import { activeListState, changeKey, changeTimeText, currentGroup, isUnread, panelData } from '../../entities/change'
+import { changeKey, changeTimeText, currentGroup, isSought, panelData } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import { costText } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
@@ -71,9 +71,9 @@ function activeChangeDashboard(change: Change, state: ChangeListState): OrcaNode
  * with the change's name and a back button that calls `onBack` (see `changePageTitle`); then, pinned
  * while the change is listed, its dashboard (see `activeChangeDashboard`) and any artifacts it has (see
  * `changePageArtifacts`); and its content, which starts with its task groups (see
- * `changePageContent`), or a warning in its place while the last reload doesn't find the change (see
- * `notFound`), or a busy indicator while the worktree's changes haven't been read yet (see
- * `changePageReading`).
+ * `changePageContent`), or a warning in its place once a reload finds the change neither among the active
+ * ones nor in the archive (see `notFound`), or a busy indicator while the worktree's changes haven't been
+ * read yet, or the archive hasn't been looked in (see `isSought` and `changePageReading`).
  */
 export function activeChangePage({ key, state, onBack }: { key: string; state: ChangeListState; onBack: () => void }): {
   title: OrcaNode
@@ -91,7 +91,7 @@ export function activeChangePage({ key, state, onBack }: { key: string; state: C
       : [],
     body: change
       ? changePageContent({ id: 'change-page', change, state })
-      : isUnread(activeListState())
+      : isSought(key)
         ? changePageReading('change-page')
         : notFound('change-page'),
   }

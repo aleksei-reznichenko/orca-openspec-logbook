@@ -41,8 +41,8 @@ export type BareSlots = { title: OrcaNode; body: OrcaNode }
 /**
  * What the tabs layout's title says of the changes that show, under their name: the focused worktree's
  * branch, where the title shows another name ("Branch aleksei/title"), then how many changes are
- * active and how many archived, each once its list has been read: the archive is read only once the
- * Archived tab shows, and its count takes in the older changes the worker left out; then when the
+ * active and how many archived, each once its list has been read: the archive is read only where
+ * something needs it (see `showsArchive`), and its count takes in the older changes the worker left out; then when the
  * active changes were last synced (see `syncedAt` and `timeFact`: "synced 14:32"), or, for the
  * sample changes, which are never read and have no branch, when they were loaded (see
  * `samplesLoadedAt`: "loaded 14:32"). With nothing known yet, it is ''.

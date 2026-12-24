@@ -7,6 +7,7 @@ import {
   panelData,
   readArchived,
   readChangeKey,
+  readOpenPage,
   readWorktree,
   refreshTimes,
   rememberTab,
@@ -171,8 +172,17 @@ export function openGallery(): void {
 }
 
 /**
- * Reads the focused worktree's changes: its archived ones while the Archived tab shows, and its
- * active ones whichever tab does, so a press on Active shows them at once, as they are now, and then
+ * Whether the archive is read along with the active changes: while the Archived tab is selected, or an archived
+ * change's page is open. The page can be open over another tab, where it followed its change into the archive (see
+ * `lookForPage` in src/entities/change/data.ts), which leaves the tab as it was.
+ */
+export function showsArchive(): boolean {
+  return read(shownTab) === 'archived' || readChangeKey(read(openChange)).archived
+}
+
+/**
+ * Reads the focused worktree's changes: its archived ones while they show (see `showsArchive`), and its
+ * active ones whatever does, so a press on Active shows them at once, as they are now, and then
  * the time of each change whose Spent view shows (see `refreshTimes`), all of them read again. It ends
  * once both reads of the changes have, whatever the read of the worktree's chats that it also starts does.
  *
@@ -182,7 +192,7 @@ export function openGallery(): void {
 export async function readShown({ fresh = false }: { fresh?: boolean } = {}): Promise<void> {
   staleTimes()
   void readChats()
-  await Promise.all([readWorktree({ fresh }), ...(read(shownTab) === 'archived' ? [readArchived({ fresh })] : [])])
+  await Promise.all([readWorktree({ fresh }), ...(showsArchive() ? [readArchived({ fresh })] : [])])
   refreshTimes()
 }
 
@@ -218,9 +228,13 @@ export function showAllActive(): void {
   set(activeChoice, 'all')
 }
 
-/** Opens the page of the change keyed `key` (see `changeKey`) in place of the list. */
+/**
+ * Opens the page of the change keyed `key` (see `changeKey`) in place of the list, and reads its list at once where
+ * that lacks the change, as it can for one opened from the Sessions footer (see `readOpenPage`).
+ */
 export function open(key: string): void {
   showPage(key)
+  readOpenPage()
 }
 
 /**
