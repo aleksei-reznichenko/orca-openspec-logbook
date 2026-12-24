@@ -1,4 +1,4 @@
-// Just enough of Node's typings for src/worker.ts, src/openspec-reader/ and their tests. Orca's typings have
+// Just enough of Node's typings for src/worker.ts, src/openspec-reader/, src/installer/ and their tests. Orca's typings have
 // none, and the plugin has no package to bring in @types/node. Orca runs the worker in Node, and
 // `orca plugin test .` runs the tests there, so these modules exist at run time.
 
@@ -43,7 +43,32 @@ declare module 'node:fs' {
   }
   export function readdirSync(path: string, options: { withFileTypes: true }): Dirent[]
   export function lstatSync(path: string): Stats
+  export function statSync(path: string): Stats
   export function readFileSync(path: string, encoding: 'utf8'): string
+  /** Throws unless this process may use `path` as `mode` says, such as `constants.X_OK`, to run it. */
+  export function accessSync(path: string, mode: number): void
+  export const constants: { X_OK: number }
+}
+
+declare module 'node:path' {
+  export function join(...parts: string[]): string
+  /** What stands between the folders of `PATH`: ":" or, on Windows, ";". */
+  export const delimiter: string
+}
+
+declare module 'node:child_process' {
+  /** Starts `file` with `args`, without a shell, and calls `done` once it ended, or couldn't start. */
+  export function execFile(
+    file: string,
+    args: readonly string[],
+    options: { cwd?: string; env?: Record<string, string | undefined>; timeout?: number; maxBuffer?: number },
+    done: (
+      /** `code` is the exit code, or a name such as `ENOENT`; `killed` says that it ran out of time. */
+      error: (Error & { code?: number | string | null; killed?: boolean }) | null,
+      stdout: string,
+      stderr: string
+    ) => void
+  ): { stdin: { end(): void } | null }
 }
 
 declare module 'node:url' {
@@ -52,6 +77,7 @@ declare module 'node:url' {
 
 declare module 'node:os' {
   export function tmpdir(): string
+  export function homedir(): string
 }
 
 declare module 'node:test' {
@@ -72,4 +98,6 @@ declare module 'node:test' {
 declare module 'node:process' {
   /** The environment: tests set `TZ` in it to fix the local time zone (see `pinTimeZone()` in `src/testing/`). */
   export const env: Record<string, string | undefined>
+  /** `darwin`, `linux`, `win32` and so on. */
+  export const platform: string
 }

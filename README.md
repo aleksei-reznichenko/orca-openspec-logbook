@@ -17,6 +17,7 @@ An [Orca](https://github.com/stablyai/orca) plugin that follows [OpenSpec](https
 - **Time and cost** for each change, phase, artifact and task, read from the change's `timing.jsonl` log (see [Time and cost](#time-and-cost)). A change without a log shows a rough span in days since it was created.
 - **Always current.** While the panel shows, it re-reads the changes every few seconds and redraws only when something changed. It follows the worktree you focus in Orca.
 - **Remembers your view per worktree:** the tab, the open page, and the groups and details you opened.
+- **An About page**, behind the (i) button: which versions of the plugin and of its [timing hook](#time-and-cost) you have, and buttons that install and update them. The (i) button gets a yellow frame when a newer release is out.
 
 ## Install
 
@@ -32,11 +33,13 @@ Add `#v<version>` to the URL to pin a [release](https://github.com/arigalil/orca
 
 Open the panel from its icon (layers) in the right sidebar's activity bar.
 
+To update, press the (i) button at the top of the panel, then the plugin's **Update** button. From a terminal, `orca plugin update arigalil.openspec-logbook` does the same. An update moves you to the latest release, also when you pinned one in the URL. If the new version asks for more access, Orca keeps the one you have until you review the update in **Settings → Plugins**.
+
 ## Time and cost
 
 The busy times and costs come from `openspec/changes/<name>/timing.jsonl`, a log that Claude Code hooks write as an agent works on a change. The log records the phases (explore, propose, apply, verify, archive), the artifacts written and the tasks ticked, with each step's working time and tokens. The panel prices the tokens at the API's list prices for the models in [`rates.ts`](src/shared/openspec/rates.ts). That is an estimate, not a bill.
 
-The hooks are a Claude Code plugin of their own, `openspec-timing`, which this repository also holds. Orca doesn't install it. To log your own projects, send this in a Claude Code chat (2.1.335 or later, with `node` on your `PATH`):
+The hooks are a Claude Code plugin of their own, `openspec-timing`, which this repository also holds. Orca doesn't install it along with the panel. They need Claude Code 2.1.335 or later and `node` on your `PATH`. To log your own projects, press the (i) button at the top of the panel, then **Install**, or send this in a Claude Code chat:
 
 ```text
 /plugin install openspec-timing --marketplace arigalil/orca-openspec-logbook
@@ -46,7 +49,7 @@ Then run `/reload-plugins`, or start a new session. The plugin logs every projec
 
 Each chat's time and cost go to its own change: the one it last named in an OpenSpec command, created or edited. When it goes on to another change, the time up to there stays with the first. So several chats can work in one folder at once, and a chat that works on no change isn't logged. What a chat explores before it has a change waits, for up to 30 days, for the change that it goes on to. A chat that you start with `/clear` takes over nothing: neither the change nor the time that was still waiting for one.
 
-Claude Code doesn't update the plugin by itself, unless you turn on auto-update for the `openspec-logbook` marketplace in `/plugin`. To update it from a terminal, refresh the marketplace first, then start a new session:
+Claude Code doesn't update the plugin by itself, unless you turn on auto-update for the `openspec-logbook` marketplace in `/plugin`. The panel's About page tells you when it is outdated and has a button that updates it. To update it from a terminal instead, refresh the marketplace first, then start a new session:
 
 ```sh
 claude plugin marketplace update openspec-logbook
@@ -55,14 +58,18 @@ claude plugin update openspec-timing@openspec-logbook
 
 If you copied the hooks into a project by hand before there was a plugin, your copy goes on logging there and the plugin stays out of its way. To switch, remove the entries that run `openspec-timing.mjs` from the project's `.claude/settings.json`, then delete `openspec-timing.mjs` and `openspec-transcript.mjs` from its `.claude/hooks/`. The logs stay.
 
+The About page looks for the hooks in Claude Code's default folder, `~/.claude`. If you set `CLAUDE_CONFIG_DIR` in your shell, use the commands above in place of its buttons.
+
 Without the hooks, the panel shows everything but times and costs.
 
 ## Permissions
 
 The plugin's worker ([`src/worker.ts`](src/worker.ts)) runs as a `trusted-worker`: Orca runs it in a separate Node.js process with your account's access, so it asks you to approve the plugin first. The plugin asks for one capability, `workspace:read`, which the worker uses to find the worktree you have focused.
 
-- The worker reads only that worktree's `openspec/` folder, and follows no links in it.
-- It writes no files, makes no network requests and collects no data.
+- In your projects, the worker reads only that worktree's `openspec/` folder, and follows no links in it. It writes no files itself.
+- Once a day while the panel shows, and each time the About page needs it, the worker looks up versions. It runs `claude plugin list --json` and `orca plugin list --json`, which change nothing, and sends GitHub one request for this repository's latest release. The request names neither you, nor your projects, nor the version you have.
+- It installs or updates something only when you press a button on the About page, which shows the exact command first: `claude plugin install`, `claude plugin marketplace update` and `claude plugin update` for the hooks, and `orca plugin update` for the panel. It never approves more access for itself.
+- It collects no data.
 - Changes in remote worktrees can't be read yet.
 
 ## Develop
@@ -72,11 +79,11 @@ The panel is written in TSX and the worker in TypeScript. Orca transpiles them w
 ```sh
 pnpm install
 pnpm run types        # Orca's typings into .orca/types/ (run first)
-pnpm run dev          # load into Orca and reload on save, with sample changes and a component gallery
+pnpm run dev          # load into Orca and reload on save; the About page then switches to sample changes and a component gallery
 pnpm run typecheck    # tsc
 pnpm run lint         # Biome (lint:fix applies its fixes)
 pnpm test             # *.test.ts(x) with orca/testing
-pnpm run check        # render the panel once and report errors
+pnpm run check        # render the panel in the states of src/panel.check.ts and report errors
 pnpm run validate     # Orca's manifest checks
 ```
 

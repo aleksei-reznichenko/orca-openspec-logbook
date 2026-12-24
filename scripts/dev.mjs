@@ -1,5 +1,5 @@
-// Loads the plugin into Orca with its developer tools: the header's switches to the component gallery
-// and to the sample changes, which an installed copy never draws.
+// Loads the plugin into Orca with its developer tools: the About page's switches, in the header, to the
+// component gallery and to the sample changes, which an installed copy never draws.
 //
 // Orca reloads the whole plugin, its worker and its panel, when any file of the folder it loaded changes,
 // but for those under `.git`, `.orca` and `node_modules`. This repo's root also holds `openspec/`, so

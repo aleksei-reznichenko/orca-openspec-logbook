@@ -17,6 +17,7 @@ import {
   mountPanel,
   mountWith,
   nodes,
+  openGallery,
   openPage,
   reload,
   sampleTodo,
@@ -178,7 +179,7 @@ test("shows the tabs neither on a change's page nor under the component gallery"
   assert.deepEqual(tabs(view), [], "not on a change's page")
   await goBack(view)
   assert.deepEqual(tabs(view), tabsOn('archived'), 'and back as they were left')
-  await view.press({ testId: 'gallery-switch' })
+  await openGallery(view)
   assert.deepEqual(tabs(view), [], 'nor under the component gallery')
   await done(view)
 })
@@ -241,8 +242,8 @@ test("shows a change's title row in the header while its page shows, in place of
   assert.deepEqual(buttons(), before)
   assert.deepEqual(
     inHeader('IconButton').map((button) => button.label),
-    ['Back to Changes', 'Show component gallery', 'Show sample changes', 'Refresh'],
-    'the back button first, and Refresh still last'
+    ['Back to Changes', 'Refresh', 'About'],
+    'the back button first, and About still last'
   )
 
   await goBack(view)
@@ -260,13 +261,7 @@ test("ends the title row of a change without artifacts with its groups button, r
       .filter((button) => button.path.includes('/header/'))
       .map((button) => button.key ?? button.label)
   await openPage(view, 'try-research')
-  assert.deepEqual(buttons(), [
-    'change-page-back',
-    'change-page-groups-try-research',
-    'gallery-switch',
-    'data-switch',
-    'Refresh',
-  ])
+  assert.deepEqual(buttons(), ['change-page-back', 'change-page-groups-try-research', 'Refresh', 'about-button'])
   // Each on the name's line, at the top of its row, not in the middle of the height the facts add.
   const rows = nodes(view).filter((node) => node.key === 'header' || node.key === 'change-page-title')
   assert.deepEqual(
@@ -279,6 +274,6 @@ test("ends the title row of a change without artifacts with its groups button, r
   // With artifacts, the button ends their strip instead.
   await goBack(view)
   await openPage(view, 'add-data-worker')
-  assert.deepEqual(buttons(), ['change-page-back', 'gallery-switch', 'data-switch', 'Refresh'])
+  assert.deepEqual(buttons(), ['change-page-back', 'Refresh', 'about-button'])
   await done(view)
 })

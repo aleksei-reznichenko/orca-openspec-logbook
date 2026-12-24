@@ -1,9 +1,17 @@
 // The plugin's worker. Orca starts it on the panel's first `plugin.request`, transpiling this file
-// as it loads, and runs it in a Node.js process of its own with the person's access. It reads only
-// the focused worktree's `openspec` folder: it writes nothing and starts no process.
-import { stat } from 'node:fs/promises'
+// as it loads, and runs it in a Node.js process of its own with the person's access. It writes no file,
+// and reads only the focused worktree's `openspec` folder and the plugin's own.
+//
+// For the About page (see src/installer/) it also starts Claude Code's and Orca's CLIs and asks GitHub for the
+// latest release: to find out versions, which changes nothing, and, only for a request that the page's buttons
+// send, to install or update the timing hook or the plugin.
+import { readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { env, platform } from 'node:process'
 import { fileURLToPath } from 'node:url'
 import type { OrcaWorkerApi } from 'orca/worker'
+import type { Machine } from './installer'
+import { installer, programRunner, readVersions } from './installer'
 import type { ReaderMemory } from './openspec-reader'
 import { readArchive, readChanges, readerMemory, readTiming } from './openspec-reader'
 import type {
@@ -11,9 +19,11 @@ import type {
   Change,
   ChangesAnswer,
   ForWorkspace,
+  InstallAnswer,
   ModeAnswer,
   TimingAnswer,
   Unchanged,
+  VersionsAnswer,
 } from './shared/openspec'
 
 /** Whether `path` is a folder: `false` when nothing is there or it is a file. */
@@ -26,8 +36,30 @@ async function isFolder(path: string): Promise<boolean> {
   }
 }
 
+/** The folder the plugin runs from. */
+const pluginRoot = fileURLToPath(new URL('..', import.meta.url))
+
 /** The marker `pnpm run dev` writes in the plugin's folder while it runs (see scripts/dev.mjs). */
-const devToolsMarker = fileURLToPath(new URL('../.orca/dev-tools', import.meta.url))
+const devToolsMarker = `${pluginRoot}.orca/dev-tools`
+
+/** The version in the plugin's manifest, `orca-plugin.json` in the folder `root`, or `undefined` when it can't be read. */
+export async function readOwnVersion(root: string): Promise<string | undefined> {
+  try {
+    const { version } = JSON.parse(await readFile(`${root}orca-plugin.json`, 'utf8')) as { version?: unknown }
+    return typeof version === 'string' ? version : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** This machine, as the About page's requests work with it. */
+const machine: Machine = {
+  env,
+  platform,
+  root: pluginRoot,
+  run: programRunner(env),
+  fetch: (url, options) => fetch(url, options),
+}
 
 /**
  * Whether the panel draws its developer tools: while `marker` is a file. Orca's plugin API doesn't say
@@ -113,10 +145,10 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   /**
    * The workspace focused in Orca as the request arrives, by its id (`null` for none, or one without an
-   * id), with the path of its `openspec` folder or, when there is none to read, the answer that says
-   * why. `request` names the request it is for in the log.
+   * id), with its folder's path or, when that isn't on this machine, the answer that says why. `request`
+   * names the request it is for in the log.
    */
-  async function findOpenspec(request: string): Promise<{ workspaceId: string | null; found: string | Nowhere }> {
+  async function findWorktree(request: string): Promise<{ workspaceId: string | null; found: string | Nowhere }> {
     // Orca's context names the focused workspace but not its folder; `workspace.list` has both,
     // under the same id.
     const context = await orca.host.call('workspace.readContext')
@@ -130,12 +162,46 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     // A worktree on another host (`ssh:…`, `runtime:…`) isn't on this machine's disk.
     if (row.hostId !== null && row.hostId !== 'local') return { workspaceId: id, found: { kind: 'remote' } }
-    const openspec = `${row.path}/openspec`
-    return { workspaceId: id, found: (await isFolder(openspec)) ? openspec : { kind: 'no-openspec' } }
+    return { workspaceId: id, found: row.path }
   }
 
-  // Whether the panel draws its developer tools: the component gallery's and the sample changes' switches.
-  orca.panels.handle('openspec.mode', (): Promise<ModeAnswer> => readMode(devToolsMarker))
+  /** The same, with the path of the workspace's `openspec` folder, or the answer that says why there is none to read. */
+  async function findOpenspec(request: string): Promise<{ workspaceId: string | null; found: string | Nowhere }> {
+    const { workspaceId, found: worktree } = await findWorktree(request)
+    if (typeof worktree !== 'string') return { workspaceId, found: worktree }
+    const openspec = `${worktree}/openspec`
+    return { workspaceId, found: (await isFolder(openspec)) ? openspec : { kind: 'no-openspec' } }
+  }
+
+  // Whether the panel draws its developer tools, the component gallery's and the sample changes' switches, and
+  // the plugin's version, read once: a new version comes with a new worker.
+  const ownVersion = readOwnVersion(pluginRoot)
+  orca.panels.handle('openspec.mode', async (): Promise<ModeAnswer> => {
+    const version = await ownVersion
+    return { ...(await readMode(devToolsMarker)), ...(version === undefined ? {} : { version }) }
+  })
+
+  /**
+   * The folder whose timing hook counts: the focused worktree's, as the hook may be installed for that project
+   * alone, or the home folder while no worktree on this machine is focused.
+   */
+  async function hookFolder(request: string): Promise<string> {
+    const { found } = await findWorktree(request)
+    return typeof found === 'string' && (await isFolder(found)) ? found : homedir()
+  }
+
+  // The About page's two requests. The panel says only which of the two plugins to install or update: what
+  // runs for it is fixed here (see `installer`).
+  const install = installer(machine)
+  orca.panels.handle(
+    'openspec.versions',
+    async (): Promise<VersionsAnswer> => readVersions(machine, await hookFolder('openspec.versions'))
+  )
+  orca.panels.handle('openspec.install', async (what): Promise<InstallAnswer> => {
+    if (what !== 'plugin' && what !== 'hook')
+      throw Object.assign(new Error('openspec.install needs "plugin" or "hook"'), { code: 'invalid_params' })
+    return install(what, await hookFolder('openspec.install'))
+  })
 
   // Each request answers the panel with what the focused worktree holds. An error other than a
   // missing file, such as a folder the person's account may not read, rejects the panel's request

@@ -33,8 +33,8 @@ export type TabSlots = { end: OrcaNode; dashboard: OrcaNode[]; body: OrcaNode }
 /** What a change's page draws in the change layout: its title row, its pinned rows and its body. */
 export type ChangeSlots = { title: OrcaNode; pinned: OrcaNode[]; body: OrcaNode }
 
-/** What the gallery draws in the bare layout: its body. */
-export type BareSlots = { body: OrcaNode }
+/** What the gallery or the About page draws in the bare layout: its title, or null for none, and its body. */
+export type BareSlots = { title: OrcaNode; body: OrcaNode }
 
 /**
  * What the tabs layout's title says of the changes that show, under their name: the focused worktree's
@@ -133,16 +133,16 @@ export function changeLayout({ title, pinned, body }: ChangeSlots): OrcaNode {
 }
 
 /**
- * The bare layout, around the component gallery, which has no title: the header, its buttons alone, and the
- * gallery's `body`.
+ * The bare layout, around the component gallery, which has no title, so the header holds its buttons alone,
+ * and the About page: the header, with the page's `title` in it, and the page's `body`.
  *
- * Keys: `header`, and `gallery-body` for the body.
+ * Keys: `header`, and `<page>-body` for the body.
  */
-export function bareLayout({ body }: BareSlots): OrcaNode {
+export function bareLayout({ page, title, body }: { page: 'gallery' | 'about' } & BareSlots): OrcaNode {
   return (
     <Box direction="column" height="100%" gap="sm">
-      {header(null)}
-      <Box key="gallery-body" grow scroll="y">
+      {header(title)}
+      <Box key={`${page}-body`} grow scroll="y">
         {body}
       </Box>
     </Box>

@@ -1,11 +1,12 @@
 // Runs src/worker.ts's activate(orca) with the orca object Orca passes, over a mock host whose
 // focused workspace and workspace list each test sets, and folders made for the test.
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
+import { env } from 'node:process'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import type { ArchiveAnswer, ChangesAnswer, ListInput, Unchanged } from './shared/openspec'
 import * as main from './worker'
-import { readMode } from './worker'
+import { readMode, readOwnVersion } from './worker'
 
 /** The context `workspace.readContext` answers for a focused workspace with the given id. */
 function focused(workspaceId?: string) {
@@ -248,7 +249,76 @@ test('answers openspec.mode with dev while the marker `pnpm run dev` writes is a
   const worker = await mountOver(null)
   const answer = await worker.request('openspec.mode')
   assert.equal(typeof answer.dev, 'boolean')
+  assert.match(answer.version ?? '', /^\d+\.\d+\.\d+/, "the version in this repository's manifest")
   await worker.deactivate()
+})
+
+test("reads the plugin's version from its manifest, and none from one it can't read", async () => {
+  const files = { 'good/orca-plugin.json': '{"manifestVersion":2,"version":"0.5.0"}', 'bad/orca-plugin.json': '{' }
+  await withWorktree(files, async (root) => {
+    assert.equal(await readOwnVersion(`${root}/good/`), '0.5.0')
+    assert.equal(await readOwnVersion(`${root}/bad/`), undefined)
+    assert.equal(await readOwnVersion(`${root}/gone/`), undefined)
+  })
+})
+
+// The About page's requests, on a `PATH` whose `claude` is a script that answers with the folder it ran in, as
+// the version of a hook that is on there. GitHub is never asked: `fetch` is the test's own.
+
+/** Runs `use` with that `claude` alone on the `PATH`, and with GitHub answering release 0.5.0. */
+async function withClaude(use: (root: string) => Promise<void>): Promise<void> {
+  const row = '{"id":"openspec-timing@openspec-logbook","version":"%s","scope":"user","enabled":true}'
+  const script = `#!/bin/sh\nprintf '[${row}]' "$(/bin/pwd -P)"\n`
+  await withWorktree({ 'bin/claude': script, 'app/README.md': '# App' }, async (root) => {
+    await chmod(`${root}/bin/claude`, 0o755)
+    const { PATH } = env
+    const { fetch } = globalThis
+    env.PATH = `${root}/bin`
+    globalThis.fetch = (() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve({ tag_name: 'v0.5.0' }) })) as unknown as typeof fetch
+    try {
+      await use(root)
+    } finally {
+      env.PATH = PATH
+      globalThis.fetch = fetch
+    }
+  })
+}
+
+/** The folder that the worker had Claude Code list its plugins in, over a host focused on the worktree of `rows`. */
+async function hookFolder(rows: unknown[], context: unknown = focused(wt)): Promise<string> {
+  const worker = await mountOver(context, rows)
+  const answer = await worker.request('openspec.versions')
+  await worker.deactivate()
+  assert.deepEqual([answer.origin, answer.latest], ['development', '0.5.0'])
+  return answer.hook.kind === 'installed' ? answer.hook.version : answer.hook.kind
+}
+
+test('answers openspec.versions for the focused worktree, or for the home folder without one here', async () => {
+  await withClaude(async (root) => {
+    assert.match(await hookFolder([row(wt, `${root}/app`)]), /\/app$/)
+    const home = await hookFolder([], null)
+    assert.ok(home.endsWith(homedir()), `${home}, with no worktree focused`)
+    assert.equal(await hookFolder([row(wt, `${root}/app`, 'ssh:build-box')]), home, 'on another machine')
+    assert.equal(await hookFolder([row(wt, `${root}/gone`)]), home, 'a folder that is gone')
+  })
+})
+
+test('refuses openspec.install for anything but the plugin or the hook, and a development copy', async () => {
+  await withClaude(async (root) => {
+    const worker = await mountOver(focused(wt), [row(wt, `${root}/app`)])
+    for (const input of [undefined, null, 'other', '--approve', { what: 'hook' }]) {
+      await assert.rejects(
+        worker.request('openspec.install', input as 'hook'),
+        (error) => (error as { code?: unknown }).code === 'invalid_params'
+      )
+    }
+    assert.deepEqual(await worker.request('openspec.install', 'plugin'), {
+      kind: 'failed',
+      message: "This copy wasn't installed from its Git URL.",
+    })
+    await worker.deactivate()
+  })
 })
 
 // What the worker remembers of the lists it answered: a version names a list, and a request that holds

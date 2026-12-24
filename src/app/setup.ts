@@ -16,8 +16,9 @@ import {
   refreshTimes,
   worktreeReads,
 } from '../entities/change'
+import { checkVersions, dropChecks, isCheckDue } from '../entities/release'
 import { learnMode } from './dev-tools'
-import { placeTab, readShown, shownTab } from './navigation'
+import { placeTab, readShown, resumeAbout, showAbout, shownTab } from './navigation'
 
 /**
  * The name of the workspace focused in Orca, as Orca's sidebar names it, or '' while none is
@@ -63,7 +64,13 @@ function localToday(): string {
  *
  * It also asks the worker whether the header draws its developer tools, while `pnpm run dev` runs
  * (see `learnMode`): when the panel opens, and every five heartbeats while it is visible, so they come
- * and go with that command while the panel shows.
+ * and go with that command while the panel shows. The answer names the plugin's version too, by which a panel
+ * that an update of the plugin opened anew shows the About page again (see `resumeAbout`).
+ *
+ * Once a day, the first heartbeat that finds the panel visible checks for a new release (see `isCheckDue` and
+ * `checkVersions`). While the About page shows, Orca focusing another worktree checks too, as the timing hook
+ * may be installed for one project alone. Neither checks while the panel is hidden: a check that falls due
+ * then waits for the first heartbeat after it.
  *
  * Each heartbeat while the panel is visible also reads the time of each change whose Spent view shows
  * and was never read, or whose busy time a read of the changes found changed (see `refreshTimes`).
@@ -72,11 +79,23 @@ function localToday(): string {
  * that finds either changed.
  */
 export function setup(ctx: PanelContext): void {
-  // The reads an earlier run of the panel left running.
+  // The reads and the check an earlier run of the panel left running.
   dropReads()
+  dropChecks()
   set(today, localToday())
-  // Whether `pnpm run dev` runs: without it, the header has no developer tools and the worktree's changes show.
-  void learnMode()
+  // Whether a check of the versions fell due while the panel was hidden.
+  let checkMissed = false
+  const checkWhenVisible = () => {
+    if (read(ctx.visible)) void checkVersions()
+    else checkMissed = true
+  }
+  // Whether `pnpm run dev` runs: without it, the About page has no developer tools and the worktree's changes
+  // show. And which version of the plugin runs: another than before, under the About page, reopens that page.
+  const learn = async () => {
+    const version = await learnMode()
+    if (version !== undefined && resumeAbout(version)) checkWhenVisible()
+  }
+  void learn()
   // Whether a read was due while the panel was hidden, or the panel was hidden at a heartbeat: the
   // next heartbeat that finds it visible reads.
   let missed = false
@@ -109,6 +128,8 @@ export function setup(ctx: PanelContext): void {
           else if (!archiveReadRunning()) void readArchived()
         }
       }
+      // The hook that the About page shows is the one of the worktree focused.
+      if (!first && read(showAbout)) checkWhenVisible()
       if (first || read(dataSource) !== 'worktree') return
       forgetWorktree()
       readWhenVisible()
@@ -130,7 +151,11 @@ export function setup(ctx: PanelContext): void {
     if (now !== read(today)) set(today, now)
     if (read(ctx.visible) && ++modeBeats >= 5) {
       modeBeats = 0
-      void learnMode()
+      void learn()
+    }
+    if (read(ctx.visible) && (checkMissed || isCheckDue())) {
+      checkMissed = false
+      void checkVersions()
     }
     if (read(dataSource) !== 'worktree') return
     if (!read(ctx.visible)) {
