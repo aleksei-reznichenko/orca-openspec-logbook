@@ -48,6 +48,7 @@ import {
   withHeartbeats,
   worker,
 } from '../testing'
+import { openFromFooter } from './navigation'
 
 /** A change with its counts only: no artifacts and no task groups. */
 function summary(name: string, completedTasks: number, totalTasks: number): Change {
@@ -3358,5 +3359,44 @@ test('drops a look whose change came back, or whose page was opened anew, before
       assert.ok(view.find({ testId: 'change-page-dashboard' }))
       await done(view)
     }
+  })
+})
+
+/** An archive whose list leaves out its `older` oldest changes. */
+const cutArchive = (older: number, ...changes: Change[]): ArchiveAnswer => ({ kind: 'changes', changes, older })
+
+test('keeps the page of a change too old for the archive list, though an active change has its name', async () => {
+  await withHeartbeats(async (beat) => {
+    // The list ends within the day of the change, or after it: either way the change may be among those left out.
+    for (const last of ['2026-02-01-newer', '2026-01-10-other']) {
+      const { view, changes, archive, next } = await mountOnPage(beat, change('tidy-up'))
+      archive.give(cutArchive(1, archivedAs(change('newest')), archivedAs(change('last'), last)))
+      await view.press({ testId: 'change-page-back' })
+      openFromFooter('archive/2026-01-10-tidy-up')
+      await view.settled()
+      for (let reload = 0; reload < 2; reload++) {
+        assert.deepEqual([read(shownPage), warns(view)], ['archive/2026-01-10-tidy-up', true], `last: ${last}`)
+        await next()
+      }
+      // Nor does a new version of either list move it.
+      changes.give(activeOf(change('tidy-up'), change('update-readme')))
+      await next()
+      assert.equal(read(shownPage), 'archive/2026-01-10-tidy-up')
+      await done(view)
+    }
+  })
+})
+
+test('follows a change back from an archive too long to list whole, where the list would still have it', async () => {
+  await withHeartbeats(async (beat) => {
+    const { view, changes, archive, move, next } = await mountOnPage(beat, change('tidy-up'))
+    move()
+    await next()
+    assert.equal(read(shownPage), 'archive/2026-12-24-tidy-up')
+    changes.give(activeOf(change('tidy-up')))
+    archive.give(cutArchive(7, archivedAs(change('last'), '2026-12-23-last')))
+    await next()
+    assert.deepEqual([pageTitle(view), warns(view)], ['tidy-up Active', false])
+    await done(view)
   })
 })

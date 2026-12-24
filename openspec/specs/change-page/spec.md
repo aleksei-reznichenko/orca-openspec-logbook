@@ -520,7 +520,7 @@ Where an archived change has an archive time (see the `panel-data` spec), the mi
 - **AND** its dashboard shows its folder's date under "Archived"
 
 ### Requirement: Following a change back from the archive
-When the page of an archived change of a worktree shows and a reload no longer finds the change among the archived ones, but finds an active change with its folder's name, with or without the archive date, that change's page SHALL show in place of the archived one, without a press. While the archive still has the change, its archived page SHALL stay.
+When the page of an archived change of a worktree shows and a reload no longer finds the change among the archived ones, but finds an active change with its folder's name, with or without the archive date, that change's page SHALL show in place of the archived one, without a press. While the archive still has the change, its archived page SHALL stay, also where the change may only be too old for the Archived tab's list.
 
 #### Scenario: An archive undone
 - **GIVEN** the page for "add-data-worker" followed its change into the archive
@@ -532,6 +532,12 @@ When the page of an archived change of a worktree shows and a reload no longer f
 - **GIVEN** the page of the archived change in the folder `2026-12-01-tidy-up` shows
 - **WHEN** an active change "tidy-up" is created and a reload finishes
 - **THEN** the page still shows the archived change
+
+#### Scenario: A change too old for the list
+- **GIVEN** the archive has more changes than the Archived tab lists, `2026-01-10-tidy-up` among those left out, and an active change "tidy-up" exists
+- **WHEN** the person opens the page of `2026-01-10-tidy-up` from the Sessions footer
+- **THEN** the page keeps "tidy-up" and its "Archived" badge in its title row
+- **AND** a warning titled "No longer in the archive" takes the place of the details, and the active change's page doesn't show
 
 ### Requirement: A change no longer in the archive
 When the page of an archived change shows and a reload finds the change neither among the archived ones nor among the active ones (see "Following a change back from the archive"), the page SHALL stay open, keep its title row and show, in place of the details, a warning titled "No longer in the archive" that reads "This change wasn't found in the last reload. It may have been moved or removed." When a later reload finds the change again, the page SHALL show its details again.

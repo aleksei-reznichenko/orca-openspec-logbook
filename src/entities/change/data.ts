@@ -8,6 +8,7 @@ import type {
   TimingAnswer,
   Unchanged,
 } from '../../shared/openspec'
+import { splitArchiveName } from '../../shared/openspec'
 import { changeKey, isArchiveOf, readChangeKey } from './keys'
 import { focusedWorktree, forgetGone, movePage, shownPage } from './memory'
 import { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
@@ -254,10 +255,24 @@ function endLook({ failed }: { failed: boolean }): void {
 }
 
 /**
+ * Whether an archived change in the folder `folder` would be in the list of them that the panel holds. The worker
+ * leaves out the oldest where they are too many for one answer (`older` counts them), so one missing from the list
+ * may still be in the archive, unless its date is after that of the last one listed. Those of one day are ordered
+ * by their logs, so one of the last one's own day may be left out too.
+ */
+function wouldBeListed(folder: string): boolean {
+  if (archiveListState().older === 0) return true
+  const last = read(panelData).archive.at(-1)
+  const dateOf = (name: string) => splitArchiveName(name).date ?? ''
+  return last !== undefined && dateOf(folder) > dateOf(last.name)
+}
+
+/**
  * Says where the open page of an archived change belongs, as a read of either list lands: it stays while the archive
  * has the change. Where the archive lacks it and an active change has its folder's name, whole or else without the
  * date, as after an archive undone, the page moves to that change; and where neither has it, it warns (see
- * `isSought`).
+ * `isSought`). It warns too, and doesn't move, where the change may only be too old to be listed (see
+ * `wouldBeListed`): the active change of its name is then another one.
  *
  * A reload reads both lists at once, so it waits for the last of them to land: the page then neither warns for the
  * moment between the two, nor goes by a list that is behind the other.
@@ -273,7 +288,7 @@ function settleArchivedPage(): void {
   }
   const folder = key.slice('archive/'.length)
   const found = changes.find(({ name }) => name === folder) ?? changes.find(({ name }) => isArchiveOf(folder, name))
-  if (found) followChange(key, changeKey(found))
+  if (found && wouldBeListed(folder)) followChange(key, changeKey(found))
   else noteMissing(key)
 }
 
