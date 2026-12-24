@@ -1,5 +1,5 @@
 export { hasTaskTimes, spentCell, timeAndCost } from './details'
-export { changeStatus, changesContent, changesToggle } from './list'
+export { changeStatus, changesContent, changesToggle, chatMark } from './list'
 export { changePageArtifacts, changePageContent, changePageReading, changePageTitle } from './page-parts'
 export type { ChangeListState } from './state'
 export { changeListState, rowAmount } from './state'

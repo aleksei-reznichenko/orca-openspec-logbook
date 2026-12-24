@@ -1,10 +1,12 @@
 export { deferred, drawn, withHeartbeats } from './async'
 export {
+  agentEvent,
   archived,
   artifacts,
   change,
   chatsAnswer,
   earlierChat,
+  focus,
   group,
   hookAt,
   localDaysAgo,

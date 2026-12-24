@@ -6,11 +6,12 @@ export { tabStrip } from './tab-strip'
 export { badgedTitle, mutedLine, prefixedText } from './text'
 export type { LeafMark } from './tree'
 export {
+  boxedMark,
+  boxedMarkWidth,
   childInset,
   endDivider,
   endDividerSpace,
   expanderTooltip,
-  leafMark,
   markWidth,
   openBranchNodes,
   treeNode,

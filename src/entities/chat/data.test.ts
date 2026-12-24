@@ -5,7 +5,7 @@ import type { ChatsAnswer, ForWorkspace } from '../../shared/openspec'
 import { chatRequests, chatsAnswer, deferred, earlierChat, mountPanel, openChat } from '../../testing'
 import { footerChoice, isChatOpen, toggleChat, toggleEarlier, toggleFooter } from './choices'
 import type { ChatReadsContext } from './data'
-import { chatReads, forgetChats, isChatNews, readChats, shownChats, startChatReads } from './data'
+import { chatReads, forgetChats, isChatNews, readChats, shownChats, startChatReads, statusOn } from './data'
 import { sampleChats } from './samples'
 
 type Answer = () => (ChatsAnswer & ForWorkspace) | Promise<ChatsAnswer & ForWorkspace>
@@ -80,6 +80,40 @@ test('shows nothing without a chat to list, or with nowhere to read from', async
       await readChats()
       assert.equal(shownChats(false), null, kind)
     }
+  })
+})
+
+test('tells how the chat on a change is doing: on the one it logged on last, the most urgent chat', async () => {
+  const answers: Answer[] = [
+    () =>
+      chatsAnswer(
+        [
+          openChat('asks', { status: 'needs-you', changes: ['shared', 'left'] }),
+          openChat('works', { status: 'working', changes: ['own', 'shared'] }),
+          openChat('works-too', { status: 'working', changes: ['shared'] }),
+          openChat('archived', { changes: ['archive/2026-12-24-gone', 'gone', 'left'] }),
+          openChat('rests', { changes: ['quiet'] }),
+          openChat('explores'),
+        ],
+        [earlierChat('closed', 1, 'finished')]
+      ),
+    () => chatsAnswer([openChat('rests', { changes: ['shared'] })]),
+    () => ({ kind: 'no-worktree' }),
+  ]
+  const keys = ['shared', 'own', 'quiet', 'left', 'gone', 'finished', 'unknown']
+  const statuses = () => keys.map((key) => statusOn(key, false))
+  await withReads(answers, async () => {
+    const none = keys.map(() => undefined)
+    assert.deepEqual(statuses(), none, 'before the first read')
+    await readChats()
+    assert.deepEqual(statuses(), ['needs-you', 'working', 'idle', undefined, undefined, undefined, undefined])
+    await readChats()
+    assert.deepEqual(statuses(), ['idle', ...none.slice(1)], 'the others were closed')
+    await readChats()
+    assert.deepEqual(statuses(), none, 'nowhere to read from')
+    // The sample chats answer for the sample changes, whatever was read.
+    const samples = ['add-view-switcher', 'add-data-worker', 'show-change-time'].map((key) => statusOn(key, true))
+    assert.deepEqual(samples, ['needs-you', 'working', undefined])
   })
 })
 

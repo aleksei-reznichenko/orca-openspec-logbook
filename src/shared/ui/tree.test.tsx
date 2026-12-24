@@ -26,34 +26,74 @@ test("draws a leaf's mark: a green dot when done, a muted circle when not", asyn
   assert.deepEqual(await markOf({ done: false }), [{ text: '○', muted: true, tone: undefined }])
 })
 
-test('draws a blue dot as an image, full or small around the same middle, in a box as wide as a dot', async () => {
-  for (const [small, width] of [
-    [false, 9],
-    [true, 7],
+test('draws a blue dot, full or small, and a small gray one as images around the same middle, in a box as wide as a dot', async () => {
+  const [blue, gray] = ['src/shared/ui/blue-dot.png', 'src/shared/ui/gray-dot.png']
+  for (const [dot, src, width] of [
+    [{ dot: 'blue' }, blue, 9],
+    [{ dot: 'blue', small: true }, blue, 7],
+    [{ dot: 'gray' }, gray, 7],
   ] as const) {
-    const view = await mount(() => (
-      <Box>{treeNode({ key: 'leaf', lead: { mark: { dot: 'blue', small } }, text: 'Label' })}</Box>
-    ))
+    const view = await mount(() => <Box>{treeNode({ key: 'leaf', lead: { mark: dot }, text: 'Label' })}</Box>)
     // The mark's box, as any other's, in it the dot's, and in that the image's.
     const mark = boxes(nodes(view).find(({ key }) => key === 'leaf')?.children)[0]
     assert.deepEqual([mark?.props?.width, mark?.props?.height], [16, 24])
-    const dot = boxes(mark?.children)[0]
-    assert.deepEqual(dot?.props, { direction: 'row', width: 10, justify: 'center', shrink: false })
-    const own = boxes(dot?.children)[0]
+    const place = boxes(mark?.children)[0]
+    assert.deepEqual(place?.props, { direction: 'row', width: 10, justify: 'center', shrink: false })
+    const own = boxes(place?.children)[0]
     assert.deepEqual(own?.props, { width, shrink: false })
-    // One file for both sizes: Orca would load a second one at every other beat.
+    // One file for both sizes of the blue one: Orca would load a second one at every other beat.
     const images = boxes(own?.children).map(({ type, props }) => [type, props])
-    assert.deepEqual(images, [['Image', { src: 'src/shared/ui/blue-dot.png', alt: '' }]])
+    assert.deepEqual(images, [['Image', { src, alt: '' }]])
     assert.deepEqual([view.errors, view.warnings], [[], []])
     await view.unmount()
   }
   // From the plugin's folder, where the tests run.
-  assert.match(readFileSync('src/shared/ui/blue-dot.png', 'utf8'), /^.PNG/)
+  for (const file of [blue, gray]) assert.match(readFileSync(file, 'utf8'), /^.PNG/, file)
 })
 
-test('draws a dot in its tone or muted, a bullet, muted, and a blank mark as nothing', async () => {
+test('draws a dot in its tone, a bullet, muted, and a blank mark as nothing', async () => {
   assert.deepEqual(await markOf({ dot: 'warning' }), [{ text: '●', muted: undefined, tone: 'warning' }])
-  assert.deepEqual(await markOf({ dot: 'muted' }), [{ text: '●', muted: true, tone: undefined }])
   assert.deepEqual(await markOf({ kind: 'bullet' }), [{ text: '•', muted: true, tone: undefined }])
   assert.deepEqual(await markOf({ kind: 'blank' }), [])
+})
+
+test('puts a tail right after the text, which is shortened before it, in a box that keeps its width', async () => {
+  /** What the row's label draws, with `tail` for its mark or without one. */
+  const labelOf = async (tail?: LeafMark, prefix?: string) => {
+    const row = treeNode({
+      key: 'row',
+      lead: { mark: { kind: 'bullet' } },
+      text: 'Label',
+      ...(prefix === undefined ? {} : { prefix }),
+      ...(tail ? { tail: { key: 'tail', mark: tail } } : {}),
+      trailing: null,
+    })
+    const view = await mount(() => <Box>{row}</Box>)
+    assert.deepEqual([view.errors, view.warnings], [[], []])
+    const drawn = nodes(view).find(({ key }) => key === 'row')
+    // The mark's box, then the label's: a box, in it a row, and in that the label and what trails it.
+    const label = boxes(boxes(boxes(drawn?.children)[1]?.children)[0]?.children)[0]
+    await view.unmount()
+    return label
+  }
+  const marked = await labelOf({ dot: 'warning' })
+  assert.deepEqual(marked?.props, { grow: true, width: 0, direction: 'row', align: 'center', gap: 'xs' })
+  const [name, mark] = boxes(marked?.children)
+  // The text alone gives way: its box can shrink to nothing, and the mark's can't shrink.
+  assert.deepEqual([name?.props, boxes(name?.children)[0]?.props], [{ minWidth: 0 }, { size: 'xs', truncate: true }])
+  const box = { direction: 'row', width: 12, justify: 'center', shrink: false }
+  assert.deepEqual([mark?.key, mark?.props, boxes(mark?.children).length], ['tail', box, 1])
+  // One that is out keeps its box.
+  const out = boxes((await labelOf({ kind: 'blank' }))?.children)[1]
+  assert.deepEqual([out?.key, out?.props, boxes(out?.children)], ['tail', box, []])
+  // Without a tail, the text alone, in the box that takes the row's room, as in every other row.
+  const alone = await labelOf()
+  assert.deepEqual(alone?.props, { grow: true, width: 0 })
+  assert.deepEqual(
+    boxes(alone?.children).map(({ type, props }) => [type, props]),
+    [['Text', { size: 'xs', truncate: true }]]
+  )
+  // After a prefix, the tail still follows the text.
+  const [before, rest] = boxes((await labelOf({ dot: 'gray' }, '1.'))?.children)
+  assert.deepEqual([before?.props, boxes(rest?.children).map(({ key }) => key)[1]], [{ shrink: false }, 'tail'])
 })

@@ -1,5 +1,5 @@
 import { atom, plugin, read, set } from 'orca'
-import type { AgentState, ChatsAnswer, ForWorkspace } from '../../shared/openspec'
+import type { AgentState, ChatStatus, ChatsAnswer, ForWorkspace } from '../../shared/openspec'
 import { chatStatuses } from '../../shared/openspec'
 import { sampleChats } from './samples'
 
@@ -156,6 +156,15 @@ export function shownChats(sampleShown: boolean): { chats?: Chats; error: string
   if (answer.kind !== 'chats') return null
   if (answer.openCount === 0 && answer.earlierCount === 0 && error === '') return null
   return { chats: answer, error }
+}
+
+/**
+ * How the open chat on the change keyed `key` is doing, or `undefined` without one. A chat is on one change at most:
+ * the one it logged on last, the first of its `changes`. Of several chats on the change, it is the one that needs the
+ * person, else one that works, else an idle one: the order in which the answer lists them.
+ */
+export function statusOn(key: string, sampleShown: boolean): ChatStatus | undefined {
+  return shownChats(sampleShown)?.chats?.open.find(({ changes }) => changes[0] === key)?.status
 }
 
 /**

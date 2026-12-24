@@ -4,10 +4,16 @@ import { indent } from './layout'
 
 /**
  * `text`, a truncating Text, in the room its row has left, and before it, 4px apart, `prefix` in
- * muted 12px text that keeps its width: a group's number or an archived change's date.
+ * muted 12px text that keeps its width: a group's number or an archived change's date. With `tail`, a
+ * box that keeps its width, that stands right after the text, 4px on: after its last letter when it is
+ * short, and after its ellipsis when it is too long.
  */
-export function prefixedText(prefix: string | undefined, text: OrcaNode): OrcaNode {
-  const rest = (
+export function prefixedText(prefix: string | undefined, text: OrcaNode, tail?: OrcaNode): OrcaNode {
+  const rest = tail ? (
+    <Box grow width={0} direction="row" align="center" gap="xs">
+      {[<Box minWidth={0}>{text}</Box>, tail]}
+    </Box>
+  ) : (
     <Box grow width={0}>
       {text}
     </Box>
