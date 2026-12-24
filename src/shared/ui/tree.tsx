@@ -1,5 +1,5 @@
 import type { OrcaNode } from 'orca'
-import { Box, IconButton, Row, Separator, Text } from 'orca'
+import { Box, IconButton, Image, Row, Separator, Text } from 'orca'
 import { indent, slot } from './layout'
 import { prefixedText } from './text'
 
@@ -11,6 +11,18 @@ const chevronInset = 10
  * between a prefix and its text (see `prefixedText`).
  */
 export const markWidth = 16
+
+/** The width of a dot's character, ●, whose ink is 9px across. */
+const dotWidth = 10
+
+/**
+ * The blue dot, an image in the plugin: Orca has no blue tone, and lets a plugin name no other color. It is one file
+ * for both its sizes, as Orca loads an image anew when its file changes, and draws a gray block meanwhile.
+ */
+const blueDotImage = 'src/shared/ui/blue-dot.png'
+
+/** How wide the blue dot is drawn: as the other dots, or small. */
+const blueDotWidth = { full: 9, small: 7 }
 
 /**
  * The layout nodes an open branch adds to its rows and its children's at most, as Orca counts them
@@ -49,17 +61,31 @@ export function expanderTooltip(open: boolean): string {
 
 /**
  * What a leaf's mark shows: `done`, for a task, a green dot when true and otherwise a muted circle, `dot`, a dot in
- * that tone, or a `kind` of mark: `bullet`, a muted bullet (•), for any other leaf, `circle`, the muted circle, or
- * `blank`, no mark at all, its box left empty so the leaf's text still starts where its siblings' does.
+ * that tone, a muted one or a blue one, `small` for a smaller blue one around the same middle, or a `kind` of mark:
+ * `bullet`, a muted bullet (•), for any other leaf, `circle`, the muted circle, or `blank`, no mark at all, its box
+ * left empty so the leaf's text still starts where its siblings' does.
  */
-export type LeafMark = { done: boolean } | { dot: 'success' | 'warning' } | { kind: 'bullet' | 'circle' | 'blank' }
+export type LeafMark =
+  | { done: boolean }
+  | { dot: 'success' | 'warning' | 'muted' }
+  | { dot: 'blue'; small?: boolean }
+  | { kind: 'bullet' | 'circle' | 'blank' }
 
 /** A leaf's mark, as `LeafMark` describes it; `null` for a blank one. */
 export function leafMark(mark: LeafMark): OrcaNode {
   if ('done' in mark) return leafMark(mark.done ? { dot: 'success' } : { kind: 'circle' })
   if ('dot' in mark) {
+    if (mark.dot === 'blue') {
+      return (
+        <Box direction="row" width={dotWidth} justify="center" shrink={false}>
+          <Box width={mark.small ? blueDotWidth.small : blueDotWidth.full} shrink={false}>
+            <Image src={blueDotImage} alt="" />
+          </Box>
+        </Box>
+      )
+    }
     return (
-      <Text size="xs" tone={mark.dot}>
+      <Text size="xs" {...(mark.dot === 'muted' ? { muted: true } : { tone: mark.dot })}>
         ●
       </Text>
     )

@@ -70,12 +70,24 @@ const parts = (view: TestPanel) => boxes(nodes(view)[0]?.children).map((child) =
 /** The heading's words, or null while there is no footer. */
 const heading = (view: TestPanel) => text(view, 'sessions-heading') ?? null
 
-/** Runs of text in the row keyed `key`, each as [its words, its tone, or "muted", or "plain"]. */
-const tones = (view: TestPanel, key: string) =>
-  view
-    .findAll({ type: 'Text' })
-    .filter((item) => item.path.includes(`/${key}/`))
-    .map((item) => [item.text, item.props.tone ?? (item.props.muted ? 'muted' : 'plain')])
+/**
+ * What the row keyed `key` draws, in its order: each run of text as [its words, its tone, or "muted", or "plain"], and
+ * each image as [its file, "image"].
+ */
+const tones = (view: TestPanel, key: string) => {
+  const walk = (item: TreeSnapshot): unknown[][] => {
+    const inside = boxes(item.children).flatMap(walk)
+    if (item.type === 'Image') return [[item.props?.src, 'image']]
+    if (item.type !== 'Text') return inside
+    const words = (item.children ?? []).filter((child) => typeof child === 'string').join('')
+    return [[words, item.props?.tone ?? (item.props?.muted ? 'muted' : 'plain')], ...inside]
+  }
+  const row = node(view, key)
+  return row ? walk(row) : []
+}
+
+/** The mark of a working chat, as `tones` has it: the blue dot, an image, so a row's words are without it. */
+const blueDot = ['src/shared/ui/blue-dot.png', 'image']
 
 const twoOpen = chatsAnswer([openChat('a', { status: 'needs-you' }), openChat('b', { status: 'working' })])
 
@@ -139,7 +151,7 @@ test('shows no footer without a chat to list, before the first read, and where t
   assert.deepEqual([listed(waiting), heading(waiting)], [['add-data-worker'], null])
   first.resolve(twoOpen)
   await switching
-  assert.equal(heading(waiting), 'Sessions ● ●')
+  assert.equal(heading(waiting), 'Sessions ●')
   await done(waiting)
   // The changes know first that there is nowhere to read from, whatever became of the chats' read.
   const failing = () => {
@@ -152,13 +164,9 @@ test('shows no footer without a chat to list, before the first read, and where t
   await done(view)
 })
 
-test('ends the heading with the marks of the open chats, orange for those that need the person', async () => {
+test('ends the heading with the marks of the open chats, orange for those that need the person, blue for those working', async () => {
   const view = await mountFooter(twoOpen)
-  assert.deepEqual(tones(view, 'sessions-heading'), [
-    ['Sessions', 'plain'],
-    ['●', 'warning'],
-    ['●', 'success'],
-  ])
+  assert.deepEqual(tones(view, 'sessions-heading'), [['Sessions', 'plain'], ['●', 'warning'], blueDot])
   // The same marks as those of the rows, in their order, and the footer collapsed shows them too.
   const rows = () => ['a', 'b'].map((id) => tones(view, `sessions-chat-${id}`)[0])
   const marks = () => tones(view, 'sessions-status').slice(-2)
@@ -171,17 +179,33 @@ test('ends the heading with the marks of the open chats, orange for those that n
   const chats = (count: number) =>
     Array.from({ length: count }, (_, n) => openChat(`${n}`, { status: n < 3 ? 'needs-you' : 'idle' }))
   const six = await mountFooter(chatsAnswer(chats(6), [], { needYou: 3 }))
-  assert.equal(heading(six), 'Sessions ● ● ● ○ ○ ○')
+  assert.equal(heading(six), 'Sessions ● ● ● ● ● ●')
   await done(six)
   const several = await mountFooter(chatsAnswer(chats(10), [], { openCount: 12, needYou: 3 }))
-  assert.equal(heading(several), 'Sessions ● ● ● ○ ○ ○ +6')
+  assert.equal(heading(several), 'Sessions ● ● ● ● ● ● +6')
   await done(several)
   const quiet = await mountFooter(chatsAnswer([openChat('b', { status: 'working' })]))
-  assert.equal(heading(quiet), 'Sessions ●')
+  assert.deepEqual(tones(quiet, 'sessions-status'), [blueDot])
   await done(quiet)
   const closed = await mountFooter(chatsAnswer([], [earlierChat('c', 2, 'add-scan')]))
   assert.equal(heading(closed), 'Sessions')
   await done(closed)
+})
+
+test("puts the heading's last mark over the buttons of the rows under it, and a count of more at the edge", async () => {
+  /** The widths of the boxes after the heading's marks and count. */
+  const after = async (count: number, earlier: ChatsAnswer = chatsAnswer([])) => {
+    const open = Array.from({ length: Math.min(count, 10) }, (_, n) => openChat(`${n}`))
+    const view = await mountFooter(count > 0 ? chatsAnswer(open, [], { openCount: count }) : earlier)
+    const row = boxes(node(view, 'sessions-heading')?.children)
+    await done(view)
+    // The chevron, then the label with the marks at its end.
+    return row.slice(2).map(({ props }) => [props?.width, props?.shrink])
+  }
+  // A mark's middle is 6px into its 12px box, and a button's 12px into its 24px.
+  assert.deepEqual([await after(1), await after(6)], [[[6, false]], [[6, false]]])
+  assert.deepEqual([await after(7), await after(12)], [[], []], 'the count ends the row')
+  assert.deepEqual(await after(0, chatsAnswer([], [earlierChat('c', 2, 'add-scan')])), [], 'no mark')
 })
 
 test('draws two branches from the left edge, the open chats under the heading and the earlier ones under Earlier', async () => {
@@ -241,13 +265,9 @@ test('lists each open chat with its mark, its title, shortened to fit, and its s
         ['Chat a', 'plain'],
         ['needs you', 'muted'],
       ],
+      [blueDot, ['Chat b', 'plain'], ['working', 'muted']],
       [
-        ['●', 'success'],
-        ['Chat b', 'plain'],
-        ['working', 'muted'],
-      ],
-      [
-        ['○', 'muted'],
+        ['●', 'muted'],
         ['Question about Biome', 'plain'],
         ['idle', 'muted'],
       ],
@@ -300,12 +320,7 @@ test("marks a chat's changes with a muted bullet, whatever the chat's own mark s
   const chats = [...statuses, 'closed']
   assert.deepEqual(
     chats.map((id) => mark(`chat-${id}`)),
-    [
-      ['●', 'warning'],
-      ['●', 'success'],
-      ['○', 'muted'],
-      ['•', 'muted'],
-    ]
+    [['●', 'warning'], blueDot, ['●', 'muted'], ['•', 'muted']]
   )
   for (const id of chats) for (const key of changes) assert.deepEqual(mark(`change-${id}-${key}`), ['•', 'muted'])
   await done(view)
@@ -318,7 +333,7 @@ test("lists a chat's changes under it, with the counts the list shows, or archiv
     changes: [half, whole, change('no-tasks')],
   })
   assert.deepEqual(footerRows(view), [
-    '○ Chat a idle',
+    '● Chat a idle',
     '• add-data-worker 4/6',
     '• update-readme 1',
     '• no-tasks',
@@ -376,7 +391,7 @@ test('opens an archived change from the footer over the Archived tab, whose chan
 test('lists the earlier chats under a branch that starts collapsed, with how long ago each was active', async () => {
   const answer = chatsAnswer([openChat('a')], [earlierChat('b', 3, 'add-data-worker'), earlierChat('c', 50, 'gone')])
   const view = await mountFooter(answer, { changes: [worker(3)] })
-  assert.deepEqual(footerRows(view), ['○ Chat a idle', 'Earlier 2'])
+  assert.deepEqual(footerRows(view), ['● Chat a idle', 'Earlier 2'])
   await view.press({ testId: 'sessions-earlier-toggle' })
   const shown = footerRows(view)
   assert.deepEqual([shown.length, shown[1], shown[3], shown[5]], [6, 'Earlier 2', '• add-data-worker 3/6', '• gone'])
@@ -436,8 +451,8 @@ test('counts the chats left out in a muted line in their place', async () => {
   )
   const view = await mountFooter(answer, { plugin: { sessions: { open: true, earlier: true } } })
   const shown = footerRows(view)
-  assert.equal(heading(view), 'Sessions ○ ○ ○ ○ ○ ○ +6')
-  assert.deepEqual([shown[9], shown[10], shown[11]], ['○ Chat open-9 idle', '2 more', 'Earlier 14'])
+  assert.equal(heading(view), 'Sessions ● ● ● ● ● ● +6')
+  assert.deepEqual([shown[9], shown[10], shown[11]], ['● Chat open-9 idle', '2 more', 'Earlier 14'])
   assert.deepEqual([shown.length, shown.at(-1)], [23, '4 more'])
   await done(view)
 })
@@ -449,7 +464,7 @@ test("hides a chat's changes and shows them again, one chat at a time, also once
     const props = view.find({ testId: `sessions-toggle-${id}` })?.props
     return [props?.icon, props?.label, props?.tooltip, props?.disabled ?? false]
   }
-  const all = ['○ Chat a idle', '• one', '• two', '1 more', '○ Chat b idle', '• three', '○ Chat c idle']
+  const all = ['● Chat a idle', '• one', '• two', '1 more', '● Chat b idle', '• three', '● Chat c idle']
   assert.deepEqual(footerRows(view), all)
   // Beside a line of its own, down to a divider, but for the last chat, whose branch ends with one.
   assert.deepEqual(guide(view, 'sessions', 'a'), [
@@ -459,7 +474,7 @@ test("hides a chat's changes and shows them again, one chat at a time, also once
   assert.deepEqual(toggle('a'), ['expand', 'Hide the changes of Chat a', 'Collapse', false])
   assert.deepEqual(toggle('c'), ['next', 'Hide the changes of Chat c', 'Expand', true], 'nothing under it')
   await view.press({ testId: 'sessions-toggle-a' })
-  assert.deepEqual(footerRows(view), ['○ Chat a idle', ...all.slice(4)])
+  assert.deepEqual(footerRows(view), ['● Chat a idle', ...all.slice(4)])
   assert.deepEqual([guide(view, 'sessions', 'a'), node(view, 'sessions-end-a')], [null, undefined])
   assert.deepEqual(toggle('a'), ['next', 'Show the changes of Chat a', 'Expand', false])
   // Closed since, and after a restart.
@@ -505,14 +520,14 @@ test("goes to an open chat's terminal with the button at the end of its row, and
   assert.equal(button('b')?.disabled, true, "a chat whose terminal Orca doesn't know")
   assert.equal(button('c'), undefined, 'a closed chat has none')
   await view.press({ testId: 'sessions-go-a' })
-  assert.deepEqual([asked, footerRows(view)[0]], [[{ terminalId: 'terminal-a' }], '○ Chat a idle'])
+  assert.deepEqual([asked, footerRows(view)[0]], [[{ terminalId: 'terminal-a' }], '● Chat a idle'])
   // Closed since the last read: the chats are read again, and the reason shows until they change.
   gone = true
   await view.press({ testId: 'sessions-go-a' })
-  assert.deepEqual(footerRows(view), ["Couldn't open the session: no such terminal", '○ Chat b idle'])
+  assert.deepEqual(footerRows(view), ["Couldn't open the session: no such terminal", '● Chat b idle'])
   gone = false
   await view.press({ label: 'Refresh' })
-  assert.equal(footerRows(view)[0], '○ Chat a idle')
+  assert.equal(footerRows(view)[0], '● Chat a idle')
   await done(view)
 })
 
@@ -524,12 +539,12 @@ test('hides the open chats and Earlier with the heading, and keeps what was chos
   await view.press({ testId: 'sessions-earlier-toggle' })
   assert.equal(footerRows(view).length, 5, 'the open chats, then Earlier, its chat and the change')
   await view.press({ testId: 'sessions-toggle' })
-  assert.deepEqual([heading(view), footerRows(view)], ['Sessions ● ●', []])
+  assert.deepEqual([heading(view), footerRows(view)], ['Sessions ●', []])
   assert.deepEqual([toggle()?.icon, toggle()?.label, toggle()?.tooltip], ['next', 'Show sessions', 'Expand'])
   // Hidden and shown again, or after a restart.
   const again = await remount(view, { options: { host: view.host } })
   await again.settled()
-  assert.deepEqual([heading(again), footerRows(again)], ['Sessions ● ●', []])
+  assert.deepEqual([heading(again), footerRows(again)], ['Sessions ●', []])
   await again.press({ testId: 'sessions-toggle' })
   assert.deepEqual([footerRows(again).length, footerRows(again)[2]], [5, 'Earlier 1'])
   await done(again)
@@ -549,7 +564,7 @@ test('keeps the chats when a read fails, under a line that says why, and the cha
   await view.press({ label: 'Refresh' })
   await view.settled()
   const failed = "Couldn't read sessions: the history is locked"
-  assert.deepEqual([heading(view), footerRows(view)], ['Sessions ● ●', [failed, ...listed]])
+  assert.deepEqual([heading(view), footerRows(view)], ['Sessions ●', [failed, ...listed]])
   assert.deepEqual(tones(view, 'sessions-failed'), [[failed, 'muted']])
   assert.equal(view.find({ type: 'Callout' }), null)
   fails = false
@@ -570,17 +585,17 @@ test('keeps the chats when a read fails, under a line that says why, and the cha
 
 test('lists the sample chats with the sample changes, of which each names one, and reads none', async () => {
   const view = await mountFooter(chatsAnswer([openChat('mine')]))
-  assert.deepEqual(footerRows(view), ['○ Chat mine idle'])
+  assert.deepEqual(footerRows(view), ['● Chat mine idle'])
   const asked = chatRequests(view.host)
   await pressDataSwitch(view)
-  assert.equal(heading(view), 'Sessions ● ● ○')
+  assert.equal(heading(view), 'Sessions ● ●')
   assert.deepEqual(footerRows(view), [
     '● Plan a view switcher needs you',
     '• add-view-switcher',
-    "● Load the worktree's changes in a worker working",
+    "Load the worktree's changes in a worker working",
     `• add-data-worker ${sampleCount('add-data-worker')}`,
     '• pin-header-and-scroll-body archived',
-    '○ Question about Biome idle',
+    '● Question about Biome idle',
     'Earlier 1',
   ])
   assert.equal(chatRequests(view.host), asked)
@@ -589,7 +604,7 @@ test('lists the sample chats with the sample changes, of which each names one, a
     assert.ok(known.includes(key), key)
   }
   await pressDataSwitch(view)
-  assert.deepEqual(footerRows(view), ['○ Chat mine idle'])
+  assert.deepEqual(footerRows(view), ['● Chat mine idle'])
   await done(view)
 })
 

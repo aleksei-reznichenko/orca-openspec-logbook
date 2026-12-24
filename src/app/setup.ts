@@ -85,8 +85,8 @@ function localToday(): string {
  * Each heartbeat while the panel is visible also reads the time of each change whose Spent view shows
  * and was never read, or whose busy time a read of the changes found changed (see `refreshTimes`).
  *
- * While a chat in the footer needs the person, each heartbeat has its mark blink, over the sample changes too (see
- * `blink`).
+ * While a chat in the footer works or needs the person, each heartbeat has its mark pulse or blink, over the sample
+ * changes too (see `blink`).
  *
  * It keeps the local day and the time zone too (see `today`): as the panel opens, and on the heartbeat
  * that finds either changed.

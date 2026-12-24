@@ -4,6 +4,7 @@ import type { TestPanel } from 'orca/testing'
 import { assert, mockHost, test } from 'orca/testing'
 import type { Change, ChangesAnswer, ChatsAnswer, ForWorkspace, ListInput, Unchanged } from '../shared/openspec'
 import {
+  boxes,
   change,
   changeRequests,
   chatRequests,
@@ -197,10 +198,10 @@ test("reads the chats at once when Orca tells of an agent's new status, for the 
   await withFooter(
     () => chatsAnswer([openChat('a', { status })]),
     async ({ view, asked, footer }) => {
-      assert.deepEqual(footer(), ['○ Chat a idle'])
+      assert.deepEqual(footer(), ['● Chat a idle'])
       status = 'working'
       await view.emit('agent.status.changed', agentEvent('a', 'working'))
-      assert.deepEqual([asked(), footer()], [1, ['● Chat a working']])
+      assert.deepEqual([asked(), footer()], [1, ['Chat a working']])
       // As with every tool call of a working chat: nothing new.
       await view.emit('agent.status.changed', agentEvent('a', 'working'))
       assert.equal(asked(), 0)
@@ -221,12 +222,12 @@ test("reads the chats at once when Orca tells of an agent's new status, for the 
 })
 
 test('has the marks of a chat that needs the person blink each second, and nothing else draws the panel', async () => {
-  let status: 'working' | 'needs-you' = 'needs-you'
+  let status: 'idle' | 'needs-you' = 'needs-you'
   await withFooter(
     () => chatsAnswer([openChat('a', { status }), openChat('b')], [], { needYou: status === 'needs-you' ? 1 : 0 }),
     async ({ view, draws, footer, beat }) => {
       const marks = () => [text(view, 'sessions-status'), footer()[0]]
-      const lit = ['● ○', '● Chat a needs you']
+      const lit = ['● ●', '● Chat a needs you']
       const boxOf = () => {
         const box = nodes(view).find(({ key }) => key === 'sessions-mark-a')?.props
         return [box?.width, box?.shrink]
@@ -234,7 +235,7 @@ test('has the marks of a chat that needs the person blink each second, and nothi
       const place = [12, false]
       assert.deepEqual([marks(), boxOf()], [lit, place])
       await beat()
-      assert.deepEqual([marks(), draws()], [['○', 'Chat a needs you'], 1])
+      assert.deepEqual([marks(), draws()], [['●', 'Chat a needs you'], 1])
       // Out, it keeps its place, in the heading and on the row.
       assert.deepEqual(boxOf(), place)
       await beat()
@@ -246,17 +247,49 @@ test('has the marks of a chat that needs the person blink each second, and nothi
       await beat(4)
       assert.equal(draws(), 0)
       await pressAbout(view)
-      status = 'working'
-      await view.emit('agent.status.changed', agentEvent('a', 'working'))
-      assert.deepEqual(marks(), ['● ○', '● Chat a working'])
+      status = 'idle'
+      await view.emit('agent.status.changed', agentEvent('a', 'done'))
+      assert.deepEqual(marks(), ['● ●', '● Chat a idle'])
       await beat()
       draws()
       await beat(10)
-      assert.equal(draws(), 0, 'no chat needs the person')
+      assert.equal(draws(), 0, 'no chat works or needs the person')
       // The next one starts lit.
       status = 'needs-you'
       await view.emit('agent.status.changed', agentEvent('a', 'waiting'))
       assert.deepEqual(marks(), lit)
+    }
+  )
+})
+
+test('has the marks of a working chat shrink and grow each second, until its agent is done', async () => {
+  let status: 'working' | 'idle' = 'working'
+  await withFooter(
+    () => chatsAnswer([openChat('a', { status }), openChat('b')]),
+    async ({ view, draws, footer, beat }) => {
+      // How wide its blue dots are drawn, in the heading and on its row.
+      const marks = () =>
+        nodes(view)
+          .filter(({ children }) => boxes(children)[0]?.type === 'Image')
+          .map(({ props }) => props?.width)
+      const [full, small] = [
+        [9, 9],
+        [7, 7],
+      ]
+      assert.deepEqual([text(view, 'sessions-status'), footer()[0]], ['●', 'Chat a working'])
+      assert.deepEqual(marks(), full)
+      await beat()
+      assert.deepEqual([marks(), draws()], [small, 1])
+      await beat()
+      assert.deepEqual([marks(), draws()], [full, 1])
+      await beat()
+      status = 'idle'
+      await view.emit('agent.status.changed', agentEvent('a', 'done'))
+      assert.deepEqual([marks(), text(view, 'sessions-status'), footer()[0]], [[], '● ●', '● Chat a idle'])
+      await beat()
+      draws()
+      await beat(10)
+      assert.equal(draws(), 0, 'no chat works or needs the person')
     }
   )
 })
@@ -274,7 +307,7 @@ test('reads the chats with the changes, every five heartbeats, and draws nothing
       assert.deepEqual([asked(), draws()], [4, 0], 'five reads learned nothing')
       title = 'After'
       await beat(5)
-      assert.deepEqual([asked(), draws(), footer()], [1, 1, ['○ After idle']])
+      assert.deepEqual([asked(), draws(), footer()], [1, 1, ['● After idle']])
     }
   )
 })
@@ -291,7 +324,7 @@ test('reads no chats while the panel is hidden, and reads them on the first hear
       assert.equal(asked(), 0)
       await view.setVisible(true)
       await beat()
-      assert.deepEqual([asked(), footer()], [1, ['○ After idle']])
+      assert.deepEqual([asked(), footer()], [1, ['● After idle']])
       // Hidden and shown again between two heartbeats, with an event meanwhile.
       await view.setVisible(false)
       await view.emit('agent.status.changed', agentEvent('a', 'working'))
@@ -315,10 +348,10 @@ test('leaves the read that an event asked for during another for when the panel 
       await drawn()
       running.resolve(chatsAnswer([openChat('2')]))
       await Promise.all([first, second, hiding])
-      assert.deepEqual([asked(), footer()], [1, ['○ Chat 2 idle']], 'only the read that ran')
+      assert.deepEqual([asked(), footer()], [1, ['● Chat 2 idle']], 'only the read that ran')
       await view.setVisible(true)
       await beat()
-      assert.deepEqual([asked(), footer()], [1, ['○ Chat 3 idle']])
+      assert.deepEqual([asked(), footer()], [1, ['● Chat 3 idle']])
     }
   )
 })
@@ -338,7 +371,7 @@ test('drops the chats of the last worktree as Orca focuses another, and an answe
       return answer()
     },
     async ({ view, footer }) => {
-      assert.deepEqual(footer(), ['○ Chat mine idle'])
+      assert.deepEqual(footer(), ['● Chat mine idle'])
       const reading = view.emit('agent.status.changed', agentEvent('new', 'done'))
       const focusing = view.emit('workspace.changed', focus('workspace-other'))
       await drawn()
@@ -348,7 +381,7 @@ test('drops the chats of the last worktree as Orca focuses another, and an answe
       assert.equal(text(view, 'sessions-heading'), undefined)
       next.resolve({ ...chatsAnswer([openChat('theirs')]), workspaceId: 'workspace-other' })
       await Promise.all([reading, focusing])
-      assert.deepEqual(footer(), ['○ Chat theirs idle'])
+      assert.deepEqual(footer(), ['● Chat theirs idle'])
     }
   )
 })
@@ -358,14 +391,14 @@ test('changes nothing in the footer for an answer read for a worktree the panel 
   await withFooter(
     () => ({ ...chatsAnswer([openChat(workspaceId)]), workspaceId }),
     async ({ view, footer, beat }) => {
-      assert.deepEqual(footer(), ['○ Chat workspace-main idle'])
+      assert.deepEqual(footer(), ['● Chat workspace-main idle'])
       // The worker answers for the new focus before Orca tells the panel.
       workspaceId = 'workspace-other'
       await beat(5)
-      assert.deepEqual(footer(), ['○ Chat workspace-main idle'])
+      assert.deepEqual(footer(), ['● Chat workspace-main idle'])
       await view.emit('workspace.changed', focus('workspace-other'))
       await view.settled()
-      assert.deepEqual(footer(), ['○ Chat workspace-other idle'])
+      assert.deepEqual(footer(), ['● Chat workspace-other idle'])
     }
   )
 })
