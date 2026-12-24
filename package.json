@@ -18,7 +18,7 @@
     "timing": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/openspec-timing.mjs",
     "timing:rebuild": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/openspec-timing-rebuild.mjs",
     "changeset": "changeset",
-    "release:version": "changeset version && node scripts/sync-version.mjs",
+    "release:version": "changeset version && biome format --write CHANGELOG.md && node scripts/sync-version.mjs",
     "release:check": "node scripts/sync-version.mjs --check"
   },
   "devDependencies": {

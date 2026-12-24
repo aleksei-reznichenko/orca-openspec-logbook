@@ -1,7 +1,7 @@
 // Copies package.json's version into the manifests that Orca and Claude Code read: orca-plugin.json, and the
 // timing hook's plugin.json, whose installed copies Claude Code updates only when its version changes.
 // Changesets keeps the version in package.json (`changeset version` bumps it there and writes CHANGELOG.md),
-// so `pnpm run release:version` runs this right after it, and the release tags `v<version>` from it.
+// so `pnpm run release:version` runs this after it, and the release tags `v<version>` from it.
 // Only a manifest's "version" line changes, so the rest keeps its formatting.
 // Usage: node scripts/sync-version.mjs [--check]: with --check it changes nothing and exits 1 while a
 // manifest's version differs from package.json's, as CI runs it.
