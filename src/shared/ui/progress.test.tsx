@@ -1,5 +1,6 @@
 import { Box } from 'orca'
 import { assert, mount, test } from 'orca/testing'
+import { boxes, nodes } from '../../testing'
 import { countBadge, progressPercent, shareBadge } from './progress'
 
 test('fills a progress line to the rounded share, but only an empty count shows none and only a full one all', () => {
@@ -43,4 +44,26 @@ test("draws the text alone without a share, keeping the line's place empty", asy
 test("names a count's line by its tasks, as before", async () => {
   const view = await mount(() => <Box>{countBadge({ key: 'c', checked: 2, total: 4 })}</Box>)
   assert.equal(view.find({ type: 'Progress' })?.props.label, '2 of 4 tasks done')
+})
+
+test('draws a line 5px tall, filled by strips as wide as its share, orange until it is full', async () => {
+  /** The box of a count's line and, when it holds a Progress, the strips after it. */
+  const line = async (checked: number) => {
+    const view = await mount(() => <Box>{countBadge({ key: 'c', checked, total: 4 })}</Box>)
+    const [, box] = boxes(nodes(view).find(({ key }) => key === 'c')?.children)
+    const { width, height, radius, background, justify, scroll } = box?.props ?? {}
+    return {
+      track: [width, height, radius, background],
+      // What Progress takes past the line's 5px has to go past its top, where nothing scrolls to it.
+      clips: [justify, scroll],
+      strips: boxes(box?.children)
+        .slice(1)
+        .map(({ props }) => [props?.width, props?.height, props?.border]),
+    }
+  }
+  const track = [24, 5, 'full', 'muted']
+  const strips = (width: string, tone: string) => Array.from({ length: 5 }, () => [width, 0, tone])
+  assert.deepEqual(await line(0), { track, clips: [undefined, undefined], strips: [] })
+  assert.deepEqual(await line(1), { track, clips: ['end', 'x'], strips: strips('25%', 'warning') })
+  assert.deepEqual(await line(4), { track, clips: ['end', 'x'], strips: strips('100%', 'accent') })
 })

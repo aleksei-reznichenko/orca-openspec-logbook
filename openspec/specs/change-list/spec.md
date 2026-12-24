@@ -392,6 +392,20 @@ Each count in the list, a change's and its groups' alike, SHALL be followed by a
 - **WHEN** its row is shown
 - **THEN** its line is not full
 
+### Requirement: Progress line colors
+A progress line of a change or a group, active or archived, SHALL be filled in the warning color while some of its tasks are unchecked, and in the theme's accent color once every task is checked.
+
+#### Scenario: Tasks left
+- **GIVEN** an active change and an archived one, each with 3 of its 5 tasks checked: 2 of 2 in its first group, and 1 of 3 in its second
+- **WHEN** their rows and details are shown
+- **THEN** each change's own line, its progress row's and its second group's are partly filled, in the warning color
+- **AND** its first group's line is full, in the accent color
+
+#### Scenario: Every task checked
+- **GIVEN** an active change and an archived one, each with every task checked
+- **WHEN** their rows and details are shown
+- **THEN** their lines, their groups' and their progress rows' are full, in the accent color
+
 ### Requirement: Count colors
 A count in a change's or a group's row SHALL read `<checked>/<total>` in the warning color while some but not all tasks are checked, only `<total>`, muted, while none is checked, and only `<total>` in the success color once every task is checked.
 
