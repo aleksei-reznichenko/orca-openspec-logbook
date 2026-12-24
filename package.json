@@ -1,6 +1,6 @@
 {
   "name": "openspec-logbook",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "license": "MIT",
   "packageManager": "pnpm@12.30.1",
