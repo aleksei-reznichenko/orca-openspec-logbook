@@ -55,12 +55,18 @@ export async function mountCounting(options: MountOptions = {}): Promise<{ view:
 
 /**
  * The requests for changes, their archive or their time that the panel sent the worker, in order: all but
- * `openspec.mode`, which each panel run sends (see `learnMode`), and the About page's (see `aboutRequests`).
+ * `openspec.mode`, which each panel run sends (see `learnMode`), the About page's (see `aboutRequests`) and the
+ * footer's (see `chatRequests`).
  */
 export function changeRequests(host: MockHost): { name: string; input?: unknown }[] {
   return (host.callsOf('plugin.request') as { name: string; input?: unknown }[]).filter(
-    (call) => !['openspec.mode', 'openspec.versions', 'openspec.install'].includes(call.name)
+    (call) => !['openspec.mode', 'openspec.versions', 'openspec.install', 'openspec.chats'].includes(call.name)
   )
+}
+
+/** How many times the panel asked the worker for the worktree's chats. */
+export function chatRequests(host: MockHost): number {
+  return (host.callsOf('plugin.request') as { name: string }[]).filter((call) => call.name === 'openspec.chats').length
 }
 
 /** The About page's requests that the panel sent the worker, in order: 'versions', or 'install hook' and the like. */
@@ -155,9 +161,13 @@ export const pageTitle = (view: TestPanel): string | null => {
 
 /**
  * The keys of the panel root's children: the header, which holds the title row, then the tabs, the
- * dashboard and the body, or a page's dashboard, its artifacts and its body.
+ * dashboard and the body, or a page's dashboard, its artifacts and its body. The Sessions footer after them,
+ * the same under every page, is left out: src/app/sessions.test.tsx covers it and its place.
  */
-export const rootKeys = (view: TestPanel) => boxes(nodes(view)[0]?.children).map((child) => child.key)
+export const rootKeys = (view: TestPanel) =>
+  boxes(nodes(view)[0]?.children)
+    .map((child) => child.key)
+    .filter((key) => key !== 'sessions')
 
 /** The room kept at the right end of the strip keyed `key`, as [its width, whether it shrinks, what is in it, by key or type]. */
 export const stripEnd = (view: TestPanel, key: string) => {
@@ -305,11 +315,24 @@ export function treeRows(view: TestPanel, key: string): TreeSnapshot[] {
   return rows(box && isBranchBox(box) ? boxes(box.children)[1] : box)
 }
 
-/** The keys of the guides drawn, in drawing order: one for each open branch (see `treeNode`). */
+/**
+ * The keys of the guides drawn, in drawing order: one for each open branch (see `treeNode`), but for those of the
+ * Sessions footer, which stands under every list and page.
+ */
 export const guideKeys = (view: TestPanel) =>
   nodes(view)
     .filter(isBranchBox)
     .map((node) => boxes(node.children)[0]?.key)
+    .filter((key) => !key?.startsWith('sessions-'))
+
+/**
+ * The words of each row under the Sessions footer's heading, in drawing order, those under "Earlier" too while they
+ * show, and none while there is no footer or it is collapsed. Its dividers and the spaces after them are no rows.
+ */
+export const footerRows = (view: TestPanel) =>
+  treeRows(view, 'sessions-rows')
+    .filter(({ key }) => !key?.startsWith('sessions-end-'))
+    .map((row) => text(view, row.key ?? ''))
 
 /**
  * The guide under the open branch whose boxes are keyed `<prefix>-children-<at>` and

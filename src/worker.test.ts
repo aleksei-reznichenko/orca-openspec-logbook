@@ -1,10 +1,11 @@
 // Runs src/worker.ts's activate(orca) with the orca object Orca passes, over a mock host whose
 // focused workspace and workspace list each test sets, and folders made for the test.
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { env } from 'node:process'
-import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import type { ArchiveAnswer, ChangesAnswer, ListInput, Unchanged } from './shared/openspec'
+import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
+import type { ArchiveAnswer, ChangesAnswer, ChatsAnswer, ListInput, Unchanged } from './shared/openspec'
+import { withWorktree } from './testing'
 import * as main from './worker'
 import { readMode, readOwnVersion } from './worker'
 
@@ -39,21 +40,6 @@ function unversioned(answer: ListAnswer): ListAnswer {
   if (answer.kind !== 'changes') return answer
   const { version: _, ...rest } = answer
   return rest
-}
-
-/** Runs `use` on a new temporary worktree folder holding `files` (path → text), and removes it after. */
-async function withWorktree(files: Record<string, string>, use: (path: string) => Promise<void>): Promise<void> {
-  const root = await mkdtemp(`${tmpdir()}/openspec-worker-`)
-  try {
-    for (const [path, text] of Object.entries(files)) {
-      const full = `${root}/${path}`
-      await mkdir(full.slice(0, full.lastIndexOf('/')), { recursive: true })
-      await writeFile(full, text)
-    }
-    await use(root)
-  } finally {
-    await rm(root, { recursive: true, force: true })
-  }
 }
 
 test("answers no-worktree when no workspace is focused, or Orca doesn't give its id", async () => {
@@ -592,6 +578,7 @@ test('names the workspace it read for in every answer, and null when Orca focuse
         const answer = await worker.request(request, request === 'openspec.timing' ? { key: 'add-scan' } : undefined)
         assert.deepEqual([answer.kind, answer.workspaceId], [kind, workspaceId], `${request}: ${kind}`)
       }
+      assert.deepEqual(await worker.request('openspec.chats'), { kind, workspaceId })
     }
     worker.host.respond('workspace.list', { workspaces: [row(wt, path, 'ssh:build-box')], truncated: false })
     await nowhere('remote', wt)
@@ -638,5 +625,250 @@ test('remembers the four worktrees read last, and reads an earlier one anew', as
     )
     assert.notEqual(versionOf(anew), second)
     await worker.deactivate()
+  })
+})
+
+// The Sessions footer's chats: Orca's two lists of them, joined with the sessions of the changes' logs.
+
+/** An `agents.list` row: an agent in `state` since `since`, in a terminal of its own unless `more` says. */
+const agent = (sessionId: string | null, state = 'done', since = 0, more: object = {}) => ({
+  terminalId: `terminal of ${sessionId}`,
+  title: `Chat ${sessionId}`,
+  agent: 'claude',
+  state,
+  stateStartedAt: since,
+  sessionId,
+  task: null,
+  ...more,
+})
+
+/** An `agent.listSessions` row, last active at `updatedAt`. */
+const past = (sessionId: string, updatedAt = 0, more: object = {}) => ({
+  sessionId,
+  agent: 'claude',
+  title: `Chat ${sessionId}`,
+  workspaceId: wt,
+  hostId: 'local',
+  branch: 'main',
+  createdAt: 0,
+  updatedAt,
+  messageCount: 2,
+  totalTokens: 100,
+  running: false,
+  ...more,
+})
+
+/** A log's lines, one for each session named, a minute apart from `hour` on. */
+const logOf = (hour: number, ...sessions: string[]) =>
+  sessions
+    .map(
+      (s, minute) => `${JSON.stringify({ t: new Date(Date.UTC(2026, 11, 24, hour, minute)), s, e: 'prompt', ms: 0 })}\n`
+    )
+    .join('')
+
+/** The worker over the worktree at `path`, where Orca lists `open` and `closed` chats. */
+const mountChats = (path: string, open: unknown[], closed: unknown[] = []) =>
+  mountWorker(main, {
+    host: mockHost({
+      results: {
+        'workspace.readContext': focused(wt),
+        'workspace.list': { workspaces: [row(wt, path)], truncated: false },
+        'agents.list': { agents: open },
+        'agent.listSessions': { sessions: closed, truncated: false },
+      },
+    }),
+  })
+
+/** An answer that lists chats, and a failed test for any other. */
+function chatsOf(answer: ChatsAnswer): Extract<ChatsAnswer, { kind: 'chats' }> {
+  if (answer.kind !== 'chats') throw new Error(`no chats: ${answer.kind}`)
+  return answer
+}
+
+test('lists the open chats, those that need the person first, then the working ones, then the idle ones', async () => {
+  await withWorktree({ 'openspec/changes/add-scan/timing.jsonl': logOf(10, 'bbbbbbbb') }, async (path) => {
+    const worker = await mountChats(path, [
+      agent('aaaaaaaa-1', 'done', 5),
+      agent('bbbbbbbb-2', 'working', 1),
+      agent('cccccccc-3', 'waiting', 2),
+      agent('dddddddd-4', 'working', 4),
+      agent('eeeeeeee-5', 'blocked', 3),
+    ])
+    const none = { changes: [], moreChanges: 0 }
+    const listed = (id: string) => ({ id, title: `Chat ${id}`, terminalId: `terminal of ${id}` })
+    assert.deepEqual(await worker.request('openspec.chats'), {
+      kind: 'chats',
+      open: [
+        { ...listed('eeeeeeee-5'), status: 'needs-you', ...none },
+        { ...listed('cccccccc-3'), status: 'needs-you', ...none },
+        { ...listed('dddddddd-4'), status: 'working', ...none },
+        { ...listed('bbbbbbbb-2'), status: 'working', changes: ['add-scan'], moreChanges: 0 },
+        { ...listed('aaaaaaaa-1'), status: 'idle', ...none },
+      ],
+      openCount: 5,
+      needYou: 2,
+      earlier: [],
+      earlierCount: 0,
+      workspaceId: wt,
+    })
+    // Both lists are asked for the worktree the answer names, not for whichever is focused by then.
+    assert.deepEqual(worker.host.callsOf('agents.list'), [{ workspaceId: wt }])
+    assert.deepEqual(worker.host.callsOf('agent.listSessions'), [{ workspaceId: wt, limit: 200 }])
+    assert.deepEqual(worker.refusals, [])
+    assert.deepEqual(worker.logs, [], 'no title is logged')
+    await worker.deactivate()
+  })
+})
+
+test("names a chat's changes, the one it logged on last first, and an archived one by its archive key", async () => {
+  const files = {
+    'openspec/changes/archive/2026-12-24-add-about-page/timing.jsonl': logOf(9, 'aaaaaaaa', 'bbbbbbbb'),
+    'openspec/changes/add-session-footer/timing.jsonl': logOf(10, 'aaaaaaaa'),
+  }
+  await withWorktree(files, async (path) => {
+    const worker = await mountChats(path, [agent('aaaaaaaa-1'), agent('ffffffff-6', 'done', -1)], [past('bbbbbbbb-2')])
+    const { open, earlier } = chatsOf(await worker.request('openspec.chats'))
+    assert.deepEqual(
+      [...open, ...earlier].map(({ id, changes }) => [id, changes]),
+      [
+        ['aaaaaaaa-1', ['add-session-footer', 'archive/2026-12-24-add-about-page']],
+        ['ffffffff-6', []],
+        ['bbbbbbbb-2', ['archive/2026-12-24-add-about-page']],
+      ]
+    )
+    // A change just created: its log has the chat's lines from the start.
+    await mkdir(`${path}/openspec/changes/new-one`)
+    await writeFile(`${path}/openspec/changes/new-one/timing.jsonl`, logOf(11, 'ffffffff'))
+    const next = chatsOf(await worker.request('openspec.chats'))
+    assert.deepEqual(next.open[1]?.changes, ['new-one'])
+    await worker.deactivate()
+  })
+})
+
+test('shows a chat without a title by its agent, and one without a session id without changes', async () => {
+  await withWorktree({ 'openspec/changes/add-scan/timing.jsonl': logOf(10, 'terminal') }, async (path) => {
+    const worker = await mountChats(path, [
+      agent(null, 'done', 4, { terminalId: 'terminal-1', title: null }),
+      agent(null, 'done', 3, { terminalId: null, title: '  ', agent: 'codex' }),
+      agent(null, 'done', 2, { terminalId: null, title: null, agent: null }),
+    ])
+    const { open } = chatsOf(await worker.request('openspec.chats'))
+    assert.deepEqual(
+      open.map(({ id, title, terminalId, changes }) => [id, title, terminalId, changes]),
+      [
+        ['terminal-1', 'claude', 'terminal-1', []],
+        ['1', 'codex', undefined, []],
+        ['2', 'Session', undefined, []],
+      ]
+    )
+    await worker.deactivate()
+  })
+})
+
+test("shows a chat's terminal in Orca when asked to, and asks Orca for nothing else then", async () => {
+  await withWorktree({ 'openspec/changes/add-scan/timing.jsonl': '' }, async (path) => {
+    const worker = await mountChats(path, [agent('aaaaaaaa-1')])
+    worker.host.respond('terminal.focus', { focused: true })
+    const calls = () =>
+      ['agents.list', 'workspace.readContext'].map((method) => worker.host.callsOf(method as never).length)
+    const before = calls()
+    assert.deepEqual(await worker.request('openspec.focusChat', { terminalId: 'terminal-1' }), { focused: true })
+    assert.deepEqual(worker.host.callsOf('terminal.focus'), [{ terminalId: 'terminal-1' }])
+    assert.deepEqual(calls(), before)
+    // A terminal closed since: Orca's reason reaches the panel.
+    worker.host.respond('terminal.focus', () => {
+      throw hostError('action_failed', 'no such terminal')
+    })
+    await assert.rejects(worker.request('openspec.focusChat', { terminalId: 'terminal-2' }), /no such terminal/)
+    for (const input of [undefined, {}, { terminalId: 7 }, { terminalId: '' }]) {
+      await assert.rejects(worker.request('openspec.focusChat', input as never), /needs a terminalId/)
+    }
+    assert.equal(worker.host.callsOf('terminal.focus').length, 2)
+    assert.deepEqual(worker.refusals, [], 'the manifest asks for what it takes')
+    await worker.deactivate()
+  })
+})
+
+test('lists a closed chat that worked on a change as an earlier one, until it is opened again', async () => {
+  const log = logOf(10, 'aaaaaaaa', 'bbbbbbbb', 'cccccccc')
+  await withWorktree({ 'openspec/changes/add-scan/timing.jsonl': log }, async (path) => {
+    // The history has every chat, the open ones as running. That of `cccccccc` isn't in it: it was another
+    // worktree's, whose change was merged here.
+    const history = (running: string[]) => ({
+      sessions: ['aaaaaaaa-1', 'bbbbbbbb-2', 'dddddddd-4'].map((id, i) =>
+        past(id, i, { running: running.includes(id) })
+      ),
+      truncated: false,
+    })
+    const worker = await mountChats(path, [agent('aaaaaaaa-1'), agent('dddddddd-4')])
+    worker.host.respond('agent.listSessions', history(['aaaaaaaa-1', 'dddddddd-4']))
+    const ids = async () => {
+      const { open, earlier, openCount, earlierCount } = chatsOf(await worker.request('openspec.chats'))
+      assert.deepEqual([openCount, earlierCount], [open.length, earlier.length])
+      return [open.map(({ id }) => id), earlier.map(({ id, activeAt }) => `${id} at ${activeAt}`)]
+    }
+    assert.deepEqual(await ids(), [['aaaaaaaa-1', 'dddddddd-4'], ['bbbbbbbb-2 at 1']])
+    // Both closed: only the one that worked on a change is listed.
+    worker.host.respond('agents.list', { agents: [] })
+    worker.host.respond('agent.listSessions', history([]))
+    assert.deepEqual(await ids(), [[], ['bbbbbbbb-2 at 1', 'aaaaaaaa-1 at 0']])
+    // One opened again, which a history read a moment ago doesn't know yet.
+    worker.host.respond('agents.list', { agents: [agent('bbbbbbbb-2')] })
+    assert.deepEqual(await ids(), [['bbbbbbbb-2'], ['aaaaaaaa-1 at 0']])
+    // One that runs, but whose agent isn't listed yet, is no closed chat either.
+    worker.host.respond('agents.list', { agents: [] })
+    worker.host.respond('agent.listSessions', history(['bbbbbbbb-2']))
+    assert.deepEqual(await ids(), [[], ['aaaaaaaa-1 at 0']])
+    await worker.deactivate()
+  })
+})
+
+test('lists a chat open in two terminals once, as the one that needs the person', async () => {
+  await withWorktree({ 'openspec/config.yaml': '' }, async (path) => {
+    const worker = await mountChats(path, [
+      agent('aaaaaaaa-1', 'done', 9, { terminalId: 'one' }),
+      agent('aaaaaaaa-1', 'waiting', 1, { terminalId: 'two' }),
+    ])
+    const { open, openCount, needYou } = chatsOf(await worker.request('openspec.chats'))
+    assert.deepEqual([open.map(({ status }) => status), openCount, needYou], [['needs-you'], 1, 1])
+    await worker.deactivate()
+  })
+})
+
+test('lists 10 open chats, 10 earlier ones and 3 changes of each at most, and counts the rest', async () => {
+  const id = (n: number, kind: string) => `${kind}${`${n}`.padStart(7, '0')}`
+  const everyChat = Array.from({ length: 14 }, (_, n) => [id(n, 'a'), id(n, 'b')]).flat()
+  const files = Object.fromEntries(
+    Array.from({ length: 5 }, (_, n) => [`openspec/changes/change-${n}/timing.jsonl`, logOf(10 + n, ...everyChat)])
+  )
+  await withWorktree(files, async (path) => {
+    const worker = await mountChats(
+      path,
+      Array.from({ length: 12 }, (_, n) => agent(id(n, 'a'), n < 11 ? 'waiting' : 'done', n)),
+      Array.from({ length: 14 }, (_, n) => past(id(n, 'b'), n))
+    )
+    const { open, openCount, needYou, earlier, earlierCount } = chatsOf(await worker.request('openspec.chats'))
+    assert.deepEqual([open.length, openCount, needYou], [10, 12, 11])
+    assert.deepEqual([earlier.length, earlierCount], [10, 14])
+    assert.deepEqual([open[0]?.id, open[9]?.id], [id(10, 'a'), id(1, 'a')])
+    assert.deepEqual([earlier[0]?.id, earlier[9]?.id], [id(13, 'b'), id(4, 'b')])
+    for (const chat of [...open, ...earlier]) {
+      assert.deepEqual([chat.changes, chat.moreChanges], [['change-4', 'change-3', 'change-2'], 2])
+    }
+    await worker.deactivate()
+  })
+})
+
+test("rejects the chats alone when Orca doesn't list them", async () => {
+  await withWorktree({ 'openspec/changes/add-scan/tasks.md': '- [ ] 1.1 Task\n' }, async (path) => {
+    for (const method of ['agents.list', 'agent.listSessions']) {
+      const worker = await mountChats(path, [agent('aaaaaaaa-1')])
+      worker.host.respond(method, () => {
+        throw hostError('action_failed', 'the list is not available')
+      })
+      await assert.rejects(worker.request('openspec.chats'), /the list is not available/)
+      assert.equal((await worker.request('openspec.changes')).kind, 'changes')
+      await worker.deactivate()
+    }
   })
 })

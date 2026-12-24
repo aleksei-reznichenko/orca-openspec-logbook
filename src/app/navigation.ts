@@ -6,6 +6,7 @@ import {
   noteSamplesLoaded,
   panelData,
   readArchived,
+  readChangeKey,
   readWorktree,
   refreshTimes,
   rememberTab,
@@ -17,6 +18,7 @@ import {
   showPage,
   staleTimes,
 } from '../entities/change'
+import { forgetChats, readChats } from '../entities/chat'
 import { checkVersions, outcomes, pluginVersion } from '../entities/release'
 
 /**
@@ -172,13 +174,14 @@ export function openGallery(): void {
  * Reads the focused worktree's changes: its archived ones while the Archived tab shows, and its
  * active ones whichever tab does, so a press on Active shows them at once, as they are now, and then
  * the time of each change whose Spent view shows (see `refreshTimes`), all of them read again. It ends
- * once both reads of the changes have.
+ * once both reads of the changes have, whatever the read of the worktree's chats that it also starts does.
  *
  * For `fresh`, the Refresh button's read, the worker reads each of those lists past what it remembers
  * of it (see `readWorktree`): the person's way out, should what it remembers ever be wrong.
  */
 export async function readShown({ fresh = false }: { fresh?: boolean } = {}): Promise<void> {
   staleTimes()
+  void readChats()
   await Promise.all([readWorktree({ fresh }), ...(read(shownTab) === 'archived' ? [readArchived({ fresh })] : [])])
   refreshTimes()
 }
@@ -220,6 +223,15 @@ export function open(key: string): void {
   showPage(key)
 }
 
+/**
+ * Opens the page of the change keyed `key` from the Sessions footer. For an archived change it shows the Archived
+ * tab first, under the page: so the archive is read, stays current, and is what going back shows.
+ */
+export function openFromFooter(key: string): void {
+  if (readChangeKey(key).archived) showTab('archived')
+  open(key)
+}
+
 /** The back button on a change's page: shows the list again. */
 export function back(): void {
   showPage('')
@@ -232,6 +244,7 @@ export function back(): void {
  */
 export function switchData(): void {
   forgetWorktree()
+  forgetChats()
   if (read(dataSource) === 'worktree') {
     set(dataSource, 'sample')
     set(panelData, { changes: sampleChanges, archive: sampleArchivedChanges })

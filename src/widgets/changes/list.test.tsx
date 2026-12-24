@@ -2,7 +2,7 @@
 
 import type { TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mockHost, mount, test } from 'orca/testing'
-import type { Change, TimingBreakdown, TimingItem } from '../../shared/openspec'
+import type { Change, ChatsAnswer, TimingBreakdown, TimingItem } from '../../shared/openspec'
 import { openBranchNodes } from '../../shared/ui'
 import {
   archived,
@@ -10,10 +10,12 @@ import {
   bar,
   boxes,
   change,
+  chatsAnswer,
   count,
   countLine,
   detailsShown,
   done,
+  earlierChat,
   emptyState,
   goBack,
   group,
@@ -24,6 +26,7 @@ import {
   mountPanel,
   mountWith,
   nodes,
+  openChat,
   openGroups,
   openPage,
   pageTitle,
@@ -32,6 +35,7 @@ import {
   pressDetails,
   reload,
   remount,
+  rootKeys,
   rowKeys,
   showAll,
   showDetails,
@@ -307,7 +311,7 @@ test("starts the list right under the dashboard, and a page's groups right under
   const node = (key: string) => nodes(view).find((item) => item.key === key)
   const childKeys = (key: string) => boxes(node(key)?.children).map((child) => child.key)
   /** The panel root's children, by key, and its gap. */
-  const root = () => [boxes(nodes(view)[0]?.children).map((child) => child.key), nodes(view)[0]?.props?.gap]
+  const root = () => [rootKeys(view), nodes(view)[0]?.props?.gap]
 
   // The main layout: the panel's 8px gap between the header, the tabs, the dashboard and the body,
   // which the first change's row starts, with no padding or row above it.
@@ -979,6 +983,53 @@ test('expands only the first changes that fit in what Orca accepts, and says how
   await showTab(giant, 'archived')
   assert.equal(button(giant)?.props.tooltip, 'Expand first 1')
   await done(giant)
+})
+
+test('counts the Sessions footer, all of it open, so expanding the first changes still fits above the longest one', async () => {
+  const hundred = Array.from({ length: 100 }, (_, i) =>
+    archived(`2026-12-17-change-${String(i).padStart(3, '0')}`, [
+      group('1. Work', ...Array.from({ length: 3 }, (_, t) => task(`1.${t + 1}`, true))),
+    ])
+  )
+  const ten = Array.from({ length: 10 }, (_, n) => n)
+  // Active changes with a busy time and a count, whose rows draw the most while rows show the times.
+  const active = ['one', 'two', 'three'].map((name) => ({ ...worker(3), name, busyMs: 600_000 }))
+  const changes = active.map(({ name }) => name)
+  const longest = chatsAnswer(
+    ten.map((n) => openChat(`open-${n}`, { changes, moreChanges: 1, status: 'needs-you' })),
+    ten.map((n) => ({ ...earlierChat(`earlier-${n}`, n + 1, ...changes), moreChanges: 1 })),
+    { openCount: 11, earlierCount: 11 }
+  )
+  /** Expands the first archived changes over a worktree whose chats are `chats`: how many, and the footer's size. */
+  const expandOver = async (chats: ChatsAnswer) => {
+    const host = mockHost({
+      requests: {
+        'openspec.changes': { kind: 'changes', changes: active },
+        'openspec.archive': { kind: 'changes', changes: hundred, older: 0 },
+        'openspec.chats': chats,
+      },
+    })
+    const view = await mountPanel({ host, persisted: { plugin: { dataSource: 'worktree', rowAmount: 'time' } } })
+    // Without a focused worktree, a press on the changes' button is remembered nowhere.
+    const context = { workspaceId: 'workspace-main', branch: 'main', displayName: 'main', terminals: [] }
+    await view.emit('workspace.changed', { context })
+    await showTab(view, 'archived')
+    const count = Number(
+      /^Expand first (\d+)$/.exec(String(view.find({ testId: 'changes-toggle' })?.props.tooltip))?.[1]
+    )
+    await view.press({ testId: 'changes-toggle' })
+    // The footer starts open, and one press shows its earlier chats.
+    if (view.find({ testId: 'sessions-earlier-toggle' })) await view.press({ testId: 'sessions-earlier-toggle' })
+    assert.deepEqual(view.errors, [])
+    assert.ok(layoutSize(view) <= 4500 && layoutSize(view) > 3500, `${layoutSize(view)} for ${count} changes`)
+    const footer = nodes(view).find((node) => node.key === 'sessions')
+    await done(view)
+    return { count, footer: footer ? sizeOf(footer) : 0 }
+  }
+  const none = await expandOver(chatsAnswer([]))
+  const most = await expandOver(longest)
+  assert.deepEqual([none.footer, most.footer], [0, 1714], 'the most it can draw but for a failed read')
+  assert.ok(most.count < none.count, `${most.count} changes with the footer, ${none.count} without`)
 })
 
 test("counts the lines of open tasks' full text, so expanding the first changes still fits", async () => {

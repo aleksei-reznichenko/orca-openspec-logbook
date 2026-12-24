@@ -189,7 +189,7 @@ export function artifactStates(
 }
 
 /** Whether a read failed because the file or folder is gone. */
-function isGone(error: unknown): boolean {
+export function isGone(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ENOENT'
 }
 
@@ -215,7 +215,7 @@ function readOptional(path: string): string | undefined {
  * through it. Checking again would cost the `lstat` per file this reading saves, and only whoever can
  * already write in the worktree, as the person's account, could make that swap.
  */
-function readListed(path: string): string | undefined {
+export function readListed(path: string): string | undefined {
   try {
     return readFileSync(path, 'utf8')
   } catch (error) {
@@ -394,7 +394,7 @@ function readChange({
 }
 
 /** The names of the folders in `dir`: none when it is missing, or a link, as no link is followed. */
-function listFolders(dir: string): string[] {
+export function listFolders(dir: string): string[] {
   try {
     if (lstatSync(dir).isSymbolicLink()) return []
     const entries = readdirSync(dir, { withFileTypes: true })

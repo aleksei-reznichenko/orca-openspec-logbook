@@ -3,7 +3,10 @@ import { localDate } from '../entities/change'
 import type {
   ArtifactStatus,
   Change,
+  ChatsAnswer,
+  EarlierChat,
   HookState,
+  OpenChat,
   PluginOrigin,
   Task,
   TaskGroup,
@@ -133,3 +136,39 @@ export function versions(
     latest,
   }
 }
+
+// Chats, as the worker would find them (see `listChats` in src/worker.ts).
+
+/** An open chat titled "Chat <id>", idle and with no change unless `more` says. */
+export const openChat = (id: string, more: Partial<OpenChat> = {}): OpenChat => ({
+  id,
+  title: `Chat ${id}`,
+  status: 'idle',
+  changes: [],
+  moreChanges: 0,
+  ...more,
+})
+
+/** A closed chat titled "Chat <id>", last active `hours` ago, that worked on the changes keyed `changes`. */
+export const earlierChat = (id: string, hours: number, ...changes: string[]): EarlierChat => ({
+  id,
+  title: `Chat ${id}`,
+  activeAt: Date.now() - hours * 3_600_000,
+  changes,
+  moreChanges: 0,
+})
+
+/** The answer to `openspec.chats` that lists `open` and `earlier`, and leaves none out unless `more` says. */
+export const chatsAnswer = (
+  open: OpenChat[],
+  earlier: EarlierChat[] = [],
+  more: Partial<Extract<ChatsAnswer, { kind: 'chats' }>> = {}
+): Extract<ChatsAnswer, { kind: 'chats' }> => ({
+  kind: 'chats',
+  open,
+  openCount: open.length,
+  needYou: open.filter(({ status }) => status === 'needs-you').length,
+  earlier,
+  earlierCount: earlier.length,
+  ...more,
+})

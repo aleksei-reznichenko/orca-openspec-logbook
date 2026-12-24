@@ -24,8 +24,8 @@ export type Unchanged = { kind: 'unchanged' }
 
 /**
  * Which workspace the worker read for: the id of the one Orca's context named as the request arrived, or
- * `null` when it named none, or one without an id. Each answer of `openspec.changes`, `openspec.archive`
- * and `openspec.timing` carries it, as Orca may focus another workspace while the panel's read is on its
+ * `null` when it named none, or one without an id. Each answer of `openspec.changes`, `openspec.archive`,
+ * `openspec.timing` and `openspec.chats` carries it, as Orca may focus another workspace while the panel's read is on its
  * way, and tell the panel only later. An answer without it, as a test may write it, names no workspace.
  */
 export type ForWorkspace = { workspaceId?: string | null }
@@ -64,6 +64,62 @@ export type TimingAnswer =
   /** The worktree holds no change of that key, or the change has no log with a timed event. */
   | { kind: 'no-log' }
   /** Nowhere to read from, for the same reasons as the active changes. */
+  | Exclude<ChangesAnswer, { kind: 'changes' }>
+
+/** What the footer shows of any chat with a coding agent. */
+type Chat = {
+  /** Names the chat among those of one answer: its agent's session id, where Orca knows it. */
+  id: string
+  /** Its title, or its agent's name while it has none. */
+  title: string
+  /**
+   * The changes it worked on, those whose `timing.jsonl` has a line of its session, by their keys: a folder's
+   * name, after `archive/` for an archived change. The one it logged on last comes first, and at most
+   * `chatLimits.changes` are named.
+   */
+  changes: string[]
+  /** How many more it worked on. */
+  moreChanges: number
+}
+
+/** How an open chat is doing: its agent works, waits for the person, or is done with its turn. */
+export type ChatStatus = 'working' | 'needs-you' | 'idle'
+
+/** The state of a chat's agent, as Orca names it. */
+export type AgentState = 'working' | 'blocked' | 'waiting' | 'done'
+
+/** How a chat is doing, by its agent's state: `blocked` and `waiting` both mean that it needs the person. */
+export const chatStatuses: Readonly<Record<AgentState, ChatStatus>> = {
+  working: 'working',
+  blocked: 'needs-you',
+  waiting: 'needs-you',
+  done: 'idle',
+}
+
+/** A chat open in Orca, with the id of its terminal, for `openspec.focusChat`, where Orca knows it. */
+export type OpenChat = Chat & { status: ChatStatus; terminalId?: string }
+
+/** A closed chat that worked on a change, last active at `activeAt`, in milliseconds since the epoch. */
+export type EarlierChat = Chat & { activeAt: number }
+
+/** The most of each that an answer lists: open chats, earlier ones, and the changes of one chat. */
+export const chatLimits = { open: 10, earlier: 10, changes: 3 }
+
+/** What the worker found of the chats in that worktree. */
+export type ChatsAnswer =
+  | {
+      kind: 'chats'
+      /** The open chats: first those that need the person, then those working, then the idle ones. */
+      open: OpenChat[]
+      /** How many chats are open, and how many of them need the person, those left out of `open` too. */
+      openCount: number
+      needYou: number
+      /** The closed chats that worked on a change, the latest active first. */
+      earlier: EarlierChat[]
+      /** How many of those there are, those left out of `earlier` too. */
+      earlierCount: number
+    }
+  /** Nowhere to read changes from, for the same reasons as the active changes: the footer then lists no chat. */
   | Exclude<ChangesAnswer, { kind: 'changes' }>
 
 /**
@@ -131,6 +187,16 @@ declare module 'orca' {
      * archived change. A request of its own, as only the Spent views that show need it.
      */
     'openspec.timing': { input: { key: string }; output: TimingAnswer & ForWorkspace }
+    /**
+     * Reads the worktree's chats, open and closed, from Orca, each with the changes it worked on. A request of
+     * its own, so the changes never wait for Orca's lists, or fail with them.
+     */
+    'openspec.chats': { output: ChatsAnswer & ForWorkspace }
+    /**
+     * Shows an open chat in Orca, on the person's press, as clicking its terminal does. `focused` is false when the
+     * person has gone elsewhere meanwhile.
+     */
+    'openspec.focusChat': { input: { terminalId: string }; output: { focused: boolean } }
     /** Whether the panel draws its developer tools: while `pnpm run dev` runs (see `readMode`), and the plugin's version. */
     'openspec.mode': { output: ModeAnswer }
     /** Finds out which versions are installed, and asks GitHub for the latest release. It changes nothing. */

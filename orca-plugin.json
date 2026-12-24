@@ -7,7 +7,7 @@
   "license": "MIT",
   "repository": "https://github.com/arigalil/orca-openspec-logbook",
   "engines": {
-    "orca": ">=1.4.248"
+    "orca": ">=1.4.260"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -26,6 +26,15 @@
   "capabilities": [
     {
       "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "history:read"
     }
   ]
 }

@@ -1,6 +1,6 @@
 import type { IconName, OrcaNode } from 'orca'
 import { Box, Button, Callout, EmptyState, IconButton, read, Separator, Spinner, Text } from 'orca'
-import type { ListState } from '../../entities/change'
+import type { ListState, RowAmount } from '../../entities/change'
 import {
   archivedDayText,
   archiveMonth,
@@ -8,12 +8,14 @@ import {
   costTotal,
   currentChange,
   currentGroup,
+  dataSource,
   isUnread,
   readChangeKey,
   shownGroups,
   spentTotal,
   timingOf,
 } from '../../entities/change'
+import { footerRowCounts } from '../../entities/chat'
 import type { Change, ChangesAnswer } from '../../shared/openspec'
 import { countBadge, mutedLine, openBranchNodes, slot, treeNode, wrappedLineNodes, wrappedLines } from '../../shared/ui'
 import {
@@ -142,6 +144,53 @@ function spentViewNodes(
 }
 
 /**
+ * What a change's row ends with, in the list and in the Sessions footer alike: its task count and progress line,
+ * when it has tasks, and before them, while rows show `amount` (see `rowAmount`), its busy time or its cost, muted,
+ * and a dot, or the amount alone without a count, when it has a timing log. Null with neither.
+ *
+ * Keys: `<id>-count-<key>` for the count, and `<id>-time-<key>` for the box of both.
+ */
+export function changeStatus({
+  id,
+  key,
+  change,
+  amount,
+}: {
+  id: string
+  key: string
+  change: Change
+  amount: RowAmount
+}): OrcaNode {
+  const time = rowAmountText(amount, [change])
+  const count =
+    change.totalTasks === 0
+      ? null
+      : countBadge({ key: `${id}-count-${key}`, checked: change.completedTasks, total: change.totalTasks })
+  if (time === undefined) return count
+  return (
+    <Box key={`${id}-time-${key}`} direction="row" align="center" gap="xs" shrink={false}>
+      <Text size="xs" muted>
+        {count === null ? time : `${time} ·`}
+      </Text>
+      {count}
+    </Box>
+  )
+}
+
+/**
+ * What the Sessions footer under the list draws at most, as Orca counts a layout (see `countThatFit`, and
+ * `sessions` in src/app/sessions.tsx, which draws it): 67 for its box, divider, space and heading with its six
+ * marks, each in a box, and its guide, the row of its earlier chats with their divider and guide, and the two lines
+ * about what failed; then 22 for each chat, 19 for each of their changes with its amount, count and button, and 4
+ * for each line that counts some left out. All of it counts as open, its earlier chats too. Without a footer,
+ * nothing.
+ */
+function sessionsNodes(): number {
+  const rows = footerRowCounts(read(dataSource) === 'sample')
+  return rows ? 67 + 22 * rows.chats + 19 * rows.changes + 4 * rows.lines : 0
+}
+
+/**
  * How many of `changes`, from the first, can show their details at once in a list of them all, their
  * groups open or collapsed as `groupChoices` has them: at least one. Orca refuses a layout of more
  * than 5,000 elements and texts and keeps showing the last one it accepted, so a press that goes past
@@ -157,7 +206,7 @@ function spentViewNodes(
  * any number of lines (see `wrappedLines`); and the busy times at the end of the changes' rows, their
  * groups' and their open groups' tasks', wherever a change has them, whether or not they show: one press
  * of a Spent cell's button shows them across every expanded change at once, more than the 500 left over
- * can hold. A change on another view can turn to Tasks after that, as a group can open: the 500 left
+ * can hold; and the Sessions footer under the list (see `sessionsNodes`). A change on another view can turn to Tasks after that, as a group can open: the 500 left
  * over are for that too. Keep the counts in step with how those draw.
  */
 function countThatFit({
@@ -178,7 +227,14 @@ function countThatFit({
   // The panel around the rows takes less than 100, and a change's own row 12 with its count, and 3 more
   // with a busy time to show at the end, a box and a text, expanded or not.
   const timedRows = changes.filter((change) => change.busyMs !== undefined).length
-  let room = 5000 - 500 - 100 - 12 * changes.length - 3 * timedRows - monthDividerNodes * monthStarts(changes).size
+  let room =
+    5000
+    - 500
+    - 100
+    - sessionsNodes()
+    - 12 * changes.length
+    - 3 * timedRows
+    - monthDividerNodes * monthStarts(changes).size
   for (const [index, change] of changes.entries()) {
     // Only the Tasks view draws the groups; the Spent view its tree (see `spentViewNodes`), and the
     // Artifacts view its row, 4 for its boxes and 7 for each entry, as the strip's (see `artifactsRow`),
@@ -387,11 +443,6 @@ export function changeList({
     const key = changeKey(change)
     const detailsOpen = showsDetails(choices, changes, change)
     const { name } = readChangeKey(key)
-    const time = rowAmountText(amount, [change])
-    const count =
-      change.totalTasks === 0
-        ? null
-        : countBadge({ key: `${id}-count-${key}`, checked: change.completedTasks, total: change.totalTasks })
     return [
       ...treeNode({
         key: `${id}-row-${key}`,
@@ -404,17 +455,7 @@ export function changeList({
           },
         },
         text: name,
-        trailing:
-          time === undefined ? (
-            count
-          ) : (
-            <Box key={`${id}-time-${key}`} direction="row" align="center" gap="xs" shrink={false}>
-              <Text size="xs" muted>
-                {count === null ? time : `${time} ·`}
-              </Text>
-              {count}
-            </Box>
-          ),
+        trailing: changeStatus({ id, key, change, amount }),
         children: {
           key: `${id}-children-${key}`,
           guideKey: `${id}-guide-${key}`,

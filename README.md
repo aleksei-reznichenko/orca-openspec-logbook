@@ -6,7 +6,7 @@
 
 An [Orca](https://github.com/stablyai/orca) plugin that follows [OpenSpec](https://github.com/Fission-AI/OpenSpec) work in Orca's right sidebar. It shows the changes of the worktree you have focused, from proposal to archive: their artifacts, their tasks and how far along they are, and how much agent time and cost each one took.
 
-<img src="images/panel.png" alt="Three views of the OpenSpec Logbook panel on its sample changes, with numbered callouts. The Todo list: the dashboard, each change's progress, busy time and cost, the switch between tasks, time spent and artifacts, and tasks grouped as in tasks.md with their costs. A change's page: its title, its dashboard and progress, and its Spent tree of time per phase, artifact and task. The Archived list: the busy time and cost of the archive, month dividers, each archived change's progress, and the Spent tree as shares by model and effort." width="1157">
+<img src="images/panel.png" alt="Three views of the OpenSpec Logbook panel on its sample changes, with numbered callouts. The Todo list: the dashboard, each change's progress, busy time and cost, the switch between tasks, time spent and artifacts, tasks grouped as in tasks.md with their costs, and at the bottom the Sessions footer: three open sessions, one that needs you, one working and one idle, with the changes each worked on, and the count of earlier ones. A change's page: its title, its dashboard and progress, and its Spent tree of time per phase, artifact and task. The Archived list: the busy time and cost of the archive, month dividers, each archived change's progress, and the Spent tree as shares by model and effort. The last two have the footer collapsed to its heading, with a circle for each open session." width="1157">
 
 ## Features
 
@@ -15,13 +15,14 @@ An [Orca](https://github.com/stablyai/orca) plugin that follows [OpenSpec](https
 - **A page per change**, active or archived, with its creation day, how many of its artifacts are done and, once it's archived, how many days it stayed open.
 - **The archive by day**, newest first, with month dividers that add up time and cost.
 - **Time and cost** for each change, phase, artifact and task, read from the change's `timing.jsonl` log (see [Time and cost](#time-and-cost)). A change without a log shows a rough span in days since it was created.
+- **A Sessions footer** under the lists and a change's page: the sessions with coding agents in the worktree you focused, which of them need you, are working or are idle, and the changes each one worked on, with their progress. The footer collapses to one line, with a circle for each open session that shows how it is doing, and blinks in orange while the session needs you. A button on each session shows it in Orca, and one on each change opens its page. Closed sessions that worked on a change are listed under "Earlier". The footer needs no hooks to list your open sessions, but it takes a session's changes from the logs that the [timing hook](#time-and-cost) writes.
 - **Always current.** While the panel shows, it re-reads the changes every few seconds and redraws only when something changed. It follows the worktree you focus in Orca.
 - **Remembers your view per worktree:** the tab, the open page, and the groups and details you opened.
 - **An About page**, behind the (i) button: which versions of the plugin and of its [timing hook](#time-and-cost) you have, and buttons that install and update them. The (i) button gets a yellow frame when a newer release is out.
 
 ## Install
 
-You need Orca 1.4.248 or later and a worktree with an `openspec/` folder, as the OpenSpec CLI 2.x writes it.
+You need Orca 1.4.260 or later and a worktree with an `openspec/` folder, as the OpenSpec CLI 2.x writes it.
 
 In Orca, open **Settings → Plugins → Add plugin → From a Git URL…** and paste this URL:
 
@@ -60,12 +61,20 @@ If you copied the hooks into a project by hand before there was a plugin, your c
 
 The About page looks for the hooks in Claude Code's default folder, `~/.claude`. If you set `CLAUDE_CONFIG_DIR` in your shell, use the commands above in place of its buttons.
 
-Without the hooks, the panel shows everything but times and costs.
+Without the hooks, the panel shows everything but times, costs and which changes a session worked on.
 
 ## Permissions
 
-The plugin's worker ([`src/worker.ts`](src/worker.ts)) runs as a `trusted-worker`: Orca runs it in a separate Node.js process with your account's access, so it asks you to approve the plugin first. The plugin asks for one capability, `workspace:read`, which the worker uses to find the worktree you have focused.
+The plugin's worker ([`src/worker.ts`](src/worker.ts)) runs as a `trusted-worker`: Orca runs it in a separate Node.js process with your account's access, so it asks you to approve the plugin first. The plugin asks for four capabilities:
 
+- `workspace:read`, to find the worktree you have focused.
+- `workspace:write`, to show a session in Orca when you press its button in the Sessions footer. Orca has no narrower capability for that: this one would also let a plugin rename workspaces, hide projects and run Orca's own actions, none of which this one does.
+- `agent:read`, to list the sessions open in that worktree for the Sessions footer, and to hear when one starts working, needs you or is done.
+- `history:read`, to list that worktree's closed sessions there too.
+
+What it does with them, and with your account's access:
+
+- Of a session, it reads what Orca lists: its title, agent, status, id and times. A title can be the start of the session's first message. It never reads a session's messages, and it writes nothing about your sessions to a file or a log.
 - In your projects, the worker reads only that worktree's `openspec/` folder, and follows no links in it. It writes no files itself.
 - Once a day while the panel shows, and each time the About page needs it, the worker looks up versions. It runs `claude plugin list --json` and `orca plugin list --json`, which change nothing, and sends GitHub one request for this repository's latest release. The request names neither you, nor your projects, nor the version you have.
 - It installs or updates something only when you press a button on the About page, which shows the exact command first: `claude plugin install`, `claude plugin marketplace update` and `claude plugin update` for the hooks, and `orca plugin update` for the panel. It never approves more access for itself.

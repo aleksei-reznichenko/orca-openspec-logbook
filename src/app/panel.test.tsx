@@ -13,6 +13,7 @@ import {
   deferred,
   detailsShown,
   done,
+  drawn,
   mountCounting,
   mountPanel,
   openGallery,
@@ -23,6 +24,7 @@ import {
   pressChevron,
   pressDataSwitch,
   pressDetails,
+  rootKeys,
   sampleTodo,
   scopeMemory,
   text,
@@ -83,10 +85,9 @@ test('pins the header, with the title row in it, and the tabs and the dashboard 
     element?.children?.map((child) => (typeof child === 'object' ? child?.key : child))
 
   // The root fills the panel, so the body, not Orca's container, is what scrolls. It holds the
-  // header, the tabs, the dashboard and the body; there is no footer.
+  // header, the tabs, the dashboard and the body, then the Sessions footer (see sessions.test.tsx).
   assert.equal(chain[0].props?.height, '100%')
-  assert.deepEqual(keys(chain[0]), ['header', 'tabs', 'changes-dashboard', 'active-body'])
-  assert.equal(view.find({ testId: 'footer' }), null, 'no footer')
+  assert.deepEqual(keys(chain[0]), ['header', 'tabs', 'changes-dashboard', 'active-body', 'sessions'])
   // Any of those rows inside anything that scrolls would scroll out of view with it.
   const pinned = ['worktree-title', 'tabs', 'changes-dashboard'].flatMap(
     (key) => chainTo(view.tree(), (element) => element.key === key) ?? []
@@ -272,14 +273,6 @@ function workspace(displayName: string, branch = `aleksei/${displayName || 'unna
   return { context: { workspaceId: `workspace-${branch}`, branch, displayName, terminals: [] } }
 }
 
-/** The keys of the panel root's children. */
-function rootKeys(view: TestPanel) {
-  const root = view.tree()
-  return root && typeof root === 'object'
-    ? (root.children ?? []).map((child) => (child && typeof child === 'object' ? child.key : child))
-    : []
-}
-
 test('names the focused worktree in the header while its changes show, above the tabs, and nothing while no worktree is known', async () => {
   const view = await mountOnWorktree({
     kind: 'changes',
@@ -394,14 +387,6 @@ function changesAnswer(...names: string[]): ChangesAnswer {
 function mountOnWorktree(answer: MockRequests['openspec.changes'], options: MountOptions = {}) {
   const host = options.host ?? mockHost({ requests: { 'openspec.changes': answer } })
   return mountPanel({ ...options, host, persisted: { plugin: { dataSource: 'worktree' } } })
-}
-
-/**
- * Lets the panel draw while an answer is still pending. An awaited act (a press, an event) waits for
- * every pending answer, so the test starts the act, looks with this, and only then lets the answer land.
- */
-async function drawn(): Promise<void> {
-  for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
 /**
@@ -529,7 +514,7 @@ test('draws the gallery and data switches while the worker says `pnpm run dev` r
   await again.settled()
   assert.deepEqual(
     [listed(again), allRequests(again)],
-    [['show-actual-changes'], ['openspec.mode', 'openspec.changes']]
+    [['show-actual-changes'], ['openspec.mode', 'openspec.chats', 'openspec.changes']]
   )
   assert.deepEqual(await toolsShown(again), [])
   assert.deepEqual([again.persisted.plugin.devTools, again.persisted.plugin.dataSource], [false, 'worktree'])
@@ -542,7 +527,10 @@ test("without `pnpm run dev`, hides the switches and shows the worktree's change
   })
   const view = await mount(panel, { host })
   await view.settled()
-  assert.deepEqual([listed(view), allRequests(view)], [['show-actual-changes'], ['openspec.mode', 'openspec.changes']])
+  assert.deepEqual(
+    [listed(view), allRequests(view)],
+    [['show-actual-changes'], ['openspec.mode', 'openspec.chats', 'openspec.changes']]
+  )
   assert.deepEqual(await toolsShown(view), [])
   assert.equal(view.persisted.plugin.dataSource, 'worktree', 'kept')
   await done(view)
