@@ -1,5 +1,13 @@
 # openspec-logbook
 
+## 0.8.1
+
+### Patch Changes
+
+- ffb6693: The progress lines are thinner: 5px tall instead of 8px.
+
+  A change's line, and a group's, is now orange while tasks are left, as the count beside it.
+
 ## 0.8.0
 
 ### Minor Changes
