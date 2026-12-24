@@ -1257,13 +1257,14 @@ test('counts the Sessions footer, all of it open, so expanding the first changes
   }
   const none = await expandOver(chatsAnswer([]))
   const most = await expandOver(longest)
-  assert.deepEqual([none.footer, most.footer], [0, 1714], 'the most it can draw but for a failed read')
+  assert.deepEqual([none.footer, most.footer], [0, 2014], 'the most it can draw but for a failed read')
   assert.ok(most.count < none.count, `${most.count} changes with the footer, ${none.count} without`)
 })
 
 test('counts the marks of the chats on changes, so expanding the first changes still fits with ten of them', async () => {
   const names = Array.from({ length: 100 }, (_, n) => `change-${String(n).padStart(3, '0')}`)
-  const changes = names.map((name) => change(name, [group('1. Work', task('1.1', true))]))
+  // Without artifacts, so that the details of one take less than the ten marks do.
+  const changes = names.map((name) => ({ ...change(name, [group('1. Work', task('1.1', true))]), artifacts: [] }))
   /** Expands the first of them with a chat on each change of `keys`: how many, and the size of the first row. */
   const expandWith = async (keys: string[]) => {
     const chats = keys.map((key) => openChat(key, { status: 'working', changes: [key] }))

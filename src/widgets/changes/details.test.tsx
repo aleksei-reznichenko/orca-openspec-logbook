@@ -532,8 +532,51 @@ test("writes an artifact's name as its id with a capital first letter", () => {
   ])
 })
 
-/** Before any task is checked: a plain 8px pill of muted background, with no border and no fill. */
-const empty = ['empty', 8, 'full', 'muted', undefined, 0]
+/** Before any task is checked: a plain 5px pill of muted background, with no border and no fill. */
+const empty = ['empty', 5, 'full', 'muted', undefined, 0]
+
+/** The tone that fills the progress line in the row keyed `key`, or null for an empty line. */
+function fillOf(view: TestPanel, key: string): unknown {
+  const all = (node: TreeSnapshot): TreeSnapshot[] => [node, ...boxes(node.children).flatMap(all)]
+  const row = nodes(view).find((node) => node.key === key)
+  const line = row && all(row).find((node) => boxes(node.children)[0]?.type === 'Progress')
+  return boxes(line?.children)[1]?.props?.border ?? null
+}
+
+test('fills the lines of changes and groups in orange while tasks are left, and in the accent once all are checked', async () => {
+  const [ticked, left] = [task('1.1', true), task('1.2', false)]
+  const groups = [group('1. All', ticked, ticked), group('2. Some', ticked, left), group('3. None', left)]
+  const view = await mountWith(
+    [change('active-part', groups), change('active-done', [group('1. All', ticked)])],
+    [archived('part', groups), archived('done', [group('1. All', ticked)])]
+  )
+  /** The fills of a change's lines: its row's, its progress row's and its groups'. */
+  const fills = (key: string, count: number) => [
+    fillOf(view, `changes-count-${key}`),
+    fillOf(view, `changes-progress-${key}`),
+    ...Array.from({ length: count }, (_, n) => fillOf(view, `changes-count-${key}:${n + 1}`)),
+  ]
+  await showAll(view)
+  for (const name of ['active-part', 'active-done']) await showDetails(view, name)
+  assert.deepEqual(fills('active-part', 3), ['warning', 'warning', 'accent', 'warning', null])
+  assert.deepEqual(fills('active-done', 1), ['accent', 'accent', 'accent'])
+
+  await showTab(view, 'archived')
+  for (const name of ['archive/part', 'archive/done']) await showDetails(view, name)
+  assert.deepEqual(fills('archive/part', 3), ['warning', 'warning', 'accent', 'warning', null])
+  assert.deepEqual(fills('archive/done', 1), ['accent', 'accent', 'accent'])
+
+  // On their pages too, whose dashboards draw the progress row.
+  await openPage(view, 'archive/part')
+  assert.deepEqual(
+    ['change-page-progress-archive/part', 'change-page-count-archive/part:1'].map((key) => fillOf(view, key)),
+    ['warning', 'accent']
+  )
+  await goBack(view)
+  await openPage(view, 'archive/done')
+  assert.equal(fillOf(view, 'change-page-progress-archive/done'), 'accent')
+  await done(view)
+})
 
 test("shows the share of checked tasks as a line, above the artifacts in the list and in the dashboard on a change's page", async () => {
   const view = await mountWith(

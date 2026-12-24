@@ -103,7 +103,7 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
 
 /**
  * What a change's Spent view draws at most, as Orca counts a layout (see `countThatFit` and `spentView`):
- * each phase's row, 13 with its amount, each open phase's guide (`openBranchNodes`) and items, 17 each at
+ * each phase's row, 18 with its amount, each open phase's guide (`openBranchNodes`) and items, 22 each at
  * most, a task's with its mark, number, text and amount, then the footer: its divider, 3 with the space
  * after it, and its three branches, 14 each, and for each open one, as `footerChoices` has them, its guide and
  * its leaves, counted as items. Until its time is read, as many as it could show: 6 phases, all open, an item
@@ -116,7 +116,7 @@ function spentViewNodes(
   phaseChoices: Readonly<Record<string, boolean>>,
   footerChoices: Readonly<Record<string, boolean>>
 ): number {
-  const [dividerNodes, branchNodes, phaseNodes, itemNodes] = [3, 14, 13, 17]
+  const [dividerNodes, branchNodes, phaseNodes, itemNodes] = [3, 14, 18, 22]
   const key = changeKey(change)
   const footerNodes = (models: number, phases: number) => {
     const leaves = { models, tokens: tokenKindCount, wall: phases }
@@ -204,12 +204,12 @@ function chatStatusOf(change: Change): ChatStatus | undefined {
  * `sessions` in src/app/sessions.tsx, which draws it): 73 for its box, divider, space and heading with its six
  * marks, each in a box and at most a blue dot, an image in two boxes of its own (see `leafMark`), and its guide, the
  * row of its earlier chats with their divider and guide, and the two lines about what failed; then 23 for each chat,
- * 19 for each of their changes with its amount, count and button, and 4 for each line that counts some left out. All
+ * 24 for each of their changes with its amount, count and button, and 4 for each line that counts some left out. All
  * of it counts as open, its earlier chats too. Without a footer, nothing.
  */
 function sessionsNodes(): number {
   const rows = footerRowCounts(read(dataSource) === 'sample')
-  return rows ? 73 + 23 * rows.chats + 19 * rows.changes + 4 * rows.lines : 0
+  return rows ? 73 + 23 * rows.chats + 24 * rows.changes + 4 * rows.lines : 0
 }
 
 /**
@@ -251,6 +251,8 @@ function countThatFit({
   // The panel around the rows takes less than 100, and a change's own row 12 with its count, and 3 more
   // with a busy time to show at the end, a box and a text, expanded or not.
   const timedRows = changes.filter((change) => change.busyMs !== undefined).length
+  // The strips that fill a count's line, once a task is checked, add 5 to its row (see `progressLine`).
+  const filledRows = changes.filter((change) => change.completedTasks > 0).length
   // The mark of the chat on a change adds 5 to its row at most: a box around the name, the mark's own, and an image
   // in two boxes (see `treeNode`'s `tail` and `leafMark`).
   const markedRows = changes.filter((change) => chatStatusOf(change) !== undefined).length
@@ -260,6 +262,7 @@ function countThatFit({
     - 100
     - sessionsNodes()
     - 12 * changes.length
+    - 5 * filledRows
     - 3 * timedRows
     - 5 * markedRows
     - monthDividerNodes * monthStarts(changes).size
@@ -285,6 +288,9 @@ function countThatFit({
     const middleNodes = change.archived && archivedDayText(change) !== undefined ? 5 : 0
     const progressNodes = change.totalTasks > 0 ? 11 + middleNodes : onTasks ? 4 : 0
     room -= 7 + progressNodes + 7 * stripViews(change).length + 15 * groups.length + 11 * openTasks.length
+    // The strips that fill a line, 5 each: the progress row's and each group's, once one of its tasks is checked.
+    const filledGroups = groups.filter(({ tasks }) => tasks.some(({ done }) => done)).length
+    room -= 5 * (filledGroups + (change.completedTasks > 0 ? 1 : 0))
     // And with task times to show, 3 for each group's, a box and a text, and 5 for each open group's
     // task's, as the task's row then wraps its label and the time in a box and a row (see `treeNode`).
     if (hasTaskTimes(change)) room -= 3 * groups.length + 5 * openTasks.length
