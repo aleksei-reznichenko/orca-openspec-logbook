@@ -7,6 +7,7 @@ import {
   dropReads,
   focusedWorktree,
   forgetWorktree,
+  isForAnotherWorktree,
   isUnread,
   localDate,
   noteSamplesLoaded,
@@ -16,9 +17,10 @@ import {
   refreshTimes,
   worktreeReads,
 } from '../entities/change'
+import { blink, chatReads, forgetChats, isChatNews, readChats, startChatReads } from '../entities/chat'
 import { checkVersions, dropChecks, isCheckDue } from '../entities/release'
 import { learnMode } from './dev-tools'
-import { placeTab, readShown, resumeAbout, showAbout, shownTab } from './navigation'
+import { placeTab, readShown, resumeAbout, showAbout, showGallery, shownTab } from './navigation'
 
 /**
  * The name of the workspace focused in Orca, as Orca's sidebar names it, or '' while none is
@@ -62,6 +64,12 @@ function localToday(): string {
  * by the active changes' reads alone: while a read of the archive takes longer than those, it reads
  * the active changes as ever and leaves that one to finish.
  *
+ * Each of these reads the worktree's chats too, for the Sessions footer, unless a read of them runs. They are
+ * read once more, at once, when Orca says that the agent of one has a new status (`agent.status.changed`, which
+ * needs `agent:read` and comes for every worktree): for the focused worktree, or one the event doesn't name, and
+ * only when that status is news to the footer (see `isChatNews`). One that comes while the panel is hidden has
+ * the first heartbeat after it read them.
+ *
  * It also asks the worker whether the header draws its developer tools, while `pnpm run dev` runs
  * (see `learnMode`): when the panel opens, and every five heartbeats while it is visible, so they come
  * and go with that command while the panel shows. The answer names the plugin's version too, by which a panel
@@ -75,12 +83,16 @@ function localToday(): string {
  * Each heartbeat while the panel is visible also reads the time of each change whose Spent view shows
  * and was never read, or whose busy time a read of the changes found changed (see `refreshTimes`).
  *
+ * While a chat in the footer needs the person, each heartbeat has its mark blink, over the sample changes too (see
+ * `blink`).
+ *
  * It keeps the local day and the time zone too (see `today`): as the panel opens, and on the heartbeat
  * that finds either changed.
  */
 export function setup(ctx: PanelContext): void {
   // The reads and the check an earlier run of the panel left running.
   dropReads()
+  startChatReads({ isVisible: () => read(ctx.visible), isForAnotherWorktree })
   dropChecks()
   set(today, localToday())
   // Whether a check of the versions fell due while the panel was hidden.
@@ -132,11 +144,19 @@ export function setup(ctx: PanelContext): void {
       if (!first && read(showAbout)) checkWhenVisible()
       if (first || read(dataSource) !== 'worktree') return
       forgetWorktree()
+      forgetChats()
       readWhenVisible()
+    }),
+    on('agent.status.changed', (event) => {
+      if (read(dataSource) !== 'worktree') return
+      const id = read(focusedWorktree)?.id
+      const elsewhere = event.workspaceListId !== undefined && id !== undefined && event.workspaceListId !== id
+      if (!elsewhere && isChatNews(event)) void readChats()
     })
   )
   if (read(dataSource) === 'worktree') {
     forgetWorktree()
+    forgetChats()
     readWhenVisible()
   } else noteSamplesLoaded()
 
@@ -157,12 +177,16 @@ export function setup(ctx: PanelContext): void {
       checkMissed = false
       void checkVersions()
     }
+    // The footer shows under neither page, and a step of its marks draws the panel.
+    if (read(ctx.visible) && !read(showAbout) && !read(showGallery)) blink(read(dataSource) === 'sample')
     if (read(dataSource) !== 'worktree') return
     if (!read(ctx.visible)) {
       missed = true
       return
     }
     refreshTimes()
+    // Asked for while the panel was hidden.
+    if (chatReads().due && !chatReads().reading) void readChats()
     // Plain values, not an atom: a read's start and end draw nothing by themselves.
     const reads = worktreeReads()
     if (reads.reading) return
@@ -175,6 +199,7 @@ export function setup(ctx: PanelContext): void {
       missed = false
       beats = 0
       void readWorktree()
+      if (!chatReads().reading) void readChats()
       if (read(shownTab) === 'archived' && !archiveReadRunning()) void readArchived()
     }
   }

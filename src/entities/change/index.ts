@@ -5,6 +5,7 @@ export {
   archiveReadRunning,
   dropReads,
   forgetWorktree,
+  isForAnotherWorktree,
   isUnread,
   noteSamplesLoaded,
   noteSpentView,

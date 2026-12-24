@@ -2,6 +2,11 @@
 // as it loads, and runs it in a Node.js process of its own with the person's access. It writes no file,
 // and reads only the focused worktree's `openspec` folder and the plugin's own.
 //
+// For the Sessions footer it asks Orca which chats with coding agents the focused worktree has, open and
+// closed: their titles, agents, states, ids and times, never what was said in them. It neither logs nor keeps them.
+// When the person presses a chat's button there, it has Orca show that chat's terminal. That is all it does with
+// `workspace:write`, which would also let it rename workspaces, hide projects and run Orca's own actions.
+//
 // For the About page (see src/installer/) it also starts Claude Code's and Orca's CLIs and asks GitHub for the
 // latest release: to find out versions, which changes nothing, and, only for a request that the page's buttons
 // send, to install or update the timing hook or the plugin.
@@ -12,12 +17,14 @@ import { fileURLToPath } from 'node:url'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { Machine } from './installer'
 import { installer, programRunner, readVersions } from './installer'
-import type { ReaderMemory } from './openspec-reader'
-import { readArchive, readChanges, readerMemory, readTiming } from './openspec-reader'
+import type { ReaderMemory, SessionsMemory } from './openspec-reader'
+import { readArchive, readChanges, readerMemory, readSessions, readTiming, sessionsMemory } from './openspec-reader'
 import type {
   ArchiveAnswer,
   Change,
   ChangesAnswer,
+  ChatStatus,
+  ChatsAnswer,
   ForWorkspace,
   InstallAnswer,
   ModeAnswer,
@@ -25,6 +32,7 @@ import type {
   Unchanged,
   VersionsAnswer,
 } from './shared/openspec'
+import { chatLimits, chatStatuses } from './shared/openspec'
 
 /** Whether `path` is a folder: `false` when nothing is there or it is a file. */
 async function isFolder(path: string): Promise<boolean> {
@@ -81,8 +89,8 @@ export async function readMode(marker: string): Promise<ModeAnswer> {
  */
 type ListMemory = { reader: ReaderMemory; last?: { version: string; changes: readonly Change[]; older: number } }
 
-/** What the worker remembers of one worktree's changes: of each of its two lists. */
-type WorktreeMemory = { active: ListMemory; archived: ListMemory }
+/** What the worker remembers of one worktree's changes: of each of its two lists, and of their logs' sessions. */
+type WorktreeMemory = { active: ListMemory; archived: ListMemory; sessions: SessionsMemory }
 
 /** A list not read yet, or to be read afresh. */
 const unread = (): ListMemory => ({ reader: readerMemory() })
@@ -104,6 +112,84 @@ function isSameList(a: readonly Change[], b: readonly Change[]): boolean {
   return a.length === b.length && a.every((change, index) => change === b[index])
 }
 
+/** The chats open in a workspace, and the past ones of its history, as Orca lists them. */
+type OpenRow = Awaited<ReturnType<typeof listOpen>>['agents'][number]
+type PastRow = Awaited<ReturnType<typeof listPast>>['sessions'][number]
+
+/** The most past chats that Orca gives at a time. */
+const PAST_CHATS_READ = 200
+
+// The workspace is always named: one Orca focuses between two calls would otherwise answer the second.
+const listOpen = (orca: OrcaWorkerApi, workspaceId: string) => orca.host.call('agents.list', { workspaceId })
+const listPast = (orca: OrcaWorkerApi, workspaceId: string) =>
+  orca.host.call('agent.listSessions', { workspaceId, limit: PAST_CHATS_READ })
+
+/** The open chats' order: those that need the person, then those working, then the idle ones. */
+const statusOrder: readonly ChatStatus[] = ['needs-you', 'working', 'idle']
+
+/**
+ * The chats the footer lists, from those `open` in the worktree, the `past` ones of its history and the changes
+ * that each session `worked` on (see `readSessions`), in the order and up to the numbers the footer shows. The
+ * counts take in the ones left out. A chat open in two terminals is listed once, and a past chat only when it is
+ * closed and worked on a change.
+ */
+function listChats(
+  open: readonly OpenRow[],
+  past: readonly PastRow[],
+  worked: ReadonlyMap<string, string[]>
+): Extract<ChatsAnswer, { kind: 'chats' }> {
+  // A log names a session by the first 8 characters of its id.
+  const changesOf = (sessionId: string | null | undefined) => (sessionId && worked.get(sessionId.slice(0, 8))) || []
+  const named = (changes: string[]) => ({
+    changes: changes.slice(0, chatLimits.changes),
+    moreChanges: Math.max(0, changes.length - chatLimits.changes),
+  })
+  const openChats = new Map<
+    string,
+    { status: ChatStatus; title: string; changes: string[]; terminalId: string | null }
+  >()
+  const rows = open
+    .map((row, index) => ({
+      ...row,
+      id: row.sessionId ?? row.terminalId ?? `${index}`,
+      status: chatStatuses[row.state],
+    }))
+    .sort(
+      (a, b) => statusOrder.indexOf(a.status) - statusOrder.indexOf(b.status) || b.stateStartedAt - a.stateStartedAt
+    )
+  for (const { id, status, title, agent, sessionId, terminalId } of rows) {
+    if (!openChats.has(id))
+      openChats.set(id, {
+        status,
+        title: title?.trim() || agent || 'Session',
+        changes: changesOf(sessionId),
+        terminalId,
+      })
+  }
+  const earlier = past
+    .filter((row) => !row.running && !openChats.has(row.sessionId) && changesOf(row.sessionId).length > 0)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+  return {
+    kind: 'chats',
+    open: [...openChats].slice(0, chatLimits.open).map(([id, { title, status, changes, terminalId }]) => ({
+      id,
+      title,
+      status,
+      ...(terminalId === null ? {} : { terminalId }),
+      ...named(changes),
+    })),
+    openCount: openChats.size,
+    needYou: [...openChats.values()].filter(({ status }) => status === 'needs-you').length,
+    earlier: earlier.slice(0, chatLimits.earlier).map(({ sessionId, title, agent, updatedAt }) => ({
+      id: sessionId,
+      title: title.trim() || agent,
+      activeAt: updatedAt,
+      ...named(changesOf(sessionId)),
+    })),
+    earlierCount: earlier.length,
+  }
+}
+
 export default function activate(orca: OrcaWorkerApi): void {
   /**
    * What this run remembers of the worktrees read last, by their `changes` folder, the one read last
@@ -113,7 +199,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   /** What is remembered of the worktree whose `changes` folder is `changesDir`, now the one read last. */
   function remembered(changesDir: string): WorktreeMemory {
-    const worktree = worktrees.get(changesDir) ?? { active: unread(), archived: unread() }
+    const worktree = worktrees.get(changesDir) ?? { active: unread(), archived: unread(), sessions: sessionsMemory() }
     worktrees.delete(changesDir)
     worktrees.set(changesDir, worktree)
     for (const oldest of worktrees.keys()) {
@@ -249,5 +335,23 @@ export default function activate(orca: OrcaWorkerApi): void {
     const { workspaceId, found: openspec } = await findOpenspec('openspec.timing')
     if (typeof openspec !== 'string') return { ...openspec, workspaceId }
     return { ...readTiming(`${openspec}/changes`, key), workspaceId }
+  })
+  // Orca's two lists and the logs' sessions, joined here (see `listChats`): the panel can ask for neither the past
+  // chats nor the logs. A list that Orca refuses rejects this request alone, so the changes still show.
+  orca.panels.handle('openspec.focusChat', async (input): Promise<{ focused: boolean }> => {
+    const terminalId: unknown = input?.terminalId
+    if (typeof terminalId !== 'string' || terminalId === '') {
+      throw Object.assign(new Error('openspec.focusChat needs a terminalId'), { code: 'invalid_params' })
+    }
+    return orca.host.call('terminal.focus', { terminalId })
+  })
+  orca.panels.handle('openspec.chats', async (): Promise<ChatsAnswer & ForWorkspace> => {
+    const { workspaceId, found: openspec } = await findOpenspec('openspec.chats')
+    if (typeof openspec !== 'string') return { ...openspec, workspaceId }
+    // A folder found has a workspace with an id.
+    if (workspaceId === null) return { kind: 'no-worktree', workspaceId }
+    const [{ agents }, { sessions }] = await Promise.all([listOpen(orca, workspaceId), listPast(orca, workspaceId)])
+    const changesDir = `${openspec}/changes`
+    return { ...listChats(agents, sessions, readSessions(changesDir, remembered(changesDir).sessions)), workspaceId }
   })
 }

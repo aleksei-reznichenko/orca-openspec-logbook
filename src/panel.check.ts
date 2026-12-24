@@ -5,8 +5,8 @@
 
 import type { CheckScenario } from 'orca/testing'
 import { defineCheck } from 'orca/testing'
-import type { HookState, PluginOrigin, VersionsAnswer } from './shared/openspec'
-import { hookAt, versions } from './testing/fixtures'
+import type { ChatsAnswer, HookState, PluginOrigin, VersionsAnswer } from './shared/openspec'
+import { chatsAnswer, earlierChat, hookAt, openChat, versions } from './testing/fixtures'
 
 /**
  * The About page over a worker that found `answer`, with version 0.5.0 of the plugin running. A check can't press
@@ -23,8 +23,42 @@ const aboutHook = (hook: HookState) => about(versions('0.5.0', { hook }))
 /** The same, with the hook up to date and a copy of the plugin from elsewhere. */
 const aboutCopy = (origin: PluginOrigin) => about(versions('0.5.0', { origin }))
 
+/** The Sessions footer over the sample changes and chats, open or collapsed, its earlier chats shown or not. */
+const footer = (sessions: { open: boolean; earlier: boolean }): CheckScenario => ({
+  persisted: { plugin: { sessions } },
+  requests: { 'openspec.mode': { dev: true, version: '0.5.0' }, 'openspec.versions': versions('0.5.0') },
+})
+
+/** The footer over a worktree without changes, all of it open, once the worker answered `chats`. */
+const worktreeFooter = (chats: ChatsAnswer): CheckScenario => ({
+  persisted: { plugin: { dataSource: 'worktree', sessions: { open: true, earlier: true } } },
+  requests: {
+    'openspec.mode': { dev: true, version: '0.5.0' },
+    'openspec.versions': versions('0.5.0'),
+    'openspec.changes': { kind: 'changes', changes: [] },
+    'openspec.chats': chats,
+  },
+})
+
+/** As many chats as the footer lists at most, each with a title too long for its row and as many changes as fit. */
+const tenOf = <T>(make: (n: number) => T): T[] => Array.from({ length: 10 }, (_, n) => make(n))
+const changesOf = (n: number) => ['a', 'b', 'c'].map((part) => `archive/2026-12-01-change-${n}-${part}`)
+const longest = chatsAnswer(
+  tenOf((n) => ({
+    ...openChat(`open-${n}`, { status: n < 3 ? 'needs-you' : n < 6 ? 'working' : 'idle', changes: changesOf(n) }),
+    title: `${n + 1}. A chat whose title is far too long for its row, as its first message often is`,
+    moreChanges: 2,
+  })),
+  tenOf((n) => ({ ...earlierChat(`earlier-${n}`, n + 1, ...changesOf(n)), moreChanges: 2 })),
+  { openCount: 12, needYou: 3, earlierCount: 14 }
+)
+
 export default defineCheck({
   changes: { requests: { 'openspec.mode': { dev: true, version: '0.5.0' }, 'openspec.versions': versions('0.5.0') } },
+  'sessions, earlier chats shown': footer({ open: true, earlier: true }),
+  'sessions, collapsed': footer({ open: false, earlier: false }),
+  'sessions, longest': worktreeFooter(longest),
+  'sessions, no chat': worktreeFooter(chatsAnswer([])),
   'about, up to date': aboutHook(hookAt('0.5.0')),
   'about, both outdated': about(versions('0.5.1', { hook: hookAt('0.4.4') })),
   'about, no hook': aboutHook({ kind: 'missing' }),

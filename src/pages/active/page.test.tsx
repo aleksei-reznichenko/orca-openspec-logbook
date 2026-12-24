@@ -21,6 +21,7 @@ import {
   openPage,
   pressEmptySwitch,
   reload,
+  rootKeys,
   showAll,
   showTab,
   sixArchived,
@@ -171,7 +172,7 @@ test("adds the listed changes' costs after their time spent, small and green, ac
 
 test('shows zeros under the tabs for an empty list, and no dashboard on Specs', async () => {
   const view = await mountWith([])
-  const rows = () => boxes(nodes(view)[0]?.children).map((child) => child.key)
+  const rows = () => rootKeys(view)
   // Archived first, as a press on the Active tab while it shows would step it to its next state.
   for (const [tab, shown] of [
     ['archived', 'Spent – Changes 0 Tasks 0'],

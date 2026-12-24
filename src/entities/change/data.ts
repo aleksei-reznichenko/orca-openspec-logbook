@@ -123,7 +123,7 @@ function listInput(held: ChangesAnswer | ArchiveAnswer | null, fresh: boolean): 
  * Orca's first context, and for a context without an id. Dropping an answer on doubt could leave the
  * panel reading forever with nothing to show.
  */
-function isForAnotherWorktree(answer: ForWorkspace): boolean {
+export function isForAnotherWorktree(answer: ForWorkspace): boolean {
   if (answer.workspaceId === undefined) return false
   const focused = read(focusedWorktree)
   if (focused === undefined) return false

@@ -20,6 +20,7 @@ import {
   openGallery,
   openPage,
   reload,
+  rootKeys,
   sampleTodo,
   showTab,
   sixArchived,
@@ -74,10 +75,7 @@ test("draws the tabs as it draws a change's artifacts, right under the header", 
   // With a timing log, so the change's Spent is enabled, as the panel's own tabs are.
   const view = await mountWith([{ ...worker(), busyMs: 60_000 }])
   const node = (key: string) => nodes(view).find((item) => item.key === key)
-  assert.deepEqual(
-    boxes(nodes(view)[0]?.children).map((child) => child.key),
-    ['header', 'tabs', 'changes-dashboard', 'active-body']
-  )
+  assert.deepEqual(rootKeys(view), ['header', 'tabs', 'changes-dashboard', 'active-body'])
   /**
    * A tab's look, but for its largest width, its share of the row, which depends on how many tabs there are,
    * and whether it shrinks, which depends on whether its name is the longest (see below).
@@ -136,10 +134,13 @@ test("draws the tabs as it draws a change's artifacts, right under the header", 
 
 test('gives each tab a scrolling body of its own, so that a press opens another one at its top', async () => {
   const view = await mountWith([worker()], sixArchived())
-  /** What scrolls, as [its key, whether it fills the height left]. Orca keeps a box's scroll position by its key. */
+  /**
+   * What scrolls but the Sessions footer's rows, as [its key, whether it fills the height left]. Orca keeps a
+   * box's scroll position by its key.
+   */
   const scrolling = () =>
     nodes(view)
-      .filter((node) => node.props?.scroll === 'y')
+      .filter((node) => node.props?.scroll === 'y' && node.key !== 'sessions-rows')
       .map((node) => [node.key, node.props?.grow])
   // The Active tab shows first: a press on it would step it to its next state.
   assert.deepEqual(scrolling(), [['active-body', true]])

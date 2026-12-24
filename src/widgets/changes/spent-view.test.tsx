@@ -6,6 +6,7 @@ import {
   change,
   changeRequests,
   deferred,
+  drawn,
   goBack,
   group,
   guide,
@@ -99,11 +100,6 @@ function withSpentViews(use: (beat: (count?: number) => void) => Promise<void>):
       mounted.clear()
     }
   })
-}
-
-/** Lets the panel draw what landed, without waiting for reads still running: 3 turns of the event loop. */
-async function drawn(): Promise<void> {
-  for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
 /**

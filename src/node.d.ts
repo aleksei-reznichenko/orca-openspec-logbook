@@ -20,6 +20,7 @@ declare module 'node:fs/promises' {
   export function lstat(path: string): Promise<Stats>
   export function readFile(path: string, encoding: 'utf8'): Promise<string>
   export function writeFile(path: string, data: string): Promise<void>
+  export function appendFile(path: string, data: string): Promise<void>
   export function mkdir(path: string, options?: { recursive?: boolean }): Promise<string | undefined>
   export function mkdtemp(prefix: string): Promise<string>
   export function rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>
@@ -36,6 +37,7 @@ declare module 'node:fs' {
     isSymbolicLink(): boolean
   }
   export interface Stats {
+    size: number
     mtimeMs: number
     isDirectory(): boolean
     isFile(): boolean

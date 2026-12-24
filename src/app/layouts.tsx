@@ -16,13 +16,15 @@ import { badgedTitle, tabStrip } from '../shared/ui'
 import { header } from './header'
 import type { Tab } from './navigation'
 import { activeView, activeViewNames, pressTab, tabs } from './navigation'
+import { sessions } from './sessions'
 import { worktreeName } from './setup'
 
 // The frames the pages are drawn in. Each root fills Orca's panel container exactly, so only the body
-// scrolls and the rows above it stay in place. The tabs and change layouts have the same rows, each
+// scrolls and the rows around it stay in place. The tabs and change layouts have the same rows, each
 // 8px from the next: the header, which holds the title; a strip of tabs, the panel's own or the
 // change's artifacts; a dashboard, which ends with a progress line on a change's page; then the
-// content, in a body of its own that alone scrolls, opening at the top. In the tabs layout the
+// content, in a body of its own that scrolls, opening at the top, and under it the Sessions footer, while
+// there is a chat to list, whose rows scroll on their own (see `sessions`). In the tabs layout the
 // dashboard comes under the tabs, as each list has its own, and in the change layout above them, as
 // it is the whole change's. Their rows are one array of children, so the rows that only show at times
 // leave no empty slot behind.
@@ -69,7 +71,7 @@ function workspaceFacts(title: string, sampleShown: boolean): string {
  * "Todo" or "Done" (see `activeView`), and pressed as `pressTab` says, their row ending with the page's
  * `end`, such as the button that expands or collapses the listed changes' details (see
  * `changesToggle`), as the artifacts' row ends with the one for a change's groups; then the page's
- * `dashboard` rows and its `body`.
+ * `dashboard` rows and its `body`, and the footer (see `sessions`).
  *
  * Keys: `header`, `worktree-title` for the title, the sample changes' too, `worktree-title-badge` for
  * its badge, `worktree-title-description` for the line under it, `tabs`, and `<tab>-body`
@@ -108,14 +110,14 @@ export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlot
   )
   return (
     <Box direction="column" height="100%" gap="sm">
-      {[header(worktreeTitle), tabRow, ...dashboard, bodyBox]}
+      {[header(worktreeTitle), tabRow, ...dashboard, bodyBox, ...sessions()]}
     </Box>
   )
 }
 
 /**
  * The change layout, around a change's page: the header, with the page's `title` row in it, then the page's
- * `pinned` rows and its `body`.
+ * `pinned` rows and its `body`, and the footer (see `sessions`).
  *
  * Keys: `header`, and `change-page-body` for the body.
  */
@@ -127,7 +129,7 @@ export function changeLayout({ title, pinned, body }: ChangeSlots): OrcaNode {
   )
   return (
     <Box direction="column" height="100%" gap="sm">
-      {[header(title), ...pinned, bodyBox]}
+      {[header(title), ...pinned, bodyBox, ...sessions()]}
     </Box>
   )
 }

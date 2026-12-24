@@ -174,12 +174,12 @@ While the focused worktree's changes show and there is nowhere to read them from
 - **THEN** the tab's empty state reads "Changes in remote worktrees can't be read yet."
 
 ### Requirement: Requested access
-The plugin SHALL ask Orca for one capability, reading the person's projects and workspaces, and SHALL run its own code in a separate process to read the `openspec` folder of the worktree focused in Orca, and for what the About page shows and its buttons do (see `about-page`). That code SHALL change no file itself, and SHALL read no file outside that folder but the plugin's own.
+The plugin SHALL ask Orca for four capabilities: reading the person's projects and workspaces, their agents' status and the list of their past sessions, and changing workspaces, which it SHALL use only to show a session (see `sessions`). It SHALL run its own code in a separate process to read the `openspec` folder of the worktree focused in Orca, and for the About page (see `about-page`). That code SHALL change no file itself, and SHALL read no file outside that folder but the plugin's own.
 
 #### Scenario: Approving the plugin
 - **WHEN** Orca asks the person to approve the plugin
 - **THEN** the approval says that the plugin runs its own code in a separate process
-- **AND** reading the person's projects and workspaces is the only capability it lists
+- **AND** the only capabilities it lists are reading the person's projects and workspaces, reading their agents' status, reading the list of their past sessions, and changing workspaces
 
 #### Scenario: Reading the worktree
 - **GIVEN** the worktree's changes show

@@ -48,28 +48,25 @@ export function expanderTooltip(open: boolean): string {
 }
 
 /**
- * What a leaf's mark shows: `done`, for a task, a green dot when true and otherwise a muted circle, or a
- * `kind` of mark: `bullet`, a muted bullet (•), for any other leaf, or `blank`, no mark at all, its box left
- * empty so the leaf's text still starts where its siblings' does.
+ * What a leaf's mark shows: `done`, for a task, a green dot when true and otherwise a muted circle, `dot`, a dot in
+ * that tone, or a `kind` of mark: `bullet`, a muted bullet (•), for any other leaf, `circle`, the muted circle, or
+ * `blank`, no mark at all, its box left empty so the leaf's text still starts where its siblings' does.
  */
-export type LeafMark = { done: boolean } | { kind: 'bullet' | 'blank' }
+export type LeafMark = { done: boolean } | { dot: 'success' | 'warning' } | { kind: 'bullet' | 'circle' | 'blank' }
 
 /** A leaf's mark, as `LeafMark` describes it; `null` for a blank one. */
-function leafMark(mark: LeafMark): OrcaNode {
-  if ('kind' in mark) {
-    return mark.kind === 'blank' ? null : (
-      <Text size="xs" muted>
-        •
+export function leafMark(mark: LeafMark): OrcaNode {
+  if ('done' in mark) return leafMark(mark.done ? { dot: 'success' } : { kind: 'circle' })
+  if ('dot' in mark) {
+    return (
+      <Text size="xs" tone={mark.dot}>
+        ●
       </Text>
     )
   }
-  return mark.done ? (
-    <Text size="xs" tone="success">
-      ●
-    </Text>
-  ) : (
+  return mark.kind === 'blank' ? null : (
     <Text size="xs" muted>
-      ○
+      {mark.kind === 'bullet' ? '•' : '○'}
     </Text>
   )
 }
@@ -79,23 +76,23 @@ function leafMark(mark: LeafMark): OrcaNode {
  * - a branch's chevron: an `xs` ghost icon button keyed `key`, pointing right while the branch is
  *   closed and down while it is `open`, named `label` for screen readers, with the tooltip every
  *   chevron shares (see `expanderTooltip`), that calls `onToggle` when pressed; disabled, and pointing
- *   right, for a branch with no children (see `treeNode`);
+ *   right, for a branch with no children (see `treeNode`); after it, when given, the branch's own `mark`,
+ *   drawn as a leaf's;
  * - a leaf's mark (see `LeafMark`), at the left edge of a box `markWidth` wide and as tall as a row.
  */
 export type TreeLead =
-  { chevron: { key: string; open: boolean; label: string; onToggle: () => void } } | { mark: LeafMark }
+  { chevron: { key: string; open: boolean; label: string; onToggle: () => void }; mark?: LeafMark } | { mark: LeafMark }
 
 /** The lead itself, as `TreeLead` describes it, its chevron disabled while the branch is `empty`. */
-function leadNode(lead: TreeLead, empty: boolean): OrcaNode {
-  if ('mark' in lead) {
-    return (
-      <Box width={markWidth} height={slot} align="start" justify="center" shrink={false}>
-        {leafMark(lead.mark)}
-      </Box>
-    )
-  }
+function leadNodes(lead: TreeLead, empty: boolean): OrcaNode[] {
+  const mark = lead.mark ? (
+    <Box width={markWidth} height={slot} align="start" justify="center" shrink={false}>
+      {leafMark(lead.mark)}
+    </Box>
+  ) : null
+  if (!('chevron' in lead)) return [mark]
   const { key, open, label, onToggle } = lead.chevron
-  return (
+  const button = (
     <IconButton
       key={key}
       icon={open && !empty ? 'expand' : 'next'}
@@ -107,6 +104,7 @@ function leadNode(lead: TreeLead, empty: boolean): OrcaNode {
       {...(empty ? { disabled: true } : {})}
     />
   )
+  return mark ? [button, mark] : [button]
 }
 
 /**
@@ -245,9 +243,12 @@ function wrappedText({
  * guide to the right edge. Without it, as for the last row of a parent that ends with its own divider,
  * so two never stand together, the rows end with the last of them. `children.rows` is called only while
  * the branch is open. With `children.empty`, or while an open branch's `children.rows` returns none, the
- * branch draws its row alone, its chevron disabled and pointing right, open or not. `children.rows` is called with `labelStart`, where the label
+ * branch draws its row alone, its chevron disabled and pointing right, open or not. With `children.empty` false,
+ * the chevron works even without rows, for a branch that opens more than them, as the Sessions footer's heading
+ * does. `children.rows` is called with `labelStart`, where the label
  * starts, measured from the rows' box, so they start where they would without the guide: a child
- * places its lead from there with `childInset`. A leaf has no children: whatever shows under it, its
+ * places its lead from there with `childInset`. For a branch with a mark, `labelStart` is where that starts, so a
+ * child whose mark goes there has its mark and its text under the branch's. A leaf has no children: whatever shows under it, its
  * caller adds after it, its text starting `markWidth` after the leaf's inset.
  *
  * Returns the row, and while a branch is open the box under it, for the caller to put in its box.
@@ -327,16 +328,17 @@ export function treeNode({
   const open = 'chevron' in lead && lead.chevron.open
   const rows = open && children && !children.empty ? children.rows({ labelStart: (inset ?? 0) + slot - guide }) : []
   // A branch with nothing under it, such as a phase without items, has nothing to open: its chevron is
-  // disabled, and it draws no guide or divider. A closed branch knows it only from `children.empty`.
-  const empty = children !== undefined && (children.empty === true || (open && rows.length === 0))
+  // disabled, and it draws no guide or divider. A closed branch knows it only from `children.empty`, and with that
+  // false, the chevron works all the same.
+  const empty = children !== undefined && (children.empty ?? (open && rows.length === 0))
   // One array, the row's only child: Orca keeps its elements' keys only then, and numbers the
   // unkeyed ones by their place in it.
   const row = (
     <Box key={key} direction="row" align={wrap ? 'start' : 'center'} gap="none">
-      {[...(inset === undefined ? [] : [indent(inset)]), leadNode(lead, empty), body, ...end]}
+      {[...(inset === undefined ? [] : [indent(inset)]), ...leadNodes(lead, empty), body, ...end]}
     </Box>
   )
-  if (!open || !children || empty) return [row]
+  if (!open || !children || rows.length === 0) return [row]
   return [
     row,
     <Box key={children.key} direction="row" align="stretch" gap="none">

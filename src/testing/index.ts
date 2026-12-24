@@ -1,12 +1,15 @@
-export { deferred, withHeartbeats } from './async'
+export { deferred, drawn, withHeartbeats } from './async'
 export {
   archived,
   artifacts,
   change,
+  chatsAnswer,
+  earlierChat,
   group,
   hookAt,
   localDaysAgo,
   localTime,
+  openChat,
   pinTimeZone,
   sixArchived,
   task,
@@ -21,6 +24,7 @@ export {
   bar,
   boxes,
   changeRequests,
+  chatRequests,
   closeGallery,
   count,
   countLine,
@@ -29,6 +33,7 @@ export {
   detailsShown,
   done,
   emptyState,
+  footerRows,
   goBack,
   guide,
   guideKeys,
@@ -68,3 +73,4 @@ export {
   text,
   treeRows,
 } from './panel'
+export { withWorktree } from './worktree'

@@ -122,7 +122,7 @@ export function toggleTaskDetails(key: string, task: string): void {
  * they first make one, the busy times where they showed them for the changes that show before it was one
  * choice, and nothing elsewhere.
  */
-function rowAmount(): RowAmount {
+export function rowAmount(): RowAmount {
   return read(rowAmountChoice) ?? (read(shownMemory).rowTimes ? 'time' : 'none')
 }
 
