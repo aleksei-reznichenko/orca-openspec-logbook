@@ -227,7 +227,7 @@ A session's row SHALL start with a button, before its mark, that hides the chang
 - **THEN** the session shows there without its change
 
 ### Requirement: Footer as a tree
-Under a divider and some space, the footer SHALL be drawn as two branches of the trees above it, one after the other from the left edge: the heading with the open sessions, and "Earlier" with the earlier ones. Each session SHALL be a branch in turn, with its changes. A branch's children SHALL be indented beside a line from its button down to a divider that ends them, as in those trees, which the last session of a branch SHALL share. A branch that is collapsed or empty SHALL show neither.
+Under a divider and some space, the footer SHALL be drawn as two branches of the trees above it, one after the other from the left edge: the heading with the open sessions, and "Earlier" with the earlier ones. Each session SHALL be a branch in turn, with its changes. A branch's children SHALL be indented beside a line from its button down to a divider, which its last session SHALL share. A collapsed or empty branch SHALL show neither, and the heading's no divider without "Earlier" after it.
 
 #### Scenario: Open and earlier sessions
 - **GIVEN** the footer shows one open session and one earlier one
@@ -240,6 +240,10 @@ Under a divider and some space, the footer SHALL be drawn as two branches of the
 - **WHEN** no session is open, and there are earlier ones
 - **THEN** "Earlier" stands right under the heading, with no divider between them
 - **AND** the heading's button hides "Earlier" and shows it again
+
+#### Scenario: No earlier sessions
+- **WHEN** a session is open, and there are no earlier ones
+- **THEN** the open session stands beside the heading's line, with no divider under it
 
 ### Requirement: Footer height
 The footer SHALL be as tall as what it lists needs, up to 40% of the panel's height. Past that, its rows SHALL scroll inside it, with its heading in place.
