@@ -13,6 +13,7 @@ import {
   noteSamplesLoaded,
   placeOpenPage,
   readArchived,
+  readOpenPage,
   readWorktree,
   refreshTimes,
   worktreeReads,
@@ -20,7 +21,7 @@ import {
 import { blink, chatReads, forgetChats, isChatNews, readChats, startChatReads } from '../entities/chat'
 import { checkVersions, dropChecks, isCheckDue } from '../entities/release'
 import { learnMode } from './dev-tools'
-import { placeTab, readShown, resumeAbout, showAbout, showGallery, shownTab } from './navigation'
+import { placeTab, readShown, resumeAbout, showAbout, showGallery, showsArchive } from './navigation'
 
 /**
  * The name of the workspace focused in Orca, as Orca's sidebar names it, or '' while none is
@@ -60,9 +61,10 @@ function localToday(): string {
  * heartbeat after the panel was hidden. It reads nothing while the panel is hidden, while a read
  * runs, or while the sample changes show.
  *
- * While the Archived tab shows too, each of these also reads the archived changes. A heartbeat goes
- * by the active changes' reads alone: while a read of the archive takes longer than those, it reads
- * the active changes as ever and leaves that one to finish.
+ * While the Archived tab is selected or an archived change's page shows, each of these also reads the
+ * archived changes (see `showsArchive`). A heartbeat goes by the active changes' reads alone: while a
+ * read of the archive takes longer than those, it reads the active changes as ever and leaves that one
+ * to finish.
  *
  * Each of these reads the worktree's chats too, for the Sessions footer, unless a read of them runs. They are
  * read once more, at once, when Orca says that the agent of one has a new status (`agent.status.changed`, which
@@ -134,11 +136,14 @@ export function setup(ctx: PanelContext): void {
       if (first) {
         placeOpenPage()
         placeTab()
-        // The panel opened on the tab chosen last for any changes; the worktree's own may be Archived.
-        if (read(dataSource) === 'worktree' && read(shownTab) === 'archived' && isUnread(archiveListState())) {
+        // The panel opened on the tab chosen last for any changes; the worktree's own may be Archived, or
+        // the page left open there an archived change's.
+        if (read(dataSource) === 'worktree' && showsArchive() && isUnread(archiveListState())) {
           if (!read(ctx.visible)) missed = true
           else if (!archiveReadRunning()) void readArchived()
         }
+        // The active changes may have been read by now, with no page known yet to look for the change of.
+        if (read(ctx.visible)) readOpenPage()
       }
       // The hook that the About page shows is the one of the worktree focused.
       if (!first && read(showAbout)) checkWhenVisible()
@@ -200,7 +205,7 @@ export function setup(ctx: PanelContext): void {
       beats = 0
       void readWorktree()
       if (!chatReads().reading) void readChats()
-      if (read(shownTab) === 'archived' && !archiveReadRunning()) void readArchived()
+      if (showsArchive() && !archiveReadRunning()) void readArchived()
     }
   }
   const heartbeat = setInterval(beat, 1000)

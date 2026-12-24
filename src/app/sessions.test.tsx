@@ -598,3 +598,66 @@ function sampleCount(name: string): string {
   const { completedTasks, totalTasks } = sampleChanges.find((item) => item.name === name) as Change
   return completedTasks === totalTasks ? `${totalTasks}` : `${completedTasks}/${totalTasks}`
 }
+
+test('reads the changes at once for a page opened on one they lack, and shows it, or where it went', async () => {
+  for (const [where, shown] of [
+    ['created since the last read', 'add-data-worker Active'],
+    ['archived since', 'add-data-worker Archived'],
+    ['removed since', 'add-data-worker Active'],
+  ] as const) {
+    const old = archived('2026-12-01-add-data-worker')
+    const inTime = { changes: [change('update-readme')], archive: [old] }
+    const host = mockHost({
+      requests: {
+        'openspec.mode': { dev: true },
+        'openspec.changes': () => ({ kind: 'changes', changes: inTime.changes }),
+        'openspec.archive': () => ({ kind: 'changes', changes: inTime.archive, older: 0 }),
+        'openspec.chats': chatsAnswer([openChat('a', { changes: ['add-data-worker'] })]),
+      },
+    })
+    const view = await mountPanel({ host, persisted: { plugin: { dataSource: 'worktree' } } })
+    await view.settled()
+    const asked = () => changeRequests(view.host).map(({ name }) => name)
+    assert.deepEqual(asked(), ['openspec.changes'])
+    if (where === 'created since the last read') inTime.changes = [worker(), ...inTime.changes]
+    else if (where === 'archived since') inTime.archive = [archived('2026-12-24-add-data-worker'), old]
+    else inTime.archive = []
+    await view.press({ testId: 'sessions-open-a-add-data-worker' })
+    await view.settled()
+    assert.equal(pageTitle(view), shown, where)
+    const created = where === 'created since the last read'
+    assert.deepEqual(asked().slice(1), created ? ['openspec.changes'] : ['openspec.changes', 'openspec.archive'], where)
+    assert.equal(view.find({ testId: 'change-page-gone' }) !== null, where === 'removed since', where)
+    await done(view)
+  }
+})
+
+test('starts no second read for a page opened on a change its list lacks while one runs', async () => {
+  const pending: ReturnType<typeof deferred<{ kind: 'changes'; changes: Change[] }>>[] = []
+  const host = mockHost({
+    requests: {
+      'openspec.mode': { dev: true },
+      'openspec.changes': () => {
+        const next = deferred<{ kind: 'changes'; changes: Change[] }>()
+        pending.push(next)
+        return next.promise
+      },
+      'openspec.archive': { kind: 'changes', changes: [], older: 0 },
+      'openspec.chats': chatsAnswer([openChat('a', { changes: ['add-data-worker'] })]),
+    },
+  })
+  const mounting = mountPanel({ host, persisted: { plugin: { dataSource: 'worktree' } } })
+  await drawn()
+  pending[0].resolve({ kind: 'changes', changes: [] })
+  const view = await mounting
+  const refreshing = view.press({ role: 'button', label: 'Refresh' })
+  await drawn()
+  const opening = view.press({ testId: 'sessions-open-a-add-data-worker' })
+  await drawn()
+  assert.equal(pending.length, 2, "Refresh's read alone")
+  pending[1].resolve({ kind: 'changes', changes: [worker()] })
+  await Promise.all([refreshing, opening])
+  assert.deepEqual([pageTitle(view), pending.length], ['add-data-worker Active', 2])
+  assert.ok(view.find({ testId: 'change-page-dashboard' }))
+  await done(view)
+})

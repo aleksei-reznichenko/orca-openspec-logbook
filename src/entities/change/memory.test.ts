@@ -4,11 +4,15 @@ import {
   changeView,
   focusedWorktree,
   forgetGone,
+  movePage,
   panelMemory,
   rememberChange,
   rememberedScopes,
+  rememberTab,
   shownMemory,
+  shownPage,
   shownScope,
+  showPage,
 } from './memory'
 import { dataSource } from './source'
 
@@ -157,4 +161,56 @@ test("remembers a change's phase choices with its other choices, and forgets the
   )
   forgetGone({ found: [], archived: false })
   assert.deepEqual(read(shownMemory).changes, {})
+})
+
+test("moves the page left open to its change's new key, with every choice about it", () => {
+  reset()
+  const [from, to] = ['tidy-up', 'archive/2026-12-24-tidy-up']
+  const choices = {
+    details: true,
+    groups: { '1. Work\n0': true },
+    tasks: ['1:1'],
+    view: 'artifacts',
+    artifact: 'design',
+    phases: { apply: false },
+    footer: { models: true },
+  }
+  rememberChange(from, () => choices)
+  rememberChange('update-readme', () => ({ view: 'spent' }))
+  rememberTab('active')
+  showPage(from)
+  movePage(from, to)
+  assert.equal(read(shownPage), to)
+  assert.deepEqual(read(shownMemory), {
+    changes: { 'update-readme': { view: 'spent' }, [to]: choices },
+    tab: 'active',
+    page: to,
+  })
+  // And back.
+  movePage(to, from)
+  assert.deepEqual([read(shownPage), read(shownMemory).changes[from]], [from, choices])
+  assert.equal(read(shownMemory).changes[to], undefined)
+})
+
+test("keeps the choices already made about a page's new key only where the page brings none", () => {
+  reset()
+  const [from, to] = ['tidy-up', 'archive/2026-12-24-tidy-up']
+  rememberChange(to, () => ({ details: true }))
+  showPage(from)
+  movePage(from, to)
+  assert.deepEqual(read(shownMemory).changes, { [to]: { details: true } })
+  rememberChange(from, () => ({ view: 'spent' }))
+  showPage(from)
+  movePage(from, to)
+  assert.deepEqual(read(shownMemory).changes, { [to]: { view: 'spent' } })
+})
+
+test('moves a page opened before any worktree was known, which has no choices yet', () => {
+  reset()
+  set(dataSource, 'worktree')
+  showPage('tidy-up')
+  movePage('tidy-up', 'archive/2026-12-24-tidy-up')
+  assert.equal(read(shownPage), 'archive/2026-12-24-tidy-up')
+  assert.deepEqual(read(panelMemory), { scopes: {}, recent: [] })
+  showPage('')
 })

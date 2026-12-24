@@ -68,7 +68,7 @@ export function header(title: OrcaNode): OrcaNode {
         ) : null}
         {/* A fixed 24x24 slot, the Refresh button's size, so the row doesn't shift when the
             spinner takes the button's place. Refresh reads the worktree's changes again while
-            they show, the archived ones too while the Archived tab does, past what the worker
+            they show, the archived ones too where they do (see `showsArchive`), past what the worker
             remembers of them, and on the About page it checks the versions again. */}
         <Box key="refresh-slot" width={24} height={24} align="center" justify="center" shrink={false}>
           {read(refreshing) ? (

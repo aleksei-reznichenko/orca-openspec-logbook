@@ -2,12 +2,29 @@ import { read, set } from 'orca'
 import type { MockRequests, MountOptions, TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, hostError, mockHost, mount, test } from 'orca/testing'
 import type { PanelMemory } from '../entities/change'
-import { changeKey, panelData, sampleArchivedChanges, sampleChanges, shownScope } from '../entities/change'
+import {
+  archiveDate,
+  changeKey,
+  panelData,
+  sampleArchivedChanges,
+  sampleChanges,
+  shownPage,
+  shownScope,
+} from '../entities/change'
 import * as panel from '../panel'
 import { refreshing } from '../shared/lib'
-import type { ArchiveAnswer, Change, ChangesAnswer, ForWorkspace, ListInput, Unchanged } from '../shared/openspec'
+import type {
+  ArchiveAnswer,
+  Change,
+  ChangesAnswer,
+  ForWorkspace,
+  ListInput,
+  TimingBreakdown,
+  Unchanged,
+} from '../shared/openspec'
 import {
   boxes,
+  change,
   changeRequests,
   closeGallery,
   deferred,
@@ -31,6 +48,7 @@ import {
   withHeartbeats,
   worker,
 } from '../testing'
+import { openFromFooter } from './navigation'
 
 /** A change with its counts only: no artifacts and no task groups. */
 function summary(name: string, completedTasks: number, totalTasks: number): Change {
@@ -2663,4 +2681,722 @@ test('remembers a tab pressed before Orca names the worktree for that worktree',
   assert.equal(currentTab(view), 'specs')
   assert.deepEqual(view.errors, [])
   await view.unmount()
+})
+
+// A change's page follows its change into the archive, and back.
+
+/** The key of "add-data-worker" once it is archived. */
+const archivedKey = 'archive/2026-12-24-add-data-worker'
+
+test('shows the archived page of a change archived while its page shows, with no warning before it', async () => {
+  await withHeartbeats(async (beat) => {
+    const changes = answersInTurn()
+    const archive = answersInTurn<ArchiveAnswer>()
+    const mounting = mountWithArchive(changes.answer, archive.answer, { tab: 'active' })
+    await drawn()
+    changes.land(0, { kind: 'changes', changes: [worker(6), change('update-readme')] })
+    const view = await mounting
+    await openPage(view, 'add-data-worker')
+    assert.equal(pageTitle(view), 'add-data-worker Active')
+    beat(5)
+    await drawn()
+    changes.land(1, { kind: 'changes', changes: [change('update-readme')] })
+    await redrawn(view)
+    assert.equal(view.find({ testId: 'change-page-gone' }), null, 'no warning while the archive is read')
+    archive.land(0, {
+      kind: 'changes',
+      changes: [{ ...worker(6), name: '2026-12-24-add-data-worker', archived: true }],
+      older: 0,
+    })
+    await view.settled()
+    assert.equal(pageTitle(view), 'add-data-worker Archived')
+    assert.equal(view.find({ testId: 'change-page-gone' }), null)
+    assert.ok(text(view, 'change-page-dashboard')?.includes(`Archived ${archiveDate('2026-12-24')}`), 'and its day')
+    assert.deepEqual(requests(view), ['openspec.changes', 'openspec.changes', 'openspec.archive'])
+    await done(view)
+  })
+})
+
+const activeOf = (...changes: Change[]): ChangesAnswer => ({ kind: 'changes', changes })
+const archiveOf = (...changes: Change[]): ArchiveAnswer => ({ kind: 'changes', changes, older: 0 })
+
+/** `item` as it is once archived in the folder `folder`, by default the one of Dec 24. */
+const archivedAs = (item: Change, folder = `2026-12-24-${item.name}`): Change => ({
+  ...item,
+  name: folder,
+  archived: true,
+})
+
+/** Whether the open page warns that its change is gone. */
+const warns = (view: TestPanel) => view.find({ testId: 'change-page-gone' }) !== null
+
+/**
+ * Mounts the panel on a worktree with the page of `open` open from the Active tab, next to a change
+ * "update-readme", and nothing archived. `archive()` moves the change into the archive, as OpenSpec does, `next()`
+ * lets the heartbeat reload, and `asked()` gives the requests since it was last called.
+ */
+async function mountOnPage(beat: (seconds?: number) => void, open: Change = worker(6)) {
+  const changes = versioned(activeOf(open, change('update-readme')))
+  const archive = versioned(archiveOf())
+  const { view, draws } = await mountCountingOn('active', {
+    'openspec.changes': changes.answer,
+    'openspec.archive': archive.answer,
+  })
+  await openPage(view, open.name)
+  let seen = requests(view).length
+  return {
+    view,
+    draws,
+    changes,
+    archive,
+    move: (folder?: string) => {
+      changes.give(activeOf(change('update-readme')))
+      archive.give(archiveOf(archivedAs(open, folder)))
+    },
+    next: async () => {
+      beat(5)
+      await view.settled()
+    },
+    asked: () => {
+      const names = requests(view).slice(seen)
+      seen += names.length
+      return names
+    },
+  }
+}
+
+test("reads the archive only once the open page's change is missing, and again on each reload that misses it", async () => {
+  await withHeartbeats(async (beat) => {
+    const { view, draws, changes, next, asked } = await mountOnPage(beat)
+    await next()
+    assert.deepEqual(asked(), ['openspec.changes'], 'its change is there')
+    // Removed, not archived.
+    changes.give(activeOf(change('update-readme')))
+    await next()
+    assert.deepEqual([asked(), warns(view)], [['openspec.changes', 'openspec.archive'], true])
+    assert.equal(pageTitle(view), 'add-data-worker Active')
+    // The warning stays in place: looks that find nothing draw nothing.
+    draws()
+    for (const again of [2, 3]) {
+      await next()
+      assert.deepEqual([asked(), draws()], [['openspec.changes', 'openspec.archive'], 0], `look ${again}`)
+    }
+    assert.ok(warns(view))
+    // Back among the active changes: the details show, and the archive is left alone again.
+    changes.give(activeOf(worker(6)))
+    await next()
+    assert.deepEqual([asked(), warns(view)], [['openspec.changes'], false])
+    assert.ok(view.find({ testId: 'change-page-dashboard' }))
+    await done(view)
+  })
+})
+
+test('shows the archived page of a change a later look finds in the archive', async () => {
+  await withHeartbeats(async (beat) => {
+    const { view, changes, move, next } = await mountOnPage(beat)
+    changes.give(activeOf(change('update-readme')))
+    await next()
+    assert.ok(warns(view))
+    move()
+    await next()
+    assert.deepEqual([pageTitle(view), warns(view)], ['add-data-worker Archived', false])
+    await done(view)
+  })
+})
+
+test("follows a change into the folder OpenSpec gives it, the newest of its name, and into no other's", async () => {
+  await withHeartbeats(async (beat) => {
+    for (const [name, folders, shown] of [
+      // A name that starts with a date is archived as it is.
+      ['2026-12-17-tidy-up', ['2026-12-17-tidy-up'], 'archive/2026-12-17-tidy-up'],
+      ['tidy-up', ['2026-12-24-tidy-up', '2026-12-01-tidy-up'], 'archive/2026-12-24-tidy-up'],
+      ['tidy-up', ['2026-12-24-re-tidy-up', '2026-12-24-tidy-up-2'], 'tidy-up'],
+    ] as const) {
+      const { view, changes, archive, next } = await mountOnPage(beat, change(name))
+      changes.give(activeOf(change('update-readme')))
+      archive.give(archiveAnswer([...folders]))
+      await next()
+      assert.deepEqual([read(shownPage), warns(view)], [shown, shown === name], folders.join())
+      await done(view)
+    }
+  })
+})
+
+/**
+ * Mounts the panel with the page of the active change "tidy-up" over the Archived tab, whose list holds an older
+ * change of its name, so each reload reads both lists at once. The test lets the answers land from then on:
+ * `changes` and `archive` have given one each.
+ */
+async function mountOverArchive() {
+  const changes = answersInTurn()
+  const archive = answersInTurn<ArchiveAnswer>()
+  const memory = scopeMemory({ tab: 'archived', page: 'tidy-up' }, 'worktree:workspace-aleksei/main')
+  const mounting = mountPanel({
+    host: mockHost({ requests: { 'openspec.changes': changes.answer, 'openspec.archive': archive.answer } }),
+    persisted: { plugin: { dataSource: 'worktree', shownTab: 'archived', ...memory } },
+  })
+  await drawn()
+  changes.land(0, activeOf(change('tidy-up')))
+  archive.land(0, archiveOf(olderTidyUp))
+  const view = await mounting
+  await view.emit('workspace.changed', workspace('main'))
+  assert.equal(pageTitle(view), 'tidy-up Active')
+  return { view, changes, archive }
+}
+
+/** A change "tidy-up" archived on Dec 1, and another of that name archived on Dec 24. */
+const olderTidyUp = archivedAs(change('tidy-up'), '2026-12-01-tidy-up')
+const newerTidyUp = archivedAs(change('tidy-up'))
+
+test('goes by a read of the archive that began after the change went missing, not by an older change of its name', async () => {
+  await withHeartbeats(async (beat) => {
+    const { view, changes, archive } = await mountOverArchive()
+    beat(5)
+    await drawn()
+    changes.land(1, activeOf())
+    await redrawn(view)
+    assert.deepEqual([read(shownPage), spinners(view)], ['tidy-up', ['Reading changes']], 'not the one held')
+    // The read that ran alongside was answered before the change was moved, and lands late.
+    archive.land(1, archiveOf(olderTidyUp))
+    await redrawn(view)
+    assert.deepEqual([read(shownPage), spinners(view)], ['tidy-up', ['Reading changes']], 'nor the one just read')
+    archive.land(2, archiveOf(newerTidyUp, olderTidyUp))
+    await view.settled()
+    assert.equal(read(shownPage), 'archive/2026-12-24-tidy-up')
+    await done(view)
+  })
+})
+
+test('ends a look by a later read of the archive that overtakes its own, such as the one Refresh starts', async () => {
+  await withHeartbeats(async (beat) => {
+    const { view, changes, archive } = await mountOverArchive()
+    beat(5)
+    await drawn()
+    changes.land(1, activeOf())
+    await redrawn(view)
+    assert.equal(archiveReads(view), 3, 'with the look')
+    const pressing = view.press({ role: 'button', label: 'Refresh' })
+    await redrawn(view)
+    changes.land(2, activeOf())
+    await redrawn(view)
+    assert.equal(archiveReads(view), 4, "Refresh's own, and no other look")
+    archive.land(3, archiveOf(newerTidyUp, olderTidyUp))
+    await redrawn(view)
+    assert.equal(read(shownPage), 'archive/2026-12-24-tidy-up')
+    // Those it overtook change nothing.
+    archive.land(1, archiveOf(olderTidyUp))
+    archive.land(2, archiveOf(olderTidyUp))
+    await pressing
+    assert.equal(read(shownPage), 'archive/2026-12-24-tidy-up')
+    await done(view)
+  })
+})
+
+test('waits for a slow archive with "Reading changes" and asks it once, and a page left meanwhile stays closed', async () => {
+  await withHeartbeats(async (beat) => {
+    const archive = answersInTurn<ArchiveAnswer>()
+    const changes = versioned(activeOf(worker(6)))
+    const view = await mountWithArchive(changes.answer, archive.answer, { tab: 'active' })
+    await openPage(view, 'add-data-worker')
+    changes.give(activeOf(change('update-readme')))
+    for (let i = 0; i < 3; i++) {
+      beat(5)
+      await redrawn(view)
+      assert.deepEqual([spinners(view), warns(view)], [['Reading changes'], false], `reload ${i + 1}`)
+      assert.equal(pageTitle(view), 'add-data-worker Active')
+    }
+    assert.equal(archiveReads(view), 1, 'one look, still running')
+    const leaving = view.press({ testId: 'change-page-back' })
+    await redrawn(view)
+    archive.land(0, archiveOf(archivedAs(worker(6))))
+    await leaving
+    assert.deepEqual([read(shownPage), currentTab(view), bodyLines(view)], ['', 'active', ['update-readme']])
+    await done(view)
+  })
+})
+
+test('looks again before it warns when a change that came back goes missing once more', async () => {
+  await withHeartbeats(async (beat) => {
+    const archive = answersInTurn<ArchiveAnswer>()
+    const changes = versioned(activeOf(worker(6)))
+    const view = await mountWithArchive(changes.answer, archive.answer, { tab: 'active' })
+    await openPage(view, 'add-data-worker')
+    for (const n of [0, 1]) {
+      changes.give(activeOf())
+      beat(5)
+      await redrawn(view)
+      assert.deepEqual([spinners(view), warns(view)], [['Reading changes'], false], `missing, time ${n + 1}`)
+      archive.land(n, archiveOf())
+      await view.settled()
+      assert.deepEqual([spinners(view), warns(view)], [[], true])
+      changes.give(activeOf(worker(6)))
+      beat(5)
+      await view.settled()
+      assert.equal(warns(view), false, 'back')
+    }
+    await done(view)
+  })
+})
+
+test("keeps Refresh's spinner until the look for the open page's change has ended, which reads the archive afresh", async () => {
+  const archive = answersInTurn<ArchiveAnswer>()
+  const changes = versioned(activeOf(worker(6)))
+  const view = await mountWithArchive(changes.answer, archive.answer, { tab: 'active' })
+  await openPage(view, 'add-data-worker')
+  changes.give(activeOf())
+  const pressing = view.press({ role: 'button', label: 'Refresh' })
+  await redrawn(view)
+  assert.deepEqual(changeRequests(view.host).at(-1), { name: 'openspec.archive', input: { fresh: true } })
+  assert.deepEqual(spinners(view), ['Refreshing', 'Reading changes'])
+  archive.land(0, archiveOf(archivedAs(worker(6))))
+  await pressing
+  assert.deepEqual([spinners(view), pageTitle(view)], [[], 'add-data-worker Archived'])
+  await done(view)
+})
+
+test("warns when the archive can't be read, whatever it held before, and looks again on the next reload", async () => {
+  await withHeartbeats(async (beat) => {
+    const { view, archive, move, next } = await mountOnPage(beat)
+    // The Archived tab showed an older change of the same name.
+    await view.press({ testId: 'change-page-back' })
+    archive.give(archiveOf(archivedAs(worker(6), '2026-12-01-add-data-worker')))
+    await showTab(view, 'archived')
+    await showTab(view, 'active')
+    await openPage(view, 'add-data-worker')
+    move()
+    archive.fail(archiveDenied)
+    await next()
+    assert.deepEqual([pageTitle(view), warns(view)], ['add-data-worker Active', true])
+    archive.fail('')
+    await next()
+    assert.deepEqual([read(shownPage), warns(view)], [archivedKey, false])
+    await done(view)
+  })
+})
+
+test('moves no page by an archive answered for another worktree, and looks again on the next reload', async () => {
+  await withHeartbeats(async (beat) => {
+    let missing = false
+    let readFor = 'main'
+    const here = { workspaceId: idOf('show-actual-changes') }
+    const view = await mountWithArchive(
+      () => ({ ...(missing ? activeOf() : activeOf(worker(6))), ...here }),
+      () => ({ ...archiveOf(archivedAs(worker(6))), workspaceId: idOf(readFor) }),
+      { tab: 'active' }
+    )
+    await openPage(view, 'add-data-worker')
+    missing = true
+    beat(5)
+    await view.settled()
+    assert.deepEqual([read(shownPage), spinners(view), warns(view)], ['add-data-worker', ['Reading changes'], false])
+    readFor = 'show-actual-changes'
+    beat(5)
+    await view.settled()
+    assert.equal(pageTitle(view), 'add-data-worker Archived')
+    await done(view)
+  })
+})
+
+test('follows a change archived while the panel was hidden, once it shows again, with no warning before it', async () => {
+  await withHeartbeats(async (beat) => {
+    const archive = answersInTurn<ArchiveAnswer>()
+    const host = mockHost({ requests: { 'openspec.changes': activeOf(), 'openspec.archive': archive.answer } })
+    const view = await mountPanel({
+      host,
+      visible: false,
+      persisted: {
+        plugin: {
+          dataSource: 'worktree',
+          ...scopeMemory({ page: 'add-data-worker' }, 'worktree:workspace-aleksei/main'),
+        },
+      },
+    })
+    await view.emit('workspace.changed', workspace('main'))
+    beat(5)
+    await view.settled()
+    assert.deepEqual(requests(view), [], 'nothing is read while hidden')
+    await view.setVisible(true)
+    beat()
+    await redrawn(view)
+    assert.deepEqual([requests(view), spinners(view)], [['openspec.changes', 'openspec.archive'], ['Reading changes']])
+    assert.equal(warns(view), false)
+    archive.land(0, archiveOf(archivedAs(worker(6))))
+    await view.settled()
+    assert.equal(pageTitle(view), 'add-data-worker Archived')
+    await done(view)
+  })
+})
+
+test('follows a change archived while another worktree was focused, once Orca focuses its own again', async () => {
+  let focused = 'main'
+  let moved = false
+  const view = await mountPanel({
+    host: mockHost({
+      requests: {
+        'openspec.changes': () => (focused === 'main' && !moved ? activeOf(worker(6)) : activeOf()),
+        'openspec.archive': () => (focused === 'main' ? archiveOf(archivedAs(worker(6))) : archiveOf()),
+      },
+    }),
+    persisted: { plugin: { dataSource: 'worktree' } },
+  })
+  const focus = async (name: string) => {
+    focused = name
+    await view.emit('workspace.changed', workspace(name))
+    await view.settled()
+  }
+  await focus('main')
+  await openPage(view, 'add-data-worker')
+  await focus('show-actual-changes')
+  assert.equal(pageTitle(view), null)
+  moved = true
+  await focus('main')
+  assert.equal(pageTitle(view), 'add-data-worker Archived')
+  await done(view)
+})
+
+test('follows a change under the About page, which stays, and shows its archived page once that closes', async () => {
+  await withHeartbeats(async (beat) => {
+    const { view, move, next } = await mountOnPage(beat)
+    await pressAbout(view)
+    move()
+    await next()
+    assert.ok(view.find({ testId: 'about-title' }), 'the About page still shows')
+    await pressAbout(view)
+    assert.equal(pageTitle(view), 'add-data-worker Archived')
+    assert.deepEqual(view.errors, [])
+    await view.unmount()
+  })
+})
+
+test('takes the choices made about a change along into the archive, and follows the change where none were made', async () => {
+  await withHeartbeats(async (beat) => {
+    for (const chosen of [true, false]) {
+      const { view, move, next } = await mountOnPage(beat)
+      if (chosen) await view.press({ testId: 'change-page-chevron-add-data-worker:1' })
+      const open = (key: string) =>
+        [1, 2, 3].filter((n) => view.find({ testId: `change-page-chevron-${key}:${n}` })?.label?.startsWith('Collapse'))
+      const before = chosen ? [1] : []
+      assert.deepEqual(open('add-data-worker'), before)
+      move()
+      await next()
+      assert.deepEqual([pageTitle(view), open(archivedKey)], ['add-data-worker Archived', before])
+      await done(view)
+    }
+  })
+})
+
+test("keeps a followed change's Spent view and its time in sight, and reads the time again under its new key", async () => {
+  await withHeartbeats(async (beat) => {
+    const logged = { ...worker(6), busyMs: 60_000 }
+    const breakdown: TimingBreakdown = {
+      ms: 60_000,
+      use: [],
+      wallMs: 60_000,
+      pricedCost: 0,
+      anyPriced: false,
+      phases: [{ phase: 'apply', ms: 60_000, use: [], wallMs: 60_000, items: [] }],
+    }
+    const changes = versioned(activeOf(logged))
+    const archive = versioned(archiveOf(archivedAs(logged)))
+    const times: string[] = []
+    const { view } = await mountCountingOn('active', {
+      'openspec.changes': changes.answer,
+      'openspec.archive': archive.answer,
+      'openspec.timing': (input: unknown) => {
+        times.push((input as { key: string }).key)
+        return { kind: 'timing', breakdown }
+      },
+    })
+    await openPage(view, 'add-data-worker')
+    await view.press({ testId: 'change-page-artifact-add-data-worker:spent' })
+    beat()
+    await view.settled()
+    assert.ok(view.find({ testId: 'change-page-phase-chevron-add-data-worker:1' }), 'its time is read')
+    changes.give(activeOf())
+    beat(5)
+    await view.settled()
+    assert.equal(pageTitle(view), 'add-data-worker Archived')
+    assert.ok(view.find({ testId: `change-page-phase-chevron-${archivedKey}:1` }), 'still in sight')
+    assert.deepEqual(times, ['add-data-worker'])
+    beat()
+    await view.settled()
+    assert.deepEqual(times, ['add-data-worker', archivedKey], 'then read again')
+    await done(view)
+  })
+})
+
+test('goes back from a page that followed its change to the Active tab as it was, and reads the archive only while the page shows', async () => {
+  await withHeartbeats(async (beat) => {
+    const { view, archive, move, next, asked } = await mountOnPage(beat)
+    await view.press({ testId: 'change-page-back' })
+    // From "Active", the tab's state while no change has tasks left, through "Todo" to "Done".
+    await showTab(view, 'active')
+    await showTab(view, 'active')
+    assert.deepEqual([text(view, 'tab-active'), listed(view)], ['Done', ['add-data-worker']])
+    await openPage(view, 'add-data-worker')
+    move()
+    await next()
+    assert.deepEqual([pageTitle(view), asked()], ['add-data-worker Archived', ['openspec.changes', 'openspec.archive']])
+    // The page stays current, though the Active tab is the one selected.
+    archive.give(archiveOf(archivedAs(worker(5))))
+    await next()
+    assert.deepEqual(asked(), ['openspec.changes', 'openspec.archive'])
+    assert.ok(text(view, 'change-page-dashboard')?.includes('Tasks 5/6 +1'), 'with a task unchecked since')
+    await view.press({ role: 'button', label: 'Refresh' })
+    assert.deepEqual(asked(), ['openspec.changes', 'openspec.archive'], 'Refresh reads both too')
+
+    await view.press({ testId: 'change-page-back' })
+    assert.deepEqual([currentTab(view), text(view, 'tab-active'), listed(view)], ['active', 'Done', []])
+    await next()
+    assert.deepEqual(asked(), ['openspec.changes'], 'the active changes alone')
+    await done(view)
+  })
+})
+
+test('reads the archive for an archived page over the Active tab as the panel opens on it, and as Orca focuses its worktree', async () => {
+  await withHeartbeats(async (beat) => {
+    const { view, move, next } = await mountOnPage(beat)
+    move()
+    await next()
+    const { plugin, workspace: workspaceState } = view.persisted
+    await view.unmount()
+    const archive = answersInTurn<ArchiveAnswer>()
+    const again = await mountPanel({
+      host: mockHost({ requests: { 'openspec.changes': activeOf(), 'openspec.archive': archive.answer } }),
+      persisted: { plugin, workspace: workspaceState },
+    })
+    assert.deepEqual(requests(again), ['openspec.changes'], 'no worktree is known yet')
+    const naming = again.emit('workspace.changed', workspace('show-actual-changes'))
+    await redrawn(again)
+    assert.deepEqual([currentTab(again), requests(again)], [undefined, ['openspec.changes', 'openspec.archive']])
+    assert.deepEqual([pageTitle(again), spinners(again)], ['add-data-worker Archived', ['Reading changes']])
+    archive.land(0, archiveOf(archivedAs(worker(6))))
+    await naming
+    assert.ok(again.find({ testId: 'change-page-dashboard' }))
+
+    await again.emit('workspace.changed', workspace('main'))
+    await again.settled()
+    assert.deepEqual([currentTab(again), archiveReads(again)], ['active', 1], 'nothing archived shows in "main"')
+    const focusing = again.emit('workspace.changed', workspace('show-actual-changes'))
+    await redrawn(again)
+    assert.equal(archiveReads(again), 2)
+    archive.land(1, archiveOf(archivedAs(worker(6))))
+    await focusing
+    assert.ok(again.find({ testId: 'change-page-dashboard' }))
+    await again.press({ testId: 'change-page-back' })
+    assert.equal(currentTab(again), 'active')
+    await done(again)
+  })
+})
+
+test('looks for the change of a page left open when Orca names its worktree only after the changes were read', async () => {
+  const requested = { 'openspec.changes': activeOf(), 'openspec.archive': archiveOf(archivedAs(worker(6))) }
+  const view = await mountPanel({
+    host: mockHost({ requests: requested }),
+    persisted: {
+      plugin: {
+        dataSource: 'worktree',
+        ...scopeMemory({ page: 'add-data-worker' }, 'worktree:workspace-aleksei/main'),
+      },
+    },
+  })
+  assert.deepEqual([requests(view), pageTitle(view)], [['openspec.changes'], null], 'no page is known yet')
+  await view.emit('workspace.changed', workspace('main'))
+  await view.settled()
+  assert.equal(pageTitle(view), 'add-data-worker Archived')
+  assert.deepEqual(requests(view).slice(1), ['openspec.changes', 'openspec.archive'])
+  await done(view)
+})
+
+test('follows a change back once its archive is undone, whichever list lands first, with no warning between', async () => {
+  await withHeartbeats(async (beat) => {
+    for (const first of ['changes', 'archive'] as const) {
+      const { view, changes, archive } = await mountOverArchive()
+      // It is archived, and the page follows.
+      beat(5)
+      await drawn()
+      changes.land(1, activeOf())
+      await redrawn(view)
+      archive.land(1, archiveOf(olderTidyUp))
+      archive.land(2, archiveOf(newerTidyUp, olderTidyUp))
+      await view.settled()
+      assert.equal(read(shownPage), 'archive/2026-12-24-tidy-up')
+      await view.press({ testId: 'change-page-artifact-archive/2026-12-24-tidy-up:artifacts' })
+      // Then its folder is moved back, and the next reload reads both lists.
+      beat(5)
+      await drawn()
+      const land = {
+        changes: () => changes.land(2, activeOf(change('tidy-up'))),
+        archive: () => archive.land(3, archiveOf(olderTidyUp)),
+      }
+      land[first]()
+      await redrawn(view)
+      assert.deepEqual([read(shownPage), warns(view)], ['archive/2026-12-24-tidy-up', false], `${first} first`)
+      land[first === 'changes' ? 'archive' : 'changes']()
+      await view.settled()
+      assert.deepEqual([pageTitle(view), warns(view)], ['tidy-up Active', false], `${first} first, then the other`)
+      // With the choice made on the archived page.
+      assert.equal(view.find({ testId: 'change-page-artifact-tidy-up:artifacts' })?.props.current, true)
+      await view.press({ testId: 'change-page-back' })
+      assert.equal(currentTab(view), 'archived', 'the tab it was opened over')
+      await done(view)
+    }
+  })
+})
+
+test('keeps either page of an active and an archived change of one name over reloads that find both', async () => {
+  await withHeartbeats(async (beat) => {
+    for (const page of ['tidy-up', 'archive/2026-12-01-tidy-up']) {
+      const { view, changes, archive, next, asked } = await mountOnPage(beat, change('tidy-up'))
+      archive.give(archiveOf(olderTidyUp))
+      if (page.startsWith('archive/')) {
+        await view.press({ testId: 'change-page-back' })
+        await showTab(view, 'archived')
+        await openPage(view, page)
+      }
+      for (let reload = 0; reload < 3; reload++) {
+        await next()
+        assert.deepEqual([read(shownPage), warns(view)], [page, false], `${page}, reload ${reload + 1}`)
+      }
+      // Nor does a new version of either list move it.
+      changes.give(activeOf(change('tidy-up'), change('update-readme')))
+      archive.give(archiveOf(olderTidyUp))
+      await next()
+      assert.deepEqual([read(shownPage), warns(view)], [page, false])
+      asked()
+      await done(view)
+    }
+  })
+})
+
+test("warns on an archived page once neither list has its change, stays so, and follows a later reload's find", async () => {
+  await withHeartbeats(async (beat) => {
+    for (const [found, shown] of [
+      ['archive', 'add-data-worker Archived'],
+      ['active', 'add-data-worker Active'],
+    ]) {
+      const { view, draws, changes, archive, move, next } = await mountOnPage(beat)
+      move()
+      await next()
+      assert.equal(read(shownPage), archivedKey)
+      archive.give(archiveOf())
+      await next()
+      assert.deepEqual([pageTitle(view), warns(view)], ['add-data-worker Archived', true])
+      assert.equal(view.find({ testId: 'change-page-gone' })?.props.title, 'No longer in the archive')
+      draws()
+      await next()
+      assert.deepEqual([warns(view), draws()], [true, 0], 'in place, and drawn no more')
+      if (found === 'archive') move()
+      else changes.give(activeOf(worker(6)))
+      await next()
+      assert.deepEqual([pageTitle(view), warns(view)], [shown, false])
+      await done(view)
+    }
+  })
+})
+
+test('follows back to the active change with the whole name of its folder before one with the name after its date', async () => {
+  await withHeartbeats(async (beat) => {
+    const name = '2026-12-17-tidy-up'
+    const { view, changes, archive, move, next } = await mountOnPage(beat, change(name))
+    move(name)
+    await next()
+    assert.equal(read(shownPage), `archive/${name}`)
+    archive.give(archiveOf())
+    changes.give(activeOf(change('tidy-up'), change(name)))
+    await next()
+    assert.equal(read(shownPage), name)
+    await done(view)
+  })
+})
+
+test("warns on a reopened archived page when the archive's first read fails, and shows the change once one works", async () => {
+  await withHeartbeats(async (beat) => {
+    const archive = versioned(archiveOf(archivedAs(worker(6))))
+    archive.fail(archiveDenied)
+    const view = await mountPanel({
+      host: mockHost({ requests: { 'openspec.changes': activeOf(), 'openspec.archive': archive.answer } }),
+      persisted: {
+        plugin: { dataSource: 'worktree', ...scopeMemory({ page: archivedKey }, 'worktree:workspace-aleksei/main') },
+      },
+    })
+    await view.emit('workspace.changed', workspace('main'))
+    await view.settled()
+    assert.deepEqual([pageTitle(view), warns(view), spinners(view)], ['add-data-worker Archived', true, []])
+    archive.fail('')
+    beat(5)
+    await view.settled()
+    assert.equal(warns(view), false)
+    assert.ok(view.find({ testId: 'change-page-dashboard' }))
+    await done(view)
+  })
+})
+
+test('drops a look whose change came back, or whose page was opened anew, before the archive answered', async () => {
+  await withHeartbeats(async (beat) => {
+    for (const reopened of [false, true]) {
+      const archive = answersInTurn<ArchiveAnswer>()
+      const changes = versioned(activeOf(worker(6)))
+      const view = await mountWithArchive(changes.answer, archive.answer, { tab: 'active' })
+      await openPage(view, 'add-data-worker')
+      changes.give(activeOf())
+      beat(5)
+      await redrawn(view)
+      assert.deepEqual([archiveReads(view), spinners(view)], [1, ['Reading changes']])
+      const leaving = reopened ? view.press({ testId: 'change-page-back' }) : null
+      await drawn()
+      changes.give(activeOf(worker(6)))
+      beat(5)
+      await redrawn(view)
+      const opening = reopened ? view.press({ testId: 'changes-open-add-data-worker' }) : null
+      await redrawn(view)
+      assert.equal(pageTitle(view), 'add-data-worker Active')
+      // The archive as it was meanwhile, before the change was moved back.
+      archive.land(0, archiveOf(archivedAs(worker(6))))
+      await Promise.all([leaving, opening])
+      await view.settled()
+      assert.deepEqual([pageTitle(view), warns(view)], ['add-data-worker Active', false], `reopened: ${reopened}`)
+      assert.ok(view.find({ testId: 'change-page-dashboard' }))
+      await done(view)
+    }
+  })
+})
+
+/** An archive whose list leaves out its `older` oldest changes. */
+const cutArchive = (older: number, ...changes: Change[]): ArchiveAnswer => ({ kind: 'changes', changes, older })
+
+test('keeps the page of a change too old for the archive list, though an active change has its name', async () => {
+  await withHeartbeats(async (beat) => {
+    // The list ends within the day of the change, or after it: either way the change may be among those left out.
+    for (const last of ['2026-02-01-newer', '2026-01-10-other']) {
+      const { view, changes, archive, next } = await mountOnPage(beat, change('tidy-up'))
+      archive.give(cutArchive(1, archivedAs(change('newest')), archivedAs(change('last'), last)))
+      await view.press({ testId: 'change-page-back' })
+      openFromFooter('archive/2026-01-10-tidy-up')
+      await view.settled()
+      for (let reload = 0; reload < 2; reload++) {
+        assert.deepEqual([read(shownPage), warns(view)], ['archive/2026-01-10-tidy-up', true], `last: ${last}`)
+        await next()
+      }
+      // Nor does a new version of either list move it.
+      changes.give(activeOf(change('tidy-up'), change('update-readme')))
+      await next()
+      assert.equal(read(shownPage), 'archive/2026-01-10-tidy-up')
+      await done(view)
+    }
+  })
+})
+
+test('follows a change back from an archive too long to list whole, where the list would still have it', async () => {
+  await withHeartbeats(async (beat) => {
+    const { view, changes, archive, move, next } = await mountOnPage(beat, change('tidy-up'))
+    move()
+    await next()
+    assert.equal(read(shownPage), 'archive/2026-12-24-tidy-up')
+    changes.give(activeOf(change('tidy-up')))
+    archive.give(cutArchive(7, archivedAs(change('last'), '2026-12-23-last')))
+    await next()
+    assert.deepEqual([pageTitle(view), warns(view)], ['tidy-up Active', false])
+    await done(view)
+  })
 })

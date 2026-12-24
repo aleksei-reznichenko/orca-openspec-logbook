@@ -20,3 +20,12 @@ export function readChangeKey(key: string): { archived: boolean; date?: string; 
     ? { archived: true, ...splitArchiveName(key.slice(folder.length)) }
     : { archived: false, name: key }
 }
+
+/**
+ * Whether an archived change's folder named `folder` is where OpenSpec archives the active change `name`: a
+ * folder of that name after an archive date (see `splitArchiveName`), or of that name alone, as OpenSpec puts no
+ * second date before a name that starts with one, and a folder moved by hand may have none.
+ */
+export function isArchiveOf(folder: string, name: string): boolean {
+  return folder === name || splitArchiveName(folder).name === name
+}
