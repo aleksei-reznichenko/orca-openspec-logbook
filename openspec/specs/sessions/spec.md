@@ -38,17 +38,22 @@ With no open session and no earlier one to list, the panel SHALL show no footer,
 - **THEN** there is no footer
 
 ### Requirement: Footer heading
-The footer's heading SHALL read "Sessions" and end with the marks of the open sessions, the same as on their rows and in their order. It SHALL show the first six at most, and count the others after them, as "+2". It SHALL be the same while the footer is collapsed. Without an open session it SHALL read "Sessions" alone.
+The footer's heading SHALL read "Sessions" and end with the marks of the open sessions, the same as on their rows and in their order. It SHALL show the first six at most, and count the others after them, as "+2". The last mark SHALL stand over the middle of the buttons that end the open sessions' rows, while a count SHALL end at the right edge, as that of "Earlier" does. It SHALL be the same while the footer is collapsed. Without an open session it SHALL read "Sessions" alone.
 
 #### Scenario: A session waits for an answer
 - **GIVEN** two open sessions, one working and one waiting for the person to allow a command
 - **WHEN** the footer shows
-- **THEN** its heading ends with an orange dot and a green one
+- **THEN** its heading ends with an orange dot and a blue one
 
 #### Scenario: More sessions than marks
 - **GIVEN** eight open sessions, none of which needs the person
 - **WHEN** the footer shows
 - **THEN** its heading ends with the marks of the first six and "+2"
+
+#### Scenario: Marks over the buttons
+- **GIVEN** two open sessions
+- **WHEN** the footer shows
+- **THEN** the heading's last mark and the buttons at the end of both rows are centered on one vertical line
 
 #### Scenario: Only earlier sessions
 - **GIVEN** no session is open, and a closed one worked on a change
@@ -74,12 +79,12 @@ The footer SHALL list every session open in the focused worktree, of any coding 
 - **THEN** the footer doesn't list that session
 
 ### Requirement: Status of an open session
-An open session's row SHALL start with a mark and end with its status in words: "working" with a green dot while its agent works, "needs you" with an orange dot while it waits for the person, and "idle" with a muted circle once it is done with its turn.
+An open session's row SHALL start with a mark and end with its status in words: "working" with a blue dot while its agent works, "needs you" with an orange dot while it waits for the person, and "idle" with a muted dot once it is done with its turn. All three dots SHALL be filled. The first two move (see "Blinking mark" and "Pulsing mark").
 
 #### Scenario: An agent finishes its turn
 - **GIVEN** a session whose row ends with "working"
 - **WHEN** its agent finishes its turn
-- **THEN** the row ends with "idle", after a muted circle
+- **THEN** the row ends with "idle", after a filled, muted dot
 
 #### Scenario: An agent asks for permission
 - **GIVEN** a session whose row ends with "working"
@@ -87,7 +92,7 @@ An open session's row SHALL start with a mark and end with its status in words: 
 - **THEN** the row ends with "needs you", after an orange dot
 
 ### Requirement: Blinking mark
-While an open session needs the person, its orange mark SHALL blink, on its row and in the heading alike: a filled dot for a second, then nothing in its place for the next. Nothing else SHALL move meanwhile. It SHALL stop as soon as the panel learns that the session no longer needs the person. No other mark SHALL blink.
+While an open session needs the person, its orange mark SHALL blink, on its row and in the heading alike: a filled dot for a second, then nothing in its place for the next. Nothing around it SHALL move meanwhile. It SHALL stop as soon as the panel learns that the session no longer needs the person. No other mark SHALL blink.
 
 #### Scenario: A session waits
 - **GIVEN** the footer is collapsed, and an open session waits for the person to allow a command
@@ -97,7 +102,21 @@ While an open session needs the person, its orange mark SHALL blink, on its row 
 #### Scenario: The person answers
 - **GIVEN** a session's mark blinks
 - **WHEN** the person answers and its agent works on
-- **THEN** its mark is a steady green dot
+- **THEN** its mark is a blue dot that pulses, and no longer goes out
+
+### Requirement: Pulsing mark
+While a session's agent works, its blue mark SHALL pulse, on its row and in the heading alike: the full dot for a second, then a smaller one around the same middle for the next, in step with the marks that blink. Nothing around it SHALL move meanwhile. It SHALL stop as soon as the panel learns that the agent no longer works. An idle session's mark SHALL stay as it is.
+
+#### Scenario: A session works
+- **GIVEN** an open session whose agent works
+- **WHEN** a few seconds pass
+- **THEN** its blue dot, on its row and in the heading, shrinks and grows back, a second each
+- **AND** its title stays where it starts
+
+#### Scenario: The agent is done
+- **GIVEN** a session's mark pulses
+- **WHEN** its agent finishes its turn
+- **THEN** its mark is a steady muted dot
 
 ### Requirement: Changes of a session
 Under a session's row, the footer SHALL show a row for each change whose timing log has a line of that session, the one it logged on last first. The row SHALL show the change's name, without the date an archived one's folder starts with, then its task count and progress line as the lists show them, or "archived", muted, for an archived change. It SHALL start with a muted bullet.

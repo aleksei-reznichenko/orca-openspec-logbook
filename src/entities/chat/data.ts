@@ -37,7 +37,7 @@ let newestRead = 0
 let reading = false
 let due = false
 
-/** Whether the marks of the chats that need the person are lit now, or out (see `blink`). */
+/** Whether the marks of the chats that work or need the person are lit now, or else small or out (see `blink`). */
 const lit = atom(true)
 
 /** Whether those marks are lit now. */
@@ -159,13 +159,15 @@ export function shownChats(sampleShown: boolean): { chats?: Chats; error: string
 }
 
 /**
- * Has the marks of the chats that need the person blink: lit, out and lit again from one call to the next, as Orca
- * animates none itself. The panel's heartbeat calls it each second while the footer can show. Each step draws the
- * panel, so without such a chat it sets nothing, but for leaving the marks lit, as the next one starts.
+ * Has the marks of the chats that need the person blink, and those of the working ones shrink and grow: lit, not and
+ * lit again from one call to the next, as Orca animates none itself. The panel's heartbeat calls it each second while
+ * the footer can show. Each step draws the panel, so without such a chat it sets nothing, but for leaving the marks
+ * lit, as the next one starts.
  */
 export function blink(sampleShown: boolean): void {
-  const waiting = (shownChats(sampleShown)?.chats?.needYou ?? 0) > 0
-  if (waiting || !read(lit)) set(lit, !read(lit))
+  const chats = shownChats(sampleShown)?.chats
+  const moves = chats !== undefined && (chats.needYou > 0 || chats.open.some(({ status }) => status === 'working'))
+  if (moves || !read(lit)) set(lit, !read(lit))
 }
 
 /**

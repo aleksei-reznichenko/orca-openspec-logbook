@@ -179,15 +179,15 @@ export function changeStatus({
 
 /**
  * What the Sessions footer under the list draws at most, as Orca counts a layout (see `countThatFit`, and
- * `sessions` in src/app/sessions.tsx, which draws it): 67 for its box, divider, space and heading with its six
- * marks, each in a box, and its guide, the row of its earlier chats with their divider and guide, and the two lines
- * about what failed; then 22 for each chat, 19 for each of their changes with its amount, count and button, and 4
- * for each line that counts some left out. All of it counts as open, its earlier chats too. Without a footer,
- * nothing.
+ * `sessions` in src/app/sessions.tsx, which draws it): 73 for its box, divider, space and heading with its six
+ * marks, each in a box and at most a blue dot, an image in two boxes of its own (see `leafMark`), and its guide, the
+ * row of its earlier chats with their divider and guide, and the two lines about what failed; then 23 for each chat,
+ * 19 for each of their changes with its amount, count and button, and 4 for each line that counts some left out. All
+ * of it counts as open, its earlier chats too. Without a footer, nothing.
  */
 function sessionsNodes(): number {
   const rows = footerRowCounts(read(dataSource) === 'sample')
-  return rows ? 67 + 22 * rows.chats + 19 * rows.changes + 4 * rows.lines : 0
+  return rows ? 73 + 23 * rows.chats + 19 * rows.changes + 4 * rows.lines : 0
 }
 
 /**

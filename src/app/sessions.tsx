@@ -15,7 +15,7 @@ import {
 } from '../entities/chat'
 import type { ChatStatus } from '../shared/openspec'
 import type { LeafMark } from '../shared/ui'
-import { childInset, endDividerSpace, leafMark, markWidth, mutedLine, slot, treeNode } from '../shared/ui'
+import { childInset, endDividerSpace, indent, leafMark, markWidth, mutedLine, slot, treeNode } from '../shared/ui'
 import { changeStatus, rowAmount } from '../widgets/changes'
 import { openChange, openFromFooter } from './navigation'
 
@@ -25,16 +25,20 @@ import { openChange, openFromFooter } from './navigation'
 type OpenChat = Chats['open'][number]
 type EarlierChat = Chats['earlier'][number]
 
-/** An open chat's mark and its words, by how it is doing. */
-const statusLook: Readonly<Record<ChatStatus, { mark: LeafMark; words: string }>> = {
-  working: { mark: { dot: 'success' }, words: 'working' },
-  'needs-you': { mark: { dot: 'warning' }, words: 'needs you' },
-  idle: { mark: { kind: 'circle' }, words: 'idle' },
+/** An open chat's mark, the one that takes its place at every other beat, if any, and its words, by how it is doing. */
+const statusLook: Readonly<Record<ChatStatus, { mark: LeafMark; offBeat?: LeafMark; words: string }>> = {
+  working: { mark: { dot: 'blue' }, offBeat: { dot: 'blue', small: true }, words: 'working' },
+  'needs-you': { mark: { dot: 'warning' }, offBeat: { kind: 'blank' }, words: 'needs you' },
+  idle: { mark: { dot: 'muted' }, words: 'idle' },
 }
 
-/** An open chat's mark now: that of its status, and none at every other beat while it needs the person (see `blink`). */
+/**
+ * An open chat's mark now: that of its status, but at every other beat a smaller dot while it works, and none while it
+ * needs the person (see `blink`).
+ */
 function chatMark(status: ChatStatus): LeafMark {
-  return status === 'needs-you' && !isMarkLit() ? { kind: 'blank' } : statusLook[status].mark
+  const { mark, offBeat = mark } = statusLook[status]
+  return isMarkLit() ? mark : offBeat
 }
 
 /** Muted 12px text. */
@@ -179,6 +183,9 @@ function moreLine(id: string, inset: number, count: number): OrcaNode[] {
 /** How many of the open chats the heading has a mark for: as many as fit beside "Sessions" in a panel 220px wide. */
 const headingMarks = 6
 
+/** The width of the box each of them stands in, in its middle. */
+const headingMarkWidth = 12
+
 /**
  * The end of the heading, keyed `sessions-status`, or nothing without an open chat: the marks of the first
  * `headingMarks`, in the order of their rows, so they show how the chats are doing while the footer is collapsed too,
@@ -187,7 +194,7 @@ const headingMarks = 6
 function openStatus({ open, openCount }: Chats): OrcaNode {
   if (openCount === 0) return null
   const marks = open.slice(0, headingMarks).map(({ id, status }) => (
-    <Box key={`sessions-mark-${id}`} direction="row" width={12} justify="center" shrink={false}>
+    <Box key={`sessions-mark-${id}`} direction="row" width={headingMarkWidth} justify="center" shrink={false}>
       {leafMark(chatMark(status))}
     </Box>
   ))
@@ -196,6 +203,15 @@ function openStatus({ open, openCount }: Chats): OrcaNode {
       {openCount > marks.length ? [...marks, muted(`+${openCount - marks.length}`)] : marks}
     </Box>
   )
+}
+
+/**
+ * The room after the heading's marks, which puts the last one over the middle of the buttons that end the open chats'
+ * rows (see `goButton`). None after "+2": that count ends at the edge, as that of "Earlier" does, and with the room
+ * too, "Sessions" wouldn't fit in a panel 220px wide.
+ */
+function statusRoom({ openCount }: Chats): OrcaNode[] {
+  return openCount > 0 && openCount <= headingMarks ? [indent((slot - headingMarkWidth) / 2)] : []
 }
 
 /**
@@ -303,6 +319,7 @@ export function sessions(): OrcaNode[] {
     },
     text: 'Sessions',
     trailing: shown.chats ? openStatus(shown.chats) : null,
+    end: shown.chats ? statusRoom(shown.chats) : [],
     children: {
       key: 'sessions-children-chats',
       guideKey: 'sessions-guide-chats',
