@@ -5,8 +5,8 @@ name: Release
 # is merged and the version has no tag yet, tags v<version> and creates its GitHub Release. The package
 # is private, so `changeset publish` only tags (privatePackages.tag in .changeset/config.json).
 #
-# The pull request is opened with the workflow's own token, so GitHub runs no CI on it, and needs
-# "Allow GitHub Actions to create and approve pull requests" in Settings → Actions → General.
+# The pull request is opened with the workflow's own token, so GitHub holds its CI until a person approves the
+# run, and needs "Allow GitHub Actions to create and approve pull requests" in Settings → Actions → General.
 
 on:
   push:
