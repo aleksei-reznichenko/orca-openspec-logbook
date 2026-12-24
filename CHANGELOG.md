@@ -1,5 +1,11 @@
 # openspec-logbook
 
+## 0.6.1
+
+### Patch Changes
+
+- c5b733d: The Sessions footer no longer ends with a divider when there are no earlier sessions.
+
 ## 0.6.0
 
 ### Minor Changes
