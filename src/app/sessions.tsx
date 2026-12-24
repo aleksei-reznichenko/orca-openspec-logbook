@@ -7,7 +7,6 @@ import {
   goError,
   goToChat,
   isChatOpen,
-  isMarkLit,
   shownChats,
   toggleChat,
   toggleEarlier,
@@ -15,8 +14,18 @@ import {
 } from '../entities/chat'
 import type { ChatStatus } from '../shared/openspec'
 import type { LeafMark } from '../shared/ui'
-import { childInset, endDividerSpace, indent, leafMark, markWidth, mutedLine, slot, treeNode } from '../shared/ui'
-import { changeStatus, rowAmount } from '../widgets/changes'
+import {
+  boxedMark,
+  boxedMarkWidth,
+  childInset,
+  endDividerSpace,
+  indent,
+  markWidth,
+  mutedLine,
+  slot,
+  treeNode,
+} from '../shared/ui'
+import { changeStatus, chatMark, rowAmount } from '../widgets/changes'
 import { openChange, openFromFooter } from './navigation'
 
 // The Sessions footer: the chats with coding agents that the focused worktree has, and the changes each worked
@@ -25,20 +34,11 @@ import { openChange, openFromFooter } from './navigation'
 type OpenChat = Chats['open'][number]
 type EarlierChat = Chats['earlier'][number]
 
-/** An open chat's mark, the one that takes its place at every other beat, if any, and its words, by how it is doing. */
-const statusLook: Readonly<Record<ChatStatus, { mark: LeafMark; offBeat?: LeafMark; words: string }>> = {
-  working: { mark: { dot: 'blue' }, offBeat: { dot: 'blue', small: true }, words: 'working' },
-  'needs-you': { mark: { dot: 'warning' }, offBeat: { kind: 'blank' }, words: 'needs you' },
-  idle: { mark: { dot: 'muted' }, words: 'idle' },
-}
-
-/**
- * An open chat's mark now: that of its status, but at every other beat a smaller dot while it works, and none while it
- * needs the person (see `blink`).
- */
-function chatMark(status: ChatStatus): LeafMark {
-  const { mark, offBeat = mark } = statusLook[status]
-  return isMarkLit() ? mark : offBeat
+/** What an open chat's row ends with, by how it is doing. Its mark is `chatMark`'s. */
+const statusWords: Readonly<Record<ChatStatus, string>> = {
+  working: 'working',
+  'needs-you': 'needs you',
+  idle: 'idle',
 }
 
 /** Muted 12px text. */
@@ -183,9 +183,6 @@ function moreLine(id: string, inset: number, count: number): OrcaNode[] {
 /** How many of the open chats the heading has a mark for: as many as fit beside "Sessions" in a panel 220px wide. */
 const headingMarks = 6
 
-/** The width of the box each of them stands in, in its middle. */
-const headingMarkWidth = 12
-
 /**
  * The end of the heading, keyed `sessions-status`, or nothing without an open chat: the marks of the first
  * `headingMarks`, in the order of their rows, so they show how the chats are doing while the footer is collapsed too,
@@ -193,11 +190,7 @@ const headingMarkWidth = 12
  */
 function openStatus({ open, openCount }: Chats): OrcaNode {
   if (openCount === 0) return null
-  const marks = open.slice(0, headingMarks).map(({ id, status }) => (
-    <Box key={`sessions-mark-${id}`} direction="row" width={headingMarkWidth} justify="center" shrink={false}>
-      {leafMark(chatMark(status))}
-    </Box>
-  ))
+  const marks = open.slice(0, headingMarks).map(({ id, status }) => boxedMark(`sessions-mark-${id}`, chatMark(status)))
   return (
     <Box key="sessions-status" direction="row" align="center" gap="xs" shrink={false}>
       {openCount > marks.length ? [...marks, muted(`+${openCount - marks.length}`)] : marks}
@@ -211,7 +204,7 @@ function openStatus({ open, openCount }: Chats): OrcaNode {
  * too, "Sessions" wouldn't fit in a panel 220px wide.
  */
 function statusRoom({ openCount }: Chats): OrcaNode[] {
-  return openCount > 0 && openCount <= headingMarks ? [indent((slot - headingMarkWidth) / 2)] : []
+  return openCount > 0 && openCount <= headingMarks ? [indent((slot - boxedMarkWidth) / 2)] : []
 }
 
 /**
@@ -232,7 +225,7 @@ function openRows({ chats, error }: { chats?: Chats; error: string }, labelStart
       chat,
       inset,
       mark: chatMark(chat.status),
-      end: muted(statusLook[chat.status].words),
+      end: muted(statusWords[chat.status]),
       button: [goButton(chat)],
       last: left === 0 && i === chats.open.length - 1,
     })

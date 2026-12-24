@@ -12,5 +12,6 @@ export {
   readChats,
   shownChats,
   startChatReads,
+  statusOn,
 } from './data'
 export { sampleChats } from './samples'

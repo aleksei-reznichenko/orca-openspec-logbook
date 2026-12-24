@@ -6,7 +6,7 @@
 import type { CheckScenario } from 'orca/testing'
 import { defineCheck } from 'orca/testing'
 import type { ChatsAnswer, HookState, PluginOrigin, VersionsAnswer } from './shared/openspec'
-import { chatsAnswer, earlierChat, hookAt, openChat, versions } from './testing/fixtures'
+import { chatsAnswer, earlierChat, hookAt, openChat, versions, worker } from './testing/fixtures'
 
 /**
  * The About page over a worker that found `answer`, with version 0.5.0 of the plugin running. A check can't press
@@ -40,6 +40,24 @@ const worktreeFooter = (chats: ChatsAnswer): CheckScenario => ({
   },
 })
 
+/** Active changes with a chat on each but one, of each status, one with a name too long for its row, and the footer. */
+const marked = (['working', 'needs-you', 'idle'] as const).map((status, n) => {
+  const name = status === 'working' ? 'show-a-dot-on-the-row-of-the-change-a-session-is-on' : `change-${status}`
+  return { chat: openChat(status, { status, changes: [name] }), item: { ...worker(n + 1), name } }
+})
+const markedList: CheckScenario = {
+  persisted: { plugin: { dataSource: 'worktree', sessions: { open: true, earlier: false } } },
+  requests: {
+    'openspec.mode': { dev: true, version: '0.5.0' },
+    'openspec.versions': versions('0.5.0'),
+    'openspec.changes': {
+      kind: 'changes',
+      changes: [...marked.map(({ item }) => item), { ...worker(0), name: 'change-without-a-session' }],
+    },
+    'openspec.chats': chatsAnswer(marked.map(({ chat }) => chat)),
+  },
+}
+
 /** As many chats as the footer lists at most, each with a title too long for its row and as many changes as fit. */
 const tenOf = <T>(make: (n: number) => T): T[] => Array.from({ length: 10 }, (_, n) => make(n))
 const changesOf = (n: number) => ['a', 'b', 'c'].map((part) => `archive/2026-12-01-change-${n}-${part}`)
@@ -55,6 +73,7 @@ const longest = chatsAnswer(
 
 export default defineCheck({
   changes: { requests: { 'openspec.mode': { dev: true, version: '0.5.0' }, 'openspec.versions': versions('0.5.0') } },
+  'changes, sessions on them': markedList,
   'sessions, earlier chats shown': footer({ open: true, earlier: true }),
   'sessions, collapsed': footer({ open: false, earlier: false }),
   'sessions, longest': worktreeFooter(longest),

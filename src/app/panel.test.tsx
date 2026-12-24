@@ -214,15 +214,15 @@ test('shows a spinner in place of the button while refreshing', async () => {
 
 test('shows loaded changes as rows', async () => {
   const view = await mountPanel()
-  set(panelData, { changes: [summary('add-view-switcher', 2, 8)], archive: [] })
+  set(panelData, { changes: [summary('write-notes', 2, 8)], archive: [] })
   await view.settled()
   assert.equal(view.find({ type: 'EmptyState' }), null, 'no empty state once there are rows')
-  assert.equal(view.find({ testId: 'changes-row-add-view-switcher' })?.text, 'add-view-switcher 2/8')
+  assert.equal(view.find({ testId: 'changes-row-write-notes' })?.text, 'write-notes 2/8')
   // The first incomplete change shows its details from the start; its details button hides them.
   // Without artifacts, its details start with its progress row.
-  assert.ok(view.find({ testId: 'changes-progress-add-view-switcher' }), 'its details show')
-  await view.press({ testId: 'changes-details-add-view-switcher' })
-  assert.equal(view.find({ testId: 'changes-progress-add-view-switcher' }), null, 'a pressed details button hides them')
+  assert.ok(view.find({ testId: 'changes-progress-write-notes' }), 'its details show')
+  await view.press({ testId: 'changes-details-write-notes' })
+  assert.equal(view.find({ testId: 'changes-progress-write-notes' }), null, 'a pressed details button hides them')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()

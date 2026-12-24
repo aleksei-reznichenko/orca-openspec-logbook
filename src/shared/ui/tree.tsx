@@ -16,13 +16,14 @@ export const markWidth = 16
 const dotWidth = 10
 
 /**
- * The blue dot, an image in the plugin: Orca has no blue tone, and lets a plugin name no other color. It is one file
- * for both its sizes, as Orca loads an image anew when its file changes, and draws a gray block meanwhile.
+ * The blue dot and the gray one, images in the plugin. Orca has no blue tone, and lets a plugin name no other color. It
+ * has a muted one, but no text as small as the small dot. Each is one file for all its sizes, as Orca loads an image
+ * anew when its file changes, and draws a gray block meanwhile.
  */
-const blueDotImage = 'src/shared/ui/blue-dot.png'
+const dotImages = { blue: 'src/shared/ui/blue-dot.png', gray: 'src/shared/ui/gray-dot.png' }
 
-/** How wide the blue dot is drawn: as the other dots, or small. */
-const blueDotWidth = { full: 9, small: 7 }
+/** How wide those dots are drawn: as the other dots, or small. */
+const dotImageWidth = { full: 9, small: 7 }
 
 /**
  * The layout nodes an open branch adds to its rows and its children's at most, as Orca counts them
@@ -61,13 +62,14 @@ export function expanderTooltip(open: boolean): string {
 
 /**
  * What a leaf's mark shows: `done`, for a task, a green dot when true and otherwise a muted circle, `dot`, a dot in
- * that tone, a muted one or a blue one, `small` for a smaller blue one around the same middle, or a `kind` of mark:
- * `bullet`, a muted bullet (•), for any other leaf, `circle`, the muted circle, or `blank`, no mark at all, its box
- * left empty so the leaf's text still starts where its siblings' does.
+ * that tone, a blue one, `small` for a smaller one around the same middle, or a gray one, always that small, or a
+ * `kind` of mark: `bullet`, a muted bullet (•), for any other leaf, `circle`, the muted circle, or `blank`, no mark
+ * at all, its box left empty so the leaf's text still starts where its siblings' does.
  */
 export type LeafMark =
   | { done: boolean }
-  | { dot: 'success' | 'warning' | 'muted' }
+  | { dot: 'success' | 'warning' }
+  | { dot: 'gray' }
   | { dot: 'blue'; small?: boolean }
   | { kind: 'bullet' | 'circle' | 'blank' }
 
@@ -75,17 +77,18 @@ export type LeafMark =
 export function leafMark(mark: LeafMark): OrcaNode {
   if ('done' in mark) return leafMark(mark.done ? { dot: 'success' } : { kind: 'circle' })
   if ('dot' in mark) {
-    if (mark.dot === 'blue') {
+    if (mark.dot === 'blue' || mark.dot === 'gray') {
+      const small = mark.dot === 'gray' || mark.small
       return (
         <Box direction="row" width={dotWidth} justify="center" shrink={false}>
-          <Box width={mark.small ? blueDotWidth.small : blueDotWidth.full} shrink={false}>
-            <Image src={blueDotImage} alt="" />
+          <Box width={small ? dotImageWidth.small : dotImageWidth.full} shrink={false}>
+            <Image src={dotImages[mark.dot]} alt="" />
           </Box>
         </Box>
       )
     }
     return (
-      <Text size="xs" {...(mark.dot === 'muted' ? { muted: true } : { tone: mark.dot })}>
+      <Text size="xs" tone={mark.dot}>
         ●
       </Text>
     )
@@ -94,6 +97,21 @@ export function leafMark(mark: LeafMark): OrcaNode {
     <Text size="xs" muted>
       {mark.kind === 'bullet' ? '•' : '○'}
     </Text>
+  )
+}
+
+/** The width of the box that `boxedMark` draws a mark in. */
+export const boxedMarkWidth = 12
+
+/**
+ * `mark` in the middle of a box keyed `key` that keeps its width, `boxedMarkWidth`, so a dot that shrinks or goes out
+ * (see `LeafMark`) moves nothing beside it: for a mark that doesn't start a row.
+ */
+export function boxedMark(key: string, mark: LeafMark): OrcaNode {
+  return (
+    <Box key={key} direction="row" width={boxedMarkWidth} justify="center" shrink={false}>
+      {leafMark(mark)}
+    </Box>
   )
 }
 
@@ -253,7 +271,9 @@ function wrappedText({
  *   keyed `wrap.key`, padded 4px above and below, so one line is as tall as a row, the last ending with
  *   `wrap.after`, muted, after a dot, when given. A blank line is
  *   left out, but a text with none still gets one line, so `prefix` shows (see `wrappedLines`). The row then aligns its parts to the top, so the lead and `end` stay level with the
- *   first line while the text grows down;
+ *   first line while the text grows down. With `tail`, `tail.mark` stands right after a one-line `text`, 4px on, in
+ *   a box keyed `tail.key` that keeps its width (see `boxedMark`), while `text` is shortened before it. It has no
+ *   effect with `inlinePrefix` or `wrap`;
  * - `trailing`, such as a count, at the right end of the room the label leaves. Left out, the label
  *   takes all that room; `null` keeps the room's layout with nothing at its end;
  * - `end`, such as a button or empty room, so the rows of a tree keep their right-hand columns in line.
@@ -279,7 +299,7 @@ function wrappedText({
  *
  * Returns the row, and while a branch is open the box under it, for the caller to put in its box.
  *
- * Keys: `key` for the row, `wrap.key` for the column of a wrapped label, `children.key` and
+ * Keys: `key` for the row, `wrap.key` for the column of a wrapped label, `tail.key` for the box of the mark after it, `children.key` and
  * `children.guideKey` for the boxes under an open branch, `children.end.key` and `children.end.spaceKey`
  * for the divider that ends its rows and the space after them, and those of the lead, `trailing`, `end`
  * and the rows.
@@ -293,6 +313,7 @@ export function treeNode({
   inlinePrefix = false,
   after,
   wrap,
+  tail,
   trailing,
   end = [],
   children,
@@ -305,6 +326,7 @@ export function treeNode({
   inlinePrefix?: boolean
   after?: string
   wrap?: { key: string; after?: string }
+  tail?: { key: string; mark: LeafMark }
   trailing?: OrcaNode
   end?: readonly OrcaNode[]
   children?: {
@@ -331,7 +353,8 @@ export function treeNode({
           prefix,
           <Text size="xs" truncate>
             {text}
-          </Text>
+          </Text>,
+          tail && boxedMark(tail.key, tail.mark)
         )
   // Left out unless `wrap`, so a one-line row's boxes keep their props.
   const top = wrap ? ({ align: 'start' } as const) : {}

@@ -15,8 +15,9 @@ import {
   spentTotal,
   timingOf,
 } from '../../entities/change'
-import { footerRowCounts } from '../../entities/chat'
-import type { Change, ChangesAnswer } from '../../shared/openspec'
+import { footerRowCounts, isMarkLit, statusOn } from '../../entities/chat'
+import type { Change, ChangesAnswer, ChatStatus } from '../../shared/openspec'
+import type { LeafMark } from '../../shared/ui'
 import { countBadge, mutedLine, openBranchNodes, slot, treeNode, wrappedLineNodes, wrappedLines } from '../../shared/ui'
 import {
   artifactViews,
@@ -177,6 +178,27 @@ export function changeStatus({
   )
 }
 
+/** An open chat's mark, and the one that takes its place at every other beat, if any, by how it is doing. */
+const chatMarks: Readonly<Record<ChatStatus, { mark: LeafMark; offBeat?: LeafMark }>> = {
+  working: { mark: { dot: 'blue' }, offBeat: { dot: 'blue', small: true } },
+  'needs-you': { mark: { dot: 'warning' }, offBeat: { kind: 'blank' } },
+  idle: { mark: { dot: 'gray' } },
+}
+
+/**
+ * The mark of an open chat now, by its `status`, in the Sessions footer and on the row of the change it is on alike:
+ * a dot, but at every other beat a smaller one while it works, and none while it needs the person (see `blink`).
+ */
+export function chatMark(status: ChatStatus): LeafMark {
+  const { mark, offBeat = mark } = chatMarks[status]
+  return isMarkLit() ? mark : offBeat
+}
+
+/** How the open chat on `change` is doing (see `statusOn`), or `undefined` without one, as for any archived change. */
+function chatStatusOf(change: Change): ChatStatus | undefined {
+  return change.archived ? undefined : statusOn(changeKey(change), read(dataSource) === 'sample')
+}
+
 /**
  * What the Sessions footer under the list draws at most, as Orca counts a layout (see `countThatFit`, and
  * `sessions` in src/app/sessions.tsx, which draws it): 73 for its box, divider, space and heading with its six
@@ -206,8 +228,10 @@ function sessionsNodes(): number {
  * any number of lines (see `wrappedLines`); and the busy times at the end of the changes' rows, their
  * groups' and their open groups' tasks', wherever a change has them, whether or not they show: one press
  * of a Spent cell's button shows them across every expanded change at once, more than the 500 left over
- * can hold; and the Sessions footer under the list (see `sessionsNodes`). A change on another view can turn to Tasks after that, as a group can open: the 500 left
- * over are for that too. Keep the counts in step with how those draw.
+ * can hold; and the marks of the chats that are on a change (see `chatMark`), on ten rows at most, as many as an answer
+ * has open chats (see `chatLimits`); and the Sessions footer under the list (see `sessionsNodes`). A change on another
+ * view can turn to Tasks after that, as a group can open, and a chat can go on to a change: the 500 left over are for
+ * that too. Keep the counts in step with how those draw.
  */
 function countThatFit({
   changes,
@@ -227,6 +251,9 @@ function countThatFit({
   // The panel around the rows takes less than 100, and a change's own row 12 with its count, and 3 more
   // with a busy time to show at the end, a box and a text, expanded or not.
   const timedRows = changes.filter((change) => change.busyMs !== undefined).length
+  // The mark of the chat on a change adds 5 to its row at most: a box around the name, the mark's own, and an image
+  // in two boxes (see `treeNode`'s `tail` and `leafMark`).
+  const markedRows = changes.filter((change) => chatStatusOf(change) !== undefined).length
   let room =
     5000
     - 500
@@ -234,6 +261,7 @@ function countThatFit({
     - sessionsNodes()
     - 12 * changes.length
     - 3 * timedRows
+    - 5 * markedRows
     - monthDividerNodes * monthStarts(changes).size
   for (const [index, change] of changes.entries()) {
     // Only the Tasks view draws the groups; the Spent view its tree (see `spentViewNodes`), and the
@@ -382,7 +410,8 @@ function emptyState(id: string, { icon, title, description, button, onPress }: E
  * The active changes or the archived ones: a list holds one kind, never both. Each
  * is a 24px row, a branch of a tree (see `treeNode`): a details button at the left edge (a chevron
  * like a group's, right while closed and down while open), the change's name in 12px text, shortened
- * with an ellipsis when it is too long, and, at the right edge, its task count and a small progress
+ * with an ellipsis when it is too long, right after it, on an active change that an open chat is on, that
+ * chat's mark (see `chatMark` and `statusOn`), and, at the right edge, its task count and a small progress
  * line. A change without tasks shows no count. The details button shows the change's details (see
  * `changeDetails`) under its row, with a guide, a line down from the middle of the button, beside
  * them. Their artifact strip ends with an open button, before the groups button, that calls `onOpen`
@@ -408,6 +437,7 @@ function emptyState(id: string, { icon, title, description, button, onPress }: E
  * `<id>-empty` for the list and its empty state; `<id>-rows` for
  * the rows' box; `<id>-row-<change>`, `<id>-details-<change>` and `<id>-open-<change>` for a change's
  * row, its details button and its open button; `<id>-count-<change>` for its count;
+ * `<id>-dot-<change>` for the box of the mark of the chat on it;
  * `<id>-children-<change>` and `<id>-guide-<change>` for the box under its row while its details
  * show and for the guide in it (see `treeNode`); `<id>-end-<change>` for the divider that ends its
  * details, and `<id>-end-space-<change>` for the space after it; the details' own keys, as `changeDetails` gives them; and `<id>-older` for the line about
@@ -443,6 +473,7 @@ export function changeList({
     const key = changeKey(change)
     const detailsOpen = showsDetails(choices, changes, change)
     const { name } = readChangeKey(key)
+    const chatStatus = chatStatusOf(change)
     return [
       ...treeNode({
         key: `${id}-row-${key}`,
@@ -455,6 +486,7 @@ export function changeList({
           },
         },
         text: name,
+        ...(chatStatus ? { tail: { key: `${id}-dot-${key}`, mark: chatMark(chatStatus) } } : {}),
         trailing: changeStatus({ id, key, change, amount }),
         children: {
           key: `${id}-children-${key}`,

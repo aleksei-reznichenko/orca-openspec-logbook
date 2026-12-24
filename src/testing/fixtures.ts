@@ -172,3 +172,25 @@ export const chatsAnswer = (
   earlierCount: earlier.length,
   ...more,
 })
+
+// What Orca tells the panel of its workspaces and their agents.
+
+/** The context Orca sends as it focuses the workspace `id`. */
+export const focus = (id: string) => ({ context: { workspaceId: id, branch: id, displayName: id, terminals: [] } })
+
+/**
+ * What Orca says of the agent of the session `sessionId`: in the workspace `at`, "workspace-main" unless given, or
+ * with '' in one it doesn't name.
+ */
+export const agentEvent = (
+  sessionId: string,
+  state: 'working' | 'waiting' | 'done',
+  at: string | undefined = 'workspace-main'
+) => ({
+  workspaceId: null,
+  ...(at === '' ? {} : { workspaceListId: at }),
+  paneKey: 'pane',
+  state,
+  receivedAt: Date.now(),
+  sessionId,
+})

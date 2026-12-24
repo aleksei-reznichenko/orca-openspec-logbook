@@ -2,9 +2,19 @@
 
 import type { TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mockHost, mount, test } from 'orca/testing'
-import type { Change, ChatsAnswer, TimingBreakdown, TimingItem } from '../../shared/openspec'
+import type {
+  Change,
+  ChangesAnswer,
+  ChatsAnswer,
+  ListInput,
+  OpenChat,
+  TimingBreakdown,
+  TimingItem,
+  Unchanged,
+} from '../../shared/openspec'
 import { openBranchNodes } from '../../shared/ui'
 import {
+  agentEvent,
   archived,
   around,
   bar,
@@ -13,16 +23,21 @@ import {
   chatsAnswer,
   count,
   countLine,
+  deferred,
   detailsShown,
   done,
+  drawn,
   earlierChat,
   emptyState,
+  focus,
   goBack,
   group,
   guide,
   guideKeys,
   listed,
   localTime,
+  look,
+  mountCounting,
   mountPanel,
   mountWith,
   nodes,
@@ -87,8 +102,9 @@ test("opens on the sample changes to do, one row each, alone in the scrolling bo
 })
 
 test('shows each change as a row with its details button, name and task count, and no open button', async () => {
+  // No sample chat is on one of these, so no row has a chat's mark either.
   const view = await mountWith([
-    change('add-data-worker', [
+    change('write-notes', [
       group(
         '1. Work',
         task('1.1', true),
@@ -99,24 +115,24 @@ test('shows each change as a row with its details button, name and task count, a
       ),
     ]),
     change('add-openspec-panel', [group('1. Work', ...Array.from({ length: 16 }, (_, n) => task(`1.${n + 1}`, true)))]),
-    change('add-view-switcher'),
+    change('plan-notes'),
   ])
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
   // With the current change's details hidden, as the person can leave them: the rows alone.
-  await hideDetails(view, 'add-data-worker')
+  await hideDetails(view, 'write-notes')
   assert.deepEqual(
     rowKeys(view),
-    ['changes-row-add-data-worker', 'changes-row-add-openspec-panel', 'changes-row-add-view-switcher'],
+    ['changes-row-write-notes', 'changes-row-add-openspec-panel', 'changes-row-plan-notes'],
     'a row per change'
   )
-  assert.equal(text(view, 'changes-row-add-data-worker'), 'add-data-worker 2/11', 'the count after the name')
+  assert.equal(text(view, 'changes-row-write-notes'), 'write-notes 2/11', 'the count after the name')
   assert.equal(
     text(view, 'changes-row-add-openspec-panel'),
     'add-openspec-panel 16',
     'one number when every task is checked'
   )
-  assert.equal(text(view, 'changes-row-add-view-switcher'), 'add-view-switcher', 'no count without tasks')
+  assert.equal(text(view, 'changes-row-plan-notes'), 'plan-notes', 'no count without tasks')
 
   // No mark anywhere in the row: the count's progress line shows how far the change is.
   const marks = view
@@ -128,15 +144,15 @@ test('shows each change as a row with its details button, name and task count, a
   // change without tasks has no count.
   const plain = ['Box', undefined, undefined, false]
   assert.deepEqual(
-    ['add-data-worker', 'add-openspec-panel'].map((name) => count(view, `changes-count-${name}`)),
+    ['write-notes', 'add-openspec-panel'].map((name) => count(view, `changes-count-${name}`)),
     [
       [plain, ['2/11', 'xs', 'warning']],
       [plain, ['16', 'xs', 'success']],
     ]
   )
-  assert.deepEqual(countLine(view, 'changes-count-add-data-worker'), [24, bar(18, 2, 11)])
+  assert.deepEqual(countLine(view, 'changes-count-write-notes'), [24, bar(18, 2, 11)])
   assert.deepEqual(countLine(view, 'changes-count-add-openspec-panel'), [24, bar(100, 16, 16)], 'full, and white')
-  assert.equal(view.find({ testId: 'changes-count-add-view-switcher' }), null)
+  assert.equal(view.find({ testId: 'changes-count-plan-notes' }), null)
   // Either line is as wide as a task's expander, keeps its width and comes last in its box, 8px after
   // the count, so the counts end at the same place.
   const badges = nodes(view).filter((node) => node.key?.startsWith('changes-count-'))
@@ -154,7 +170,7 @@ test('shows each change as a row with its details button, name and task count, a
     .filter((item) => item.path.includes('/changes-row-') && !item.path.includes('/changes-count-'))
   assert.deepEqual(
     names.map((name) => [name.text, name.props.size, name.props.truncate, name.props.muted]),
-    ['add-data-worker', 'add-openspec-panel', 'add-view-switcher'].map((name) => [name, 'xs', true, undefined]),
+    ['write-notes', 'add-openspec-panel', 'plan-notes'].map((name) => [name, 'xs', true, undefined]),
     'none muted'
   )
   assert.deepEqual(view.findAll({ type: 'Link' }), [], 'and none a link')
@@ -162,7 +178,7 @@ test('shows each change as a row with its details button, name and task count, a
   const rows = nodes(view).filter((node) => node.key?.startsWith('changes-row-'))
   assert.deepEqual(
     rows.map((row) => (row.children?.[0] as TreeSnapshot | undefined)?.key),
-    ['add-data-worker', 'add-openspec-panel', 'add-view-switcher'].map((name) => `changes-details-${name}`),
+    ['write-notes', 'add-openspec-panel', 'plan-notes'].map((name) => `changes-details-${name}`),
     'the details button at the left edge'
   )
   // Then the name and the count, in a box that takes the rest of the row, so a count ends at the right
@@ -180,13 +196,226 @@ test('shows each change as a row with its details button, name and task count, a
   const buttons = view.findAll({ type: 'IconButton' }).filter((button) => button.path.includes('/changes-list/'))
   assert.deepEqual(
     buttons.map((button) => [button.props.icon, button.label, button.props.size]),
-    ['add-data-worker', 'add-openspec-panel', 'add-view-switcher'].map((name) => [
-      'next',
-      `Show details for ${name}`,
-      'xs',
-    ])
+    ['write-notes', 'add-openspec-panel', 'plan-notes'].map((name) => ['next', `Show details for ${name}`, 'xs'])
   )
   await done(view)
+})
+
+// The mark of the chat on a change (see `statusOn`).
+
+/**
+ * The mark in the box keyed `key`, on a change's row or in the footer's heading: 'orange', 'out' while that one is, or
+ * the color and the width of an image, such as 'blue 9'; null without a box.
+ */
+function markIn(view: TestPanel, key: string): string | null {
+  const box = nodes(view).find((node) => node.key === key)
+  if (!box) return null
+  const [mark] = boxes(box.children)
+  if (!mark) return 'out'
+  if (mark.type === 'Text') return mark.props?.tone === 'warning' && mark.children?.[0] === '●' ? 'orange' : 'another'
+  const own = boxes(mark.children)[0]
+  return `${/(\w+)-dot/.exec(String(boxes(own?.children)[0]?.props?.src))?.[1]} ${own?.props?.width}`
+}
+
+/** The marks on the rows of the changes keyed `keys`, as `markIn` has them. */
+const marksOn = (view: TestPanel, ...keys: string[]) => keys.map((key) => markIn(view, `changes-dot-${key}`))
+
+/** A change named `name` with one task to do. */
+const todo = (name: string) => change(name, [group('1. Work', task('1.1', false))])
+
+/**
+ * Mounts the counting panel on a worktree's `changes` and `archive`, whose chats are what `chats` gives, and shows all
+ * the active changes.
+ */
+async function mountChats(
+  chats: () => ChatsAnswer | Promise<ChatsAnswer>,
+  { changes, archive = [] }: { changes: Change[]; archive?: Change[] }
+) {
+  const host = mockHost({
+    requests: {
+      'openspec.mode': { dev: true },
+      'openspec.changes': (input: unknown): ChangesAnswer | Unchanged =>
+        (input as ListInput | undefined)?.have === 'v1'
+          ? { kind: 'unchanged' }
+          : { kind: 'changes', changes, version: 'v1' },
+      'openspec.archive': { kind: 'changes', changes: archive, older: 0 },
+      'openspec.chats': chats,
+    },
+  })
+  const mounted = await mountCounting({ host, persisted: { plugin: { dataSource: 'worktree' } } })
+  await mounted.view.emit('workspace.changed', focus('workspace-main'))
+  await mounted.view.settled()
+  await showAll(mounted.view)
+  return mounted
+}
+
+test("marks the change that an open chat is on with the footer's mark, in step with it, until the chat is closed", async () => {
+  let open = [openChat('a', { status: 'working', changes: ['add-session-footer'] })]
+  await withHeartbeats(async (step) => {
+    const { view, draws } = await mountChats(() => chatsAnswer(open), {
+      changes: [todo('add-session-footer'), todo('tidy-up')],
+    })
+    // One at a time, so a read that a beat starts lands before the next.
+    const beat = async (seconds = 1) => {
+      for (let i = 0; i < seconds; i++) {
+        step()
+        await view.settled()
+      }
+    }
+    /** The marks on both rows, and how often the panel was drawn since. The first is always the footer's own. */
+    const marks = () => {
+      const [first, second] = marksOn(view, 'add-session-footer', 'tidy-up')
+      assert.equal(first, markIn(view, 'sessions-mark-a'), "the footer's")
+      return [first, second, draws()]
+    }
+    const become = async (status: 'working' | 'needs-you' | 'idle', state: 'working' | 'waiting' | 'done') => {
+      open = [openChat('a', { status, changes: ['add-session-footer'] })]
+      await view.emit('agent.status.changed', agentEvent('a', state))
+      draws()
+    }
+    marks()
+    for (const width of [7, 9, 7, 9]) {
+      await beat()
+      assert.deepEqual(marks(), [`blue ${width}`, null, 1], 'one draw a second, as for the footer alone')
+    }
+    await become('needs-you', 'waiting')
+    for (const look of ['out', 'orange', 'out', 'orange']) {
+      await beat()
+      assert.deepEqual(marks(), [look, null, 1])
+    }
+    // Collapsed, the footer still says how its chats are doing, and so does the list.
+    await view.press({ testId: 'sessions-toggle' })
+    assert.deepEqual(marks().slice(0, 2), ['orange', null])
+    await become('idle', 'done')
+    assert.deepEqual(marks(), ['gray 7', null, 0])
+    await beat(10)
+    assert.deepEqual(marks(), ['gray 7', null, 0], 'nothing moves, and the reads found nothing new')
+    open = []
+    await beat(5)
+    assert.deepEqual(marks().slice(0, 2), [null, null], 'closed')
+    await done(view)
+  })
+})
+
+test('drops the marks as Orca focuses another worktree, until the chats there are read', async () => {
+  const next = deferred<ChatsAnswer>()
+  const mine = chatsAnswer([openChat('mine', { status: 'needs-you', changes: ['tidy-up'] })])
+  let reads = 0
+  const { view } = await mountChats(() => (reads++ === 0 ? mine : next.promise), { changes: [todo('tidy-up')] })
+  assert.deepEqual(marksOn(view, 'tidy-up'), ['orange'])
+  const focusing = view.emit('workspace.changed', focus('workspace-other'))
+  await drawn()
+  // The other worktree has a change of that name too.
+  assert.deepEqual([listed(view), marksOn(view, 'tidy-up')], [['tidy-up'], [null]])
+  next.resolve(chatsAnswer([openChat('theirs', { changes: ['tidy-up'] })]))
+  await focusing
+  assert.deepEqual(marksOn(view, 'tidy-up'), ['gray 7'])
+  await done(view)
+})
+
+test('marks for a chat only the change it logged on last, and none once that one is archived', async () => {
+  const changes = ['add-session-footer', 'add-about-page', 'tidy-up'].map(todo)
+  const archive = [archived('2026-12-24-add-notes', [group('1. Work', task('1.1', true))])]
+  const chats = chatsAnswer(
+    [
+      openChat('moved-on', { status: 'working', changes: ['add-session-footer', 'add-about-page'] }),
+      openChat('archived-it', { changes: ['archive/2026-12-24-add-notes', 'tidy-up'] }),
+      openChat('explores'),
+    ],
+    [earlierChat('closed', 1, 'tidy-up')]
+  )
+  const { view } = await mountChats(() => chats, { changes, archive })
+  assert.deepEqual(marksOn(view, 'add-session-footer', 'add-about-page', 'tidy-up'), ['blue 9', null, null])
+  await showTab(view, 'archived')
+  assert.deepEqual(listed(view), ['archive/2026-12-24-add-notes'])
+  const marked = () => nodes(view).filter(({ key }) => key?.startsWith('changes-dot-'))
+  assert.deepEqual(marked(), [], 'no archived row has one')
+  await done(view)
+})
+
+test('marks a change with several chats on it once, by the most urgent one', async () => {
+  const [asks, works, rests] = (['needs-you', 'working', 'idle'] as const).map((status) =>
+    openChat(status, { status, changes: ['tidy-up'] })
+  ) as [OpenChat, OpenChat, OpenChat]
+  // As the worker sorts them: those that need the person, then the working ones, then the idle ones.
+  for (const [open, look] of [
+    [[asks, works, rests], 'orange'],
+    [[works, rests], 'blue 9'],
+    [[rests, { ...rests, id: 'another' }], 'gray 7'],
+  ] as const) {
+    const { view } = await mountChats(() => chatsAnswer([...open]), { changes: [todo('tidy-up')] })
+    assert.deepEqual(marksOn(view, 'tidy-up'), [look])
+    assert.equal(nodes(view).filter(({ key }) => key?.startsWith('changes-dot-')).length, 1)
+    await done(view)
+  }
+})
+
+test('marks the sample changes that the sample chats are on, and no archived one', async () => {
+  const view = await mountPanel()
+  await showAll(view)
+  const keys = listed(view)
+  assert.deepEqual(
+    Object.fromEntries(keys.map((key) => [key, marksOn(view, key)[0]]).filter(([, mark]) => mark !== null)),
+    { 'add-view-switcher': 'orange', 'add-data-worker': 'blue 9' }
+  )
+  await showTab(view, 'archived')
+  const archivedKeys = listed(view)
+  assert.ok(archivedKeys.length > 0)
+  assert.deepEqual(
+    marksOn(view, ...archivedKeys),
+    archivedKeys.map(() => null)
+  )
+  await done(view)
+})
+
+test("keeps every row's name and count in place whatever the mark after the name does", async () => {
+  const name = 'a-change-whose-name-is-far-too-long-for-its-row-in-a-narrow-panel'
+  let open: OpenChat[] = []
+  await withHeartbeats(async (step) => {
+    const { view } = await mountChats(() => chatsAnswer(open), { changes: [todo(name), todo('tidy-up')] })
+    const row = (key: string) => nodes(view).find((node) => node.key === `changes-row-${key}`)
+    /** The row's button and its rest, and in the rest the name's room and the count. */
+    const partsOf = (key: string) => {
+      const [button, rest] = boxes(row(key)?.children)
+      const [label, end] = boxes(boxes(rest?.children)[0]?.children)
+      return { button, rest, label, end }
+    }
+    const places = (key: string) => {
+      const { button, rest, label, end } = partsOf(key)
+      return [button?.type, rest?.props, label?.props?.grow, label?.props?.width, end && look(end)]
+    }
+    const bare = places(name)
+    assert.deepEqual(bare, places('tidy-up'), 'two rows alike')
+    const looks: unknown[] = []
+    for (const status of ['working', 'needs-you', 'idle'] as const) {
+      open = [openChat('a', { status, changes: [name] })]
+      await view.emit(
+        'agent.status.changed',
+        agentEvent('a', status === 'idle' ? 'done' : status === 'working' ? 'working' : 'waiting')
+      )
+      for (let beats = 0; beats < 2; beats++) {
+        const { label } = partsOf(name)
+        const [text, mark, ...rest] = boxes(label?.children)
+        assert.deepEqual(
+          [mark?.key, rest],
+          [`changes-dot-${name}`, []],
+          'the mark right after the name, and nothing else'
+        )
+        // All of the row but what is in the mark's box.
+        looks.push([places(name), label?.props, text && look(text), mark?.props])
+        step()
+        await view.settled()
+      }
+    }
+    for (const now of looks) assert.deepEqual(now, looks[0])
+    assert.deepEqual(places(name), bare, 'the name starts, and the count ends, where they do without a mark')
+    assert.deepEqual(
+      boxes(partsOf('tidy-up').label?.children).map(({ type }) => type),
+      ['Text'],
+      'no room kept for one'
+    )
+    await done(view)
+  })
 })
 
 test("shows and hides a change's details under its row, for several changes at once", async () => {
@@ -1030,6 +1259,29 @@ test('counts the Sessions footer, all of it open, so expanding the first changes
   const most = await expandOver(longest)
   assert.deepEqual([none.footer, most.footer], [0, 1714], 'the most it can draw but for a failed read')
   assert.ok(most.count < none.count, `${most.count} changes with the footer, ${none.count} without`)
+})
+
+test('counts the marks of the chats on changes, so expanding the first changes still fits with ten of them', async () => {
+  const names = Array.from({ length: 100 }, (_, n) => `change-${String(n).padStart(3, '0')}`)
+  const changes = names.map((name) => change(name, [group('1. Work', task('1.1', true))]))
+  /** Expands the first of them with a chat on each change of `keys`: how many, and the size of the first row. */
+  const expandWith = async (keys: string[]) => {
+    const chats = keys.map((key) => openChat(key, { status: 'working', changes: [key] }))
+    const { view } = await mountChats(() => chatsAnswer(chats), { changes })
+    const tooltip = () => String(view.find({ testId: 'changes-toggle' })?.props.tooltip)
+    const expands = Number(/^Expand first (\d+)$/.exec(tooltip())?.[1])
+    await view.press({ testId: 'changes-toggle' })
+    assert.deepEqual([tooltip(), view.errors], ['Collapse all', []])
+    assert.ok(layoutSize(view) <= 4500 && layoutSize(view) > 3500, `${layoutSize(view)} for ${expands} changes`)
+    const row = nodes(view).find(({ key }) => key === 'changes-row-change-000')
+    await done(view)
+    return { expands, row: row ? sizeOf(row) : 0 }
+  }
+  // The same footer either way, but no mark in the list for a chat on an archived change.
+  const ten = names.slice(0, 10)
+  const [marked, bare] = [await expandWith(ten), await expandWith(ten.map((name) => `archive/${name}`))]
+  assert.equal(marked.row - bare.row, 5, 'what a mark adds to its row')
+  assert.ok(marked.expands < bare.expands, `${marked.expands} with ten marks, ${bare.expands} without`)
 })
 
 test("counts the lines of open tasks' full text, so expanding the first changes still fits", async () => {
