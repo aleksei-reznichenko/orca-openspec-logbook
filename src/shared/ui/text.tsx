@@ -40,9 +40,9 @@ export function mutedLine(key: string, inset: number, text: string): OrcaNode {
 /**
  * A page's title on one line, in the room its row has left: `text` in `md` text, 16px, shortened with
  * an ellipsis when it is too long, and right after it, 8px on, `badge`, a neutral Badge that keeps its
- * size, so the badge follows a short title and stays in view beside a long one. Right under that line,
- * with no gap, `description`, facts about what the title names, in muted 12px text that wraps; none
- * when it is ''.
+ * size, so the badge follows a short title and stays in view beside a long one; none when it is ''.
+ * Right under that line, with no gap, `description`, facts about what the title names, in muted 12px
+ * text that wraps; none when it is ''.
  *
  * Keys: `<id>-badge` for the badge's box, `<id>-description` for the description's.
  */
@@ -65,9 +65,11 @@ export function badgedTitle({
             {text}
           </Text>
         </Box>
-        <Box key={`${id}-badge`} shrink={false}>
-          <Badge>{badge}</Badge>
-        </Box>
+        {badge === '' ? null : (
+          <Box key={`${id}-badge`} shrink={false}>
+            <Badge>{badge}</Badge>
+          </Box>
+        )}
       </Box>
       {description === '' ? null : (
         <Box key={`${id}-description`}>

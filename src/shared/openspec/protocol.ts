@@ -66,8 +66,53 @@ export type TimingAnswer =
   /** Nowhere to read from, for the same reasons as the active changes. */
   | Exclude<ChangesAnswer, { kind: 'changes' }>
 
-/** Whether the panel draws its developer tools: while `pnpm run dev` runs (see scripts/dev.mjs). */
-export type ModeAnswer = { dev: boolean }
+/**
+ * Whether the panel draws its developer tools: while `pnpm run dev` runs (see scripts/dev.mjs), and the
+ * version of the plugin that runs, from its `orca-plugin.json`. A test may leave the version out.
+ */
+export type ModeAnswer = { dev: boolean; version?: string }
+
+/** The two plugins of a release: this one, in Orca, and its timing hook, in Claude Code. */
+export type Installable = 'plugin' | 'hook'
+
+/**
+ * Where the copy of the plugin that runs comes from: loaded from a folder with `orca plugin dev`, or
+ * installed from a folder, a catalog of Orca's or its Git URL, or, where Orca's list doesn't say, unknown.
+ */
+export type PluginOrigin = 'development' | 'folder' | 'catalog' | 'git' | 'unknown'
+
+/** The timing hook, as Claude Code has it for the focused worktree. */
+export type HookState =
+  | { kind: 'installed'; version: string }
+  /** Installed for the person, and turned off in Claude Code. */
+  | { kind: 'off'; version: string }
+  | { kind: 'missing' }
+  /** Claude Code isn't on this machine, or nowhere the worker finds it. */
+  | { kind: 'no-claude' }
+  /** Claude Code's list couldn't be read. */
+  | { kind: 'unknown'; message: string }
+
+/** What the worker found of both plugins' versions. */
+export type VersionsAnswer = {
+  origin: PluginOrigin
+  hook: HookState
+  /**
+   * The command lines, in order, that `openspec.install` would run now for each of the two: to update the
+   * plugin or the hook, or to install the hook. Without Claude Code, those of the hook are for the person to
+   * run by hand. None where there is nothing to run, as for a copy that wasn't installed from its Git URL.
+   */
+  commands: { [I in Installable]: string[] }
+  /** The latest release's version, such as "0.5.0", or `null` when GitHub couldn't be asked. */
+  latest: string | null
+}
+
+/** How an installation or an update ended. */
+export type InstallAnswer =
+  | { kind: 'done' }
+  /** The update asks for more access than the person approved: only they can let it in, in Orca's settings. */
+  | { kind: 'needs-approval' }
+  /** It failed, with the reason the command gave. */
+  | { kind: 'failed'; message: string }
 
 declare module 'orca' {
   interface PluginRequests {
@@ -86,7 +131,14 @@ declare module 'orca' {
      * archived change. A request of its own, as only the Spent views that show need it.
      */
     'openspec.timing': { input: { key: string }; output: TimingAnswer & ForWorkspace }
-    /** Whether the panel draws its developer tools: while `pnpm run dev` runs (see `readMode`). */
+    /** Whether the panel draws its developer tools: while `pnpm run dev` runs (see `readMode`), and the plugin's version. */
     'openspec.mode': { output: ModeAnswer }
+    /** Finds out which versions are installed, and asks GitHub for the latest release. It changes nothing. */
+    'openspec.versions': { output: VersionsAnswer }
+    /**
+     * Installs or updates one of the two plugins, on the person's press. An update of the plugin itself
+     * stops the worker, so its request then gets no answer.
+     */
+    'openspec.install': { input: Installable; output: InstallAnswer }
   }
 }

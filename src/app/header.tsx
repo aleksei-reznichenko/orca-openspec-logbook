@@ -1,9 +1,10 @@
 import type { OrcaNode } from 'orca'
-import { Box, IconButton, Row, read, Spinner, set } from 'orca'
+import { Box, IconButton, Row, read, Spinner } from 'orca'
 import { dataSource, noteSamplesLoaded } from '../entities/change'
+import { availableUpdate, checkVersions } from '../entities/release'
 import { refresh, refreshing } from '../shared/lib'
 import { devTools } from './dev-tools'
-import { readShown, showGallery, switchData } from './navigation'
+import { openGallery, readShown, showAbout, switchAbout, switchData } from './navigation'
 
 /**
  * What Refresh loads while the sample changes show, archived or not: nothing, as they never change. It
@@ -19,18 +20,21 @@ const loadAfresh = () => readShown({ fresh: true })
 
 /**
  * The panel's header, the top row of every layout: `title`, the title row of what shows, in the room the
- * buttons leave; then, at the end of its first line, the buttons that switch the pane to the component
- * gallery and back, switch between the sample changes and the worktree's, and refresh them. The first two
- * are developer tools, drawn only while `pnpm run dev` runs (see `devTools`). Where there is no title to
- * show, over the component gallery or while no worktree is known, `title` is null and the buttons keep
- * their place.
+ * buttons leave; then, at the end of its first line, the buttons that refresh what shows, and that show the
+ * About page and leave it. On the About page, two developer tools come before them while `pnpm run dev` runs
+ * (see `devTools`): the switch to the component gallery, and the one between the sample changes and the
+ * worktree's. Where there is no title to show, over the component gallery or while no worktree is known,
+ * `title` is null and the buttons keep their place.
  *
- * Keys: `header`, `header-title` for the title's box and `header-buttons` for the buttons'.
+ * Keys: `header`, `header-title` for the title's box, `header-buttons` for the buttons', and `about-slot` for the
+ * About button's.
  */
 export function header(title: OrcaNode): OrcaNode {
-  const galleryShown = read(showGallery)
   const sampleShown = read(dataSource) === 'sample'
-  const devToolsShown = read(devTools)
+  const aboutShown = read(showAbout)
+  const devToolsShown = aboutShown && read(devTools)
+  const update = read(availableUpdate)
+  const warns = update !== ''
   return (
     <Row key="header" align="start" gap="sm">
       {/* The title gives way when the row runs short of room; the buttons keep their size. */}
@@ -38,19 +42,20 @@ export function header(title: OrcaNode): OrcaNode {
         {title}
       </Box>
       <Box key="header-buttons" direction="row" align="center" gap="none" shrink={false}>
-        {/* Switches the pane to the component gallery and back; filled while the gallery shows. */}
+        {/* Shows the component gallery in the About page's place. The gallery has no switch of its own:
+            the About button leads back. */}
         {devToolsShown ? (
           <IconButton
             key="gallery-switch"
             icon="package"
             size="xs"
-            variant={galleryShown ? 'solid' : 'ghost'}
-            label={galleryShown ? 'Hide component gallery' : 'Show component gallery'}
-            onPress={() => set(showGallery, !galleryShown)}
+            variant="ghost"
+            label="Show component gallery"
+            onPress={openGallery}
           />
         ) : null}
         {/* Switches the panel between the sample changes and the focused worktree's, which the
-            plugin's worker reads; filled while the worktree's changes show. */}
+            plugin's worker reads; filled while the worktree's changes are the ones that show. */}
         {devToolsShown ? (
           <IconButton
             key="data-switch"
@@ -64,7 +69,7 @@ export function header(title: OrcaNode): OrcaNode {
         {/* A fixed 24x24 slot, the Refresh button's size, so the row doesn't shift when the
             spinner takes the button's place. Refresh reads the worktree's changes again while
             they show, the archived ones too while the Archived tab does, past what the worker
-            remembers of them. */}
+            remembers of them, and on the About page it checks the versions again. */}
         <Box key="refresh-slot" width={24} height={24} align="center" justify="center" shrink={false}>
           {read(refreshing) ? (
             <Spinner label="Refreshing" labelHidden />
@@ -73,9 +78,33 @@ export function header(title: OrcaNode): OrcaNode {
               icon="refresh"
               size="xs"
               label="Refresh"
-              onPress={() => refresh(sampleShown ? loadSampleChanges : loadAfresh)}
+              onPress={() => refresh(aboutShown ? checkVersions : sampleShown ? loadSampleChanges : loadAfresh)}
             />
           )}
+        </Box>
+        {/* Shows the About page and leaves it; filled while the page shows. While the plugin or its
+            timing hook is older than the latest release known, it warns, in its name and in the frame of
+            its 24x24 slot, which then takes the fill too, as the button's own would cover the frame. Orca
+            1.4.317 draws a button of the warning tone as a plain one; its docs have a later one tint the icon. */}
+        <Box
+          key="about-slot"
+          width={24}
+          height={24}
+          align="center"
+          justify="center"
+          shrink={false}
+          radius="md"
+          {...(warns ? { border: 'warning', background: aboutShown ? 'warning' : 'none' } : {})}
+        >
+          <IconButton
+            key="about-button"
+            icon="info"
+            size="xs"
+            variant={aboutShown && !warns ? 'solid' : 'ghost'}
+            {...(warns ? { tone: 'warning' } : {})}
+            label={warns ? `Update available: ${update}` : 'About'}
+            onPress={switchAbout}
+          />
         </Box>
       </Box>
     </Row>

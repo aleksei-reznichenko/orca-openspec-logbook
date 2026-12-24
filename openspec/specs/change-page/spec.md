@@ -26,7 +26,7 @@ While a change's page shows, the panel's header SHALL show the change's title ro
 - **GIVEN** the page for "add-data-worker" shows, opened from the changes of the worktree "main"
 - **WHEN** the person looks at the header
 - **THEN** it shows the title row of "add-data-worker", and not "main"
-- **AND** the Refresh button is still at the end of the header
+- **AND** the header's buttons, Refresh and About, are still at its end
 
 #### Scenario: Leaving the page
 - **GIVEN** the page for "add-data-worker" shows, opened from the changes of the worktree "main"
@@ -57,7 +57,7 @@ A change's page SHALL show a title row at the start of the header: a back button
 - **WHEN** its page shows
 - **THEN** the name is shortened with an ellipsis on a single line
 - **AND** the badge shows in full right after it
-- **AND** the Refresh button shows in full at the end of the same line
+- **AND** the header's buttons show in full at the end of the same line
 
 #### Scenario: A change without artifacts
 - **GIVEN** a change without artifacts, whose title row ends with the groups button (see "Expanding the change's groups")

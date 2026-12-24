@@ -31,8 +31,16 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**", "!node:*", "!node:*/*", "!orca/worker", "!./openspec-reader", "!./shared/openspec"],
-                    "message": "src/worker.ts imports node:*, orca/worker, ./openspec-reader and ./shared/openspec."
+                    "group": [
+                      "**",
+                      "!node:*",
+                      "!node:*/*",
+                      "!orca/worker",
+                      "!./installer",
+                      "!./openspec-reader",
+                      "!./shared/openspec"
+                    ],
+                    "message": "src/worker.ts imports node:*, orca/worker, ./installer, ./openspec-reader and ./shared/openspec."
                   }
                 ]
               }
@@ -317,6 +325,26 @@
                   {
                     "group": ["**", "!./**", "!node:*", "!node:*/*", "!../shared/openspec"],
                     "message": "The worker's reader imports its own files, node:* and ../shared/openspec."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/installer/**", "!**/*.test.ts", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!./**", "!node:*", "!node:*/*", "!../shared/openspec"],
+                    "message": "The worker's installer imports its own files, node:* and ../shared/openspec."
                   }
                 ]
               }

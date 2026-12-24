@@ -17,6 +17,7 @@ import {
   showPage,
   staleTimes,
 } from '../entities/change'
+import { checkVersions, outcomes, pluginVersion } from '../entities/release'
 
 /**
  * The key (see `changeKey`) of the change whose page shows in place of the list, or '' while none
@@ -101,8 +102,71 @@ export const activeView = derived(
   (): ActiveView => read(activeChoice) ?? (read(panelData).changes.some(hasTasksLeft) ? 'todo' : 'all')
 )
 
-/** Whether the pane shows the component gallery in place of the list or a change's page. */
+/** Whether the pane shows the component gallery in place of the list, a change's page or the About page. */
 export const showGallery = atom(false)
+
+/**
+ * Whether the pane shows the About page in place of the list, a change's page or the gallery. It lasts for
+ * this panel run alone, as the gallery does, so a panel shown again opens on what was under the page; but
+ * see `resumeAbout`. It has a key, by which Orca keeps it through a save under `pnpm run dev`.
+ */
+export const showAbout = atom('showAbout', false)
+
+/**
+ * The version of the plugin that ran as the About page opened, while the page shows, or ''. It is kept across
+ * panel runs, for the one that an update of the plugin starts under the open page (see `resumeAbout`). It is
+ * noted as the page opens, not as the update starts, since Orca writes such a note a moment after it changes,
+ * and the update may end the run before that.
+ */
+const aboutVersion = atom('aboutVersion', '', { persist: 'plugin' })
+
+/** Shows the About page, in place of the gallery too, with nothing said yet of what was pressed on it before. */
+function openAbout(): void {
+  set(showGallery, false)
+  set(showAbout, true)
+  set(aboutVersion, read(pluginVersion))
+  set(outcomes, {})
+}
+
+/** Leaves the About page, for what was under it. */
+function closeAbout(): void {
+  set(showAbout, false)
+  set(aboutVersion, '')
+}
+
+/** The (i) button's press: shows the About page, which checks for a new release, or leaves it. */
+export function switchAbout(): void {
+  if (read(showAbout)) closeAbout()
+  else {
+    openAbout()
+    void checkVersions()
+  }
+}
+
+/**
+ * What the About page needs once the worker has said that version `version` of the plugin runs. Where another
+ * version ran as the page opened (see `aboutVersion`), the plugin was updated under the page, which ended that
+ * run of the panel: the page opens again, on the new version. Where the same one did, the panel was only hidden,
+ * and the note goes. While the page shows, or with no note, nothing changes.
+ *
+ * Returns whether it opened the page, whose check is then due.
+ */
+export function resumeAbout(version: string): boolean {
+  const noted = read(aboutVersion)
+  if (read(showAbout) || noted === '') return false
+  if (noted === version) {
+    set(aboutVersion, '')
+    return false
+  }
+  openAbout()
+  return true
+}
+
+/** The gallery switch's press: shows the component gallery in place of the About page, which leads out of it. */
+export function openGallery(): void {
+  closeAbout()
+  set(showGallery, true)
+}
 
 /**
  * Reads the focused worktree's changes: its archived ones while the Archived tab shows, and its
@@ -162,9 +226,9 @@ export function back(): void {
 }
 
 /**
- * The data switch's press: shows the other changes, with the page left open for them, if any (see
- * `shownPage`). Toward the worktree's changes, it reads them at once; toward the sample changes, it
- * puts those back and drops any read still running.
+ * The data switch's press, on the About page, which stays: under it, shows the other changes, with the page
+ * left open for them, if any (see `shownPage`). Toward the worktree's changes, it reads them at once; toward
+ * the sample changes, it puts those back and drops any read still running.
  */
 export function switchData(): void {
   forgetWorktree()

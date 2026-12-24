@@ -304,10 +304,10 @@ test('starts the title row with a 24px "×" back button, the name right after it
     0,
     'no divider'
   )
-  const gallerySwitch = view.find({ testId: 'gallery-switch' })
+  const about = view.find({ testId: 'about-button' })
   assert.deepEqual(
     [back?.props.size, back?.props.variant],
-    [gallerySwitch?.props.size, gallerySwitch?.props.variant],
+    [about?.props.size, about?.props.variant],
     "as the header's buttons"
   )
   // The title row is no part of what scrolls: it stays put above the page's body.

@@ -1,7 +1,9 @@
 import { read, set } from 'orca'
 import type { MockHost, MountOptions, PanelModule, TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mockHost, mount } from 'orca/testing'
+import { switchData } from '../app/navigation'
 import { changeKey, hasTasksLeft, panelData, sampleChanges } from '../entities/change'
+import type { KnownVersions } from '../entities/release'
 import * as panel from '../panel'
 import type { Change } from '../shared/openspec'
 
@@ -10,8 +12,9 @@ import type { Change } from '../shared/openspec'
 /**
  * Mounts the panel as `pnpm run dev` loads it, with its developer tools (see `devTools`), as these
  * tests stand for it: they show from the start, and a worker that doesn't answer `openspec.mode` leaves
- * them so. Without a host of the test's own, the worker answers that request alone. `persisted.plugin`
- * may still say otherwise. Mount with `orca/testing`'s own `mount` for a panel that waits for the answer.
+ * them so. Without a host of the test's own, the worker answers that request alone. It starts with a
+ * check for a new release just made, which found nothing (see `knownVersions`), so no heartbeat makes one.
+ * `persisted.plugin` may still say otherwise. Mount with `orca/testing`'s own `mount` for a panel that waits for the answer.
  */
 export function mountPanel(options: MountOptions = {}): Promise<TestPanel> {
   return mountModule(panel, options)
@@ -19,7 +22,8 @@ export function mountPanel(options: MountOptions = {}): Promise<TestPanel> {
 
 /** Mounts `module`, the panel's or one that wraps it, as `mountPanel` says. */
 function mountModule(module: PanelModule, options: MountOptions): Promise<TestPanel> {
-  const plugin = { devTools: true, ...options.persisted?.plugin }
+  const versions: KnownVersions = { askedAt: Date.now(), latest: '', failed: false, installed: null }
+  const plugin = { devTools: true, versions, ...options.persisted?.plugin }
   const host = options.host ?? mockHost({ requests: { 'openspec.mode': { dev: true } } })
   return mount(module, { ...options, host, persisted: { ...options.persisted, plugin } })
 }
@@ -50,13 +54,20 @@ export async function mountCounting(options: MountOptions = {}): Promise<{ view:
 }
 
 /**
- * The requests for changes, their archive or their time that the panel sent the worker, in order: all
- * but `openspec.mode`, which each panel run sends (see `learnMode`).
+ * The requests for changes, their archive or their time that the panel sent the worker, in order: all but
+ * `openspec.mode`, which each panel run sends (see `learnMode`), and the About page's (see `aboutRequests`).
  */
 export function changeRequests(host: MockHost): { name: string; input?: unknown }[] {
   return (host.callsOf('plugin.request') as { name: string; input?: unknown }[]).filter(
-    (call) => call.name !== 'openspec.mode'
+    (call) => !['openspec.mode', 'openspec.versions', 'openspec.install'].includes(call.name)
   )
+}
+
+/** The About page's requests that the panel sent the worker, in order: 'versions', or 'install hook' and the like. */
+export function aboutRequests(host: MockHost): string[] {
+  return (host.callsOf('plugin.request') as { name: string; input?: unknown }[])
+    .filter((call) => ['openspec.versions', 'openspec.install'].includes(call.name))
+    .map((call) => [call.name.slice('openspec.'.length), call.input].filter(Boolean).join(' '))
 }
 
 /** Mounts the panel (see `mountPanel`) and replaces its changes, and its archived ones, as a reload would. */
@@ -208,6 +219,32 @@ export async function readDashboard(view: TestPanel, key: string) {
   const shown = text(view, 'change-page-dashboard')
   await view.press({ testId: 'change-page-back' })
   return shown
+}
+
+// The About page, and the developer tools it alone has.
+
+/** Opens the About page, or leaves it for what is under it. */
+export const pressAbout = (view: TestPanel) => view.press({ testId: 'about-button' })
+
+/** Shows the component gallery, from the About page's switch, whatever shows. */
+export async function openGallery(view: TestPanel) {
+  await pressAbout(view)
+  await view.press({ testId: 'gallery-switch' })
+}
+
+/** Leaves the component gallery through the About page, for what is under both. */
+export async function closeGallery(view: TestPanel) {
+  await pressAbout(view)
+  await pressAbout(view)
+}
+
+/**
+ * Switches between the sample changes and the worktree's as a press on the data switch does, without the
+ * About page around it, so what is under that page shows while the switch's reads still run.
+ */
+export function pressDataSwitch(view: TestPanel): Promise<void> {
+  switchData()
+  return view.settled()
 }
 
 // The empty state in the list's place.

@@ -1,6 +1,14 @@
 import { env } from 'node:process'
 import { localDate } from '../entities/change'
-import type { ArtifactStatus, Change, Task, TaskGroup } from '../shared/openspec'
+import type {
+  ArtifactStatus,
+  Change,
+  HookState,
+  PluginOrigin,
+  Task,
+  TaskGroup,
+  VersionsAnswer,
+} from '../shared/openspec'
 
 // Changes for tests, as the worker would read them.
 
@@ -95,3 +103,33 @@ export const sixArchived = () =>
   ['2026-12-17-f', '2026-12-16-d', '2026-12-16-e', '2026-12-15-b', '2026-12-15-c', '2026-12-14-a'].map((name) =>
     archived(name, [group('1. Work', task('1.1', true))])
   )
+
+// Versions, as the worker would find them (see src/installer/).
+
+/** The hook, installed at `version` and turned on. */
+export const hookAt = (version: string): HookState => ({ kind: 'installed', version })
+
+/**
+ * The worker's answer to `openspec.versions`: `latest`, the latest release, or null for a failed check, the
+ * plugin installed from its Git URL and the hook at 0.5.0 unless given, with the commands each state has.
+ */
+export function versions(
+  latest: string | null,
+  { origin = 'git', hook = hookAt('0.5.0') }: { origin?: PluginOrigin; hook?: HookState } = {}
+): VersionsAnswer {
+  const install = ['claude plugin install openspec-timing --marketplace arigalil/orca-openspec-logbook']
+  const update = [
+    'claude plugin marketplace update openspec-logbook',
+    'claude plugin update openspec-timing@openspec-logbook --scope user',
+  ]
+  const byState = { installed: update, missing: install, 'no-claude': install, off: [], unknown: [] }
+  return {
+    origin,
+    hook,
+    commands: {
+      plugin: origin === 'git' ? ['orca plugin update arigalil.openspec-logbook'] : [],
+      hook: byState[hook.kind],
+    },
+    latest,
+  }
+}

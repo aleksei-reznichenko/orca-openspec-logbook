@@ -4,10 +4,15 @@ export type {
   ArchiveAnswer,
   ChangesAnswer,
   ForWorkspace,
+  HookState,
+  InstallAnswer,
+  Installable,
   ListInput,
   ModeAnswer,
+  PluginOrigin,
   TimingAnswer,
   Unchanged,
+  VersionsAnswer,
 } from './protocol'
 export type { PricedRow, Rate } from './rates'
 export { costOf, rates } from './rates'

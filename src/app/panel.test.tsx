@@ -9,15 +9,19 @@ import type { ArchiveAnswer, Change, ChangesAnswer, ForWorkspace, ListInput, Unc
 import {
   boxes,
   changeRequests,
+  closeGallery,
   deferred,
   detailsShown,
   done,
   mountCounting,
   mountPanel,
+  openGallery,
   openGroups,
   openPage,
   pageTitle,
+  pressAbout,
   pressChevron,
+  pressDataSwitch,
   pressDetails,
   sampleTodo,
   scopeMemory,
@@ -116,12 +120,18 @@ test('pins the header, with the title row in it, and the tabs and the dashboard 
   await view.unmount()
 })
 
-test('puts a Refresh button at the end of the header row', async () => {
+test('puts a Refresh button at the end of the header row, and right after it an About button', async () => {
   const view = await mountPanel()
   const button = view.find({ role: 'button', label: 'Refresh' })
   assert.ok(button, 'a button labeled Refresh is drawn')
   assert.equal(button.props.size, 'xs')
-  assert.ok(endsHeaderRow(view.tree(), isRefreshButton), 'the button ends the header row')
+  assert.ok(endsHeaderRow(view.tree(), isRefreshButton), 'the button is among the buttons that end the header row')
+  assert.deepEqual(headerButtons(view).slice(-2), ['refresh-slot', 'about-slot'])
+  const about = view.find({ testId: 'about-button' })
+  assert.deepEqual(
+    [about?.type, about?.label, about?.props.icon, about?.props.size, about?.props.variant, about?.props.tone],
+    ['IconButton', 'About', 'info', 'xs', 'ghost', undefined]
+  )
 
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
@@ -199,7 +209,7 @@ test('shows loaded changes as rows', async () => {
   await view.unmount()
 })
 
-test('switches the pane between the changes and the component gallery from the header', async () => {
+test('shows the component gallery from its switch on the About page, and leaves it through that page', async () => {
   const view = await mountPanel()
   const switchButton = () => view.find({ testId: 'gallery-switch' })
   const buttonLabels = () =>
@@ -208,29 +218,31 @@ test('switches the pane between the changes and the component gallery from the h
       .filter((button) => button.path.includes('/header-buttons/'))
       .map((button) => button.label)
   assert.ok(view.find({ testId: 'active-body' }), 'the changes show first')
-  assert.equal(view.find({ testId: 'gallery' }), null, 'without the gallery')
+  assert.deepEqual([view.find({ testId: 'gallery' }), buttonLabels()], [null, ['Refresh', 'About']])
+
+  await pressAbout(view)
   assert.deepEqual(
-    [switchButton()?.type, switchButton()?.props.icon, switchButton()?.props.size],
-    ['IconButton', 'package', 'xs']
+    [switchButton()?.type, switchButton()?.props.icon, switchButton()?.props.size, switchButton()?.props.variant],
+    ['IconButton', 'package', 'xs', 'ghost']
   )
   assert.deepEqual(
     buttonLabels(),
-    ['Show component gallery', "Show this worktree's changes", 'Refresh'],
-    'the switches come before Refresh'
+    ['Show component gallery', "Show this worktree's changes", 'Refresh', 'About'],
+    'the switches come before Refresh, and About ends the row'
   )
-  assert.ok(endsHeaderRow(view.tree(), isRefreshButton), 'Refresh still ends the header row')
 
   await view.press({ testId: 'gallery-switch' })
   assert.ok(view.find({ testId: 'gallery' }), 'the gallery shows')
-  assert.equal(view.find({ testId: 'active-body' }), null, 'in place of the changes')
+  assert.deepEqual([view.find({ testId: 'active-body' }), view.find({ testId: 'about-body' })], [null, null])
   assert.equal(view.find({ testId: 'gallery-body' })?.props.scroll, 'y', 'it scrolls below the header')
-  assert.equal(switchButton()?.label, 'Hide component gallery')
-  assert.equal(switchButton()?.props.variant, 'solid', 'the switch is filled while the gallery shows')
+  assert.deepEqual(buttonLabels(), ['Refresh', 'About'], 'the switches are on the About page alone')
 
-  await view.press({ testId: 'gallery-switch' })
+  // The About button leads back to the About page, and from there to the changes.
+  await pressAbout(view)
+  assert.deepEqual([view.find({ testId: 'gallery' }), Boolean(view.find({ testId: 'about-body' }))], [null, true])
+  await pressAbout(view)
   assert.ok(view.find({ testId: 'active-body' }), 'the changes come back')
   assert.equal(view.find({ testId: 'gallery' }), null)
-  assert.equal(switchButton()?.props.variant, 'ghost')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -241,13 +253,13 @@ test("draws the component gallery over a change's page and back", async () => {
   set(panelData, { changes: [summary('add-view-switcher', 2, 8)], archive: [] })
   await view.settled()
 
-  // Hiding the gallery returns to the page it was drawn over.
+  // Leaving the gallery returns to the page it was drawn over.
   await view.press({ testId: 'changes-open-add-view-switcher' })
   assert.ok(view.find({ testId: 'change-page-title' }), 'the page shows')
-  await view.press({ testId: 'gallery-switch' })
+  await openGallery(view)
   assert.ok(view.find({ testId: 'gallery' }), 'the gallery shows')
   assert.equal(view.find({ testId: 'change-page-title' }), null, 'over the page')
-  await view.press({ testId: 'gallery-switch' })
+  await closeGallery(view)
   assert.equal(view.find({ testId: 'gallery' }), null)
   assert.equal(pageTitle(view), 'add-view-switcher Active', 'back on the page')
   assert.deepEqual(view.errors, [])
@@ -337,9 +349,9 @@ test('names the focused worktree in the header while its changes show, above the
   assert.deepEqual([title(), pageTitle(view)], [null, 'add-view-switcher Active'])
   await view.press({ testId: 'change-page-back' })
   assert.equal(nameText(), 'main')
-  await view.press({ testId: 'gallery-switch' })
+  await openGallery(view)
   assert.equal(title(), null)
-  await view.press({ testId: 'gallery-switch' })
+  await closeGallery(view)
   assert.equal(nameText(), 'main')
 
   // With no workspace focused, the title row goes.
@@ -365,7 +377,7 @@ test('remembers choices for the focused worktree by its id, following each conte
   assert.equal(read(shownScope), '', 'no worktree focused')
   // The sample changes have a scope of their own, whatever worktree is focused.
   await view.emit('workspace.changed', workspace('main'))
-  await view.press({ testId: 'data-switch' })
+  await pressDataSwitch(view)
   assert.equal(read(shownScope), 'sample')
   assert.deepEqual(view.errors, [])
   await view.unmount()
@@ -428,35 +440,44 @@ function dataSwitch(view: TestPanel) {
 const offersWorktree = ['database', 'xs', 'ghost', "Show this worktree's changes", undefined]
 const offersSample = ['database', 'xs', 'solid', 'Show sample changes', undefined]
 
-test('puts the data switch right before Refresh, or before the spinner that takes its place', async () => {
+test('puts the data switch on the About page alone, right before Refresh, or before the spinner that takes its place', async () => {
   const view = await mountPanel()
-  assert.deepEqual(headerButtons(view), ['gallery-switch', 'data-switch', 'refresh-slot'])
+  assert.deepEqual(headerButtons(view), ['refresh-slot', 'about-slot'], 'not over the tabs')
+  await pressAbout(view)
+  const onAbout = ['gallery-switch', 'data-switch', 'refresh-slot', 'about-slot']
+  assert.deepEqual(headerButtons(view), onAbout)
   assert.ok(endsHeaderRow(view.tree(), isRefreshButton))
   set(refreshing, true)
   await view.settled()
-  assert.deepEqual(headerButtons(view), ['gallery-switch', 'data-switch', 'refresh-slot'])
+  assert.deepEqual(headerButtons(view), onAbout)
   assert.ok(endsHeaderRow(view.tree(), isSpinner))
+  await pressAbout(view)
+  assert.deepEqual(headerButtons(view), ['refresh-slot', 'about-slot'], 'gone with the page')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
 })
 
-test("switches the Changes view between the sample changes and the worktree's, filling the switch while the worktree's show", async () => {
+test("switches between the sample changes and the worktree's from the About page, which stays, filling the switch while the worktree's are the ones that show", async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
   const view = await mountPanel({ host })
-  const samples = sampleTodo
 
   // First show: the sample changes, and a ghost switch offering the worktree's.
-  assert.deepEqual([listed(view), dataSwitch(view), requests(view)], [samples, offersWorktree, []])
+  assert.deepEqual([listed(view), requests(view)], [sampleTodo, []])
+  await pressAbout(view)
+  assert.deepEqual(dataSwitch(view), offersWorktree)
   await view.press({ testId: 'data-switch' })
-  assert.deepEqual(
-    [listed(view), dataSwitch(view), requests(view)],
-    [['show-actual-changes'], offersSample, ['openspec.changes']]
-  )
+  assert.deepEqual([dataSwitch(view), requests(view)], [offersSample, ['openspec.changes']])
+  assert.ok(view.find({ testId: 'about-body' }), 'the page stays')
   assert.equal(view.persisted.plugin.dataSource, 'worktree', 'the choice is kept')
+  await pressAbout(view)
+  assert.deepEqual(listed(view), ['show-actual-changes'], 'under the page')
   // Back: the sample changes again, without asking the worker.
+  await pressAbout(view)
   await view.press({ testId: 'data-switch' })
-  assert.deepEqual([listed(view), dataSwitch(view), requests(view)], [samples, offersWorktree, ['openspec.changes']])
+  assert.deepEqual([dataSwitch(view), requests(view)], [offersWorktree, ['openspec.changes']])
+  await pressAbout(view)
+  assert.deepEqual(listed(view), sampleTodo)
   assert.equal(view.persisted.plugin.dataSource, 'sample')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
@@ -467,16 +488,13 @@ test('opens on the changes the person chose last, across panel runs', async () =
   // After a restart, on the worktree's changes: they are read at once.
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
   const view = await mountPanel({ host, persisted: { plugin: { dataSource: 'worktree' } } })
-  assert.deepEqual(
-    [listed(view), dataSwitch(view), requests(view)],
-    [['show-actual-changes'], offersSample, ['openspec.changes']]
-  )
+  assert.deepEqual([listed(view), requests(view)], [['show-actual-changes'], ['openspec.changes']])
   // Switched back to the sample changes, the next run opens on them.
-  await view.press({ testId: 'data-switch' })
+  await pressDataSwitch(view)
   const kept = view.persisted.plugin
   await view.unmount()
   const again = await mountPanel({ host: mockHost(), persisted: { plugin: kept } })
-  assert.deepEqual([listed(again), dataSwitch(again), requests(again)], [sampleTodo, offersWorktree, []])
+  assert.deepEqual([listed(again), requests(again)], [sampleTodo, []])
   await again.unmount()
 })
 
@@ -486,11 +504,21 @@ function headerButtons(view: TestPanel) {
   return (box?.children ?? []).map((child) => (typeof child === 'object' && child !== null ? child.key : child))
 }
 
+/** Whether the header has the developer tools: the switches it has on the About page, which it opens and leaves. */
+async function toolsShown(view: TestPanel): Promise<unknown[]> {
+  await pressAbout(view)
+  const buttons = headerButtons(view)
+  await pressAbout(view)
+  return buttons.slice(0, buttons.indexOf('refresh-slot'))
+}
+
+const bothTools = ['gallery-switch', 'data-switch']
+
 test('draws the gallery and data switches while the worker says `pnpm run dev` runs, asking on each run', async () => {
   const view = await mount(panel, { host: mockHost({ requests: { 'openspec.mode': { dev: true } } }) })
   await view.settled()
-  assert.deepEqual(headerButtons(view), ['gallery-switch', 'data-switch', 'refresh-slot'])
   assert.deepEqual([listed(view), allRequests(view)], [sampleTodo, ['openspec.mode']], 'on the sample changes')
+  assert.deepEqual(await toolsShown(view), bothTools)
   // The next run, once `pnpm run dev` ended: the switches go, and the worktree's changes show.
   const kept = view.persisted.plugin
   await view.unmount()
@@ -500,9 +528,10 @@ test('draws the gallery and data switches while the worker says `pnpm run dev` r
   const again = await mount(panel, { host, persisted: { plugin: kept } })
   await again.settled()
   assert.deepEqual(
-    [headerButtons(again), listed(again), allRequests(again)],
-    [['refresh-slot'], ['show-actual-changes'], ['openspec.mode', 'openspec.changes']]
+    [listed(again), allRequests(again)],
+    [['show-actual-changes'], ['openspec.mode', 'openspec.changes']]
   )
+  assert.deepEqual(await toolsShown(again), [])
   assert.deepEqual([again.persisted.plugin.devTools, again.persisted.plugin.dataSource], [false, 'worktree'])
   await done(again)
 })
@@ -513,10 +542,8 @@ test("without `pnpm run dev`, hides the switches and shows the worktree's change
   })
   const view = await mount(panel, { host })
   await view.settled()
-  assert.deepEqual(
-    [headerButtons(view), listed(view), allRequests(view)],
-    [['refresh-slot'], ['show-actual-changes'], ['openspec.mode', 'openspec.changes']]
-  )
+  assert.deepEqual([listed(view), allRequests(view)], [['show-actual-changes'], ['openspec.mode', 'openspec.changes']])
+  assert.deepEqual(await toolsShown(view), [])
   assert.equal(view.persisted.plugin.dataSource, 'worktree', 'kept')
   await done(view)
 })
@@ -527,16 +554,19 @@ test('draws or hides the switches within five heartbeats of `pnpm run dev` start
     const host = mockHost({ requests: { 'openspec.mode': () => ({ dev }) } })
     const view = await mount(panel, { host, persisted: { plugin: { dataSource: 'sample' } } })
     await view.settled()
+    // The page that has them, open all along.
+    await pressAbout(view)
+    const without = ['refresh-slot', 'about-slot']
     const asked = () => allRequests(view).filter((name) => name === 'openspec.mode').length
-    assert.deepEqual([headerButtons(view), asked()], [['refresh-slot'], 1])
+    assert.deepEqual([headerButtons(view), asked()], [without, 1])
     // Started: the switches show at the fifth heartbeat, not before.
     dev = true
     beat(4)
     await view.settled()
-    assert.deepEqual([headerButtons(view), asked()], [['refresh-slot'], 1])
+    assert.deepEqual([headerButtons(view), asked()], [without, 1])
     beat()
     await view.settled()
-    assert.deepEqual([headerButtons(view), asked()], [['gallery-switch', 'data-switch', 'refresh-slot'], 2])
+    assert.deepEqual([headerButtons(view), asked()], [[...bothTools, ...without], 2])
     // Hidden, the panel asks nothing; shown again, it goes on counting.
     await view.setVisible(false)
     beat(10)
@@ -546,24 +576,22 @@ test('draws or hides the switches within five heartbeats of `pnpm run dev` start
     dev = false
     beat(5)
     await view.settled()
-    assert.deepEqual([headerButtons(view), asked()], [['refresh-slot'], 3])
+    assert.deepEqual([headerButtons(view), asked()], [without, 3])
     await done(view)
   })
 })
 
-test("keeps the last answer's header when the worker can't say", async () => {
+test("keeps the last answer's tools when the worker can't say", async () => {
   // Never answered: no switches, on the sample changes.
   const view = await mount(panel, { host: mockHost() })
   await view.settled()
-  assert.deepEqual(
-    [headerButtons(view), listed(view), allRequests(view)],
-    [['refresh-slot'], sampleTodo, ['openspec.mode']]
-  )
+  assert.deepEqual([listed(view), allRequests(view)], [sampleTodo, ['openspec.mode']])
+  assert.deepEqual(await toolsShown(view), [])
   await view.unmount()
   // Answered on an earlier run: its switches.
   const again = await mount(panel, { host: mockHost(), persisted: { plugin: { devTools: true } } })
   await again.settled()
-  assert.deepEqual(headerButtons(again), ['gallery-switch', 'data-switch', 'refresh-slot'])
+  assert.deepEqual(await toolsShown(again), bothTools)
   await done(again)
 })
 
@@ -573,7 +601,7 @@ test("keeps each set of changes' page through the data switch, showing the other
   await view.emit('workspace.changed', workspace('main'))
   const title = () => pageTitle(view)
   const pressSwitch = async () => {
-    await view.press({ testId: 'data-switch' })
+    await pressDataSwitch(view)
     await view.settled()
   }
   await view.press({ testId: 'changes-open-add-data-worker' })
@@ -594,24 +622,26 @@ test("keeps each set of changes' page through the data switch, showing the other
   await view.unmount()
 })
 
-test("shows the plugin's name only as the sample project's: nowhere on the worktree's changes, a change's page or the component gallery", async () => {
+test("shows the plugin's name only on the About page and as the sample project's: nowhere on the worktree's changes, a change's page or the component gallery", async () => {
   const host = mockHost({ requests: { 'openspec.changes': changesAnswer('show-actual-changes') } })
   const view = await mountPanel({ host })
   await view.emit('workspace.changed', workspace('main'))
   /** How often the name is drawn, in any text, name or tooltip. */
   const names = () => JSON.stringify(view.tree()).split('OpenSpec Logbook').length - 1
   assert.equal(names(), 1, 'over the sample changes, once')
-  // Each view, as [what only it draws, the press that leads to it from the one before].
-  const views = [
-    ['changes-row-show-actual-changes', 'data-switch'],
-    ['change-page-title', 'changes-open-show-actual-changes'],
-    ['gallery', 'gallery-switch'],
-  ] as const
-  for (const [shown, press] of views) {
-    await view.press({ testId: press })
+  /** Checks that `shown`, which only one view draws, shows, and the name nowhere. */
+  const nameless = (shown: string) => {
     assert.ok(view.find({ testId: shown }), shown)
     assert.equal(names(), 0, shown)
   }
+  await pressDataSwitch(view)
+  nameless('changes-row-show-actual-changes')
+  await view.press({ testId: 'changes-open-show-actual-changes' })
+  nameless('change-page-title')
+  await openGallery(view)
+  nameless('gallery')
+  await pressAbout(view)
+  assert.equal(names(), 1, 'on the About page, once')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -632,7 +662,7 @@ test("holds the header's buttons alone where there is no title, in the place the
 
   // Until Orca names the focused workspace.
   const alone = header()
-  assert.deepEqual([alone.title, alone.buttons], [[], ['gallery-switch', 'data-switch', 'refresh-slot']])
+  assert.deepEqual([alone.title, alone.buttons], [[], ['refresh-slot', 'about-slot']])
   assert.ok(endsHeaderRow(view.tree(), isRefreshButton))
   assert.deepEqual(rootKeys(view), ['header', 'tabs', 'changes-dashboard', 'active-body'])
 
@@ -641,7 +671,7 @@ test("holds the header's buttons alone where there is no title, in the place the
   assert.deepEqual(header(), { ...alone, title: ['worktree-title'] })
 
   // The gallery has no title, and comes right under the header.
-  await view.press({ testId: 'gallery-switch' })
+  await openGallery(view)
   assert.deepEqual([header(), rootKeys(view)], [alone, ['header', 'gallery-body']])
   assert.ok(endsHeaderRow(view.tree(), isRefreshButton))
   assert.deepEqual(view.errors, [])
@@ -673,7 +703,7 @@ test('names the sample project over the sample changes, in the header above the 
   await view.press({ testId: 'change-page-back' })
 
   // The worktree's changes: the worktree's name alone.
-  await view.press({ testId: 'data-switch' })
+  await pressDataSwitch(view)
   assert.deepEqual(marked(), ['show-actual-changes', 'md', true, rows])
   assert.equal(view.find({ text: /OpenSpec Logbook/ }), null)
   assert.deepEqual(view.errors, [])
@@ -698,11 +728,11 @@ test('notes when the sample changes were loaded under their title: as the panel 
     assert.deepEqual([last(), changeRequests(view.host).length], ['loaded 12:01', 0])
     // The worktree's changes say when they were synced; switching back loads the sample ones again.
     beat(60)
-    await view.press({ testId: 'data-switch' })
+    await pressDataSwitch(view)
     await view.settled()
     assert.equal(last(), 'synced 12:02')
     beat(60)
-    await view.press({ testId: 'data-switch' })
+    await pressDataSwitch(view)
     await view.settled()
     assert.equal(last(), 'loaded 12:03')
     await done(view)
@@ -713,7 +743,7 @@ test('reads the worktree\'s changes at once on a switch, with "Reading changes" 
   const answer = deferred<ChangesAnswer>()
   const host = mockHost({ requests: { 'openspec.changes': () => answer.promise } })
   const view = await mountPanel({ host })
-  const pressing = view.press({ testId: 'data-switch' })
+  const pressing = pressDataSwitch(view)
   await drawn()
   assert.deepEqual([spinners(view), requests(view)], [['Reading changes'], ['openspec.changes']])
   assert.ok(view.find({ type: 'Spinner' })?.path.includes('/active-body/'), 'in the body, in place of the list')
@@ -1058,11 +1088,11 @@ test("keeps each worktree's choices apart, by its id, and the sample changes' ap
 
   // The sample changes' choices are their own: hiding the sample "add-data-worker"'s details leaves the
   // worktree's change of that name, its current change, showing them.
-  await view.press({ testId: 'data-switch' })
+  await pressDataSwitch(view)
   assert.equal(detailsShown(view, 'add-data-worker'), true)
   await pressDetails(view, 'add-data-worker')
   assert.equal(detailsShown(view, 'add-data-worker'), false)
-  await view.press({ testId: 'data-switch' })
+  await pressDataSwitch(view)
   await view.settled()
   assert.equal(detailsShown(view, 'add-data-worker'), true, "the worktree's")
   assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'with its group as the person left it')
@@ -1358,7 +1388,7 @@ test("sums up a worktree's list under the tabs once a read of it works", async (
   const refreshPanel = () => view.press({ role: 'button', label: 'Refresh' })
   assert.deepEqual(
     await around(
-      () => view.press({ testId: 'data-switch' }),
+      () => pressDataSwitch(view),
       () => changes.fail(0, denied)
     ),
     [null, null],
@@ -1466,7 +1496,7 @@ test("shows the worktree's archived changes in place of the sample ones after a 
   assert.deepEqual([bodyLines(view), requests(view)], [samples, []], 'nothing read for the sample changes')
 
   // The archive's answer first: its changes don't wait for the active ones.
-  const switching = view.press({ testId: 'data-switch' })
+  const switching = pressDataSwitch(view)
   await drawn()
   assert.deepEqual(
     [bodyLines(view), requests(view)],
@@ -1481,9 +1511,9 @@ test("shows the worktree's archived changes in place of the sample ones after a 
 
   // The sample changes again, then the worktree's with the active changes' answer first: it says
   // nothing about the archive, which starts over too.
-  await view.press({ testId: 'data-switch' })
+  await pressDataSwitch(view)
   assert.deepEqual([bodyLines(view), requests(view).length], [samples, 2])
-  const back = view.press({ testId: 'data-switch' })
+  const back = pressDataSwitch(view)
   await drawn()
   changes.land(1, changesAnswer('add-data-worker'))
   await redrawn(view)
@@ -1553,7 +1583,7 @@ test('drops late reads also when no new ones follow them', async () => {
   // Both lists are being read again when the person switches to the sample changes.
   const reloading = view.press({ role: 'button', label: 'Refresh' })
   await drawn()
-  const switching = view.press({ testId: 'data-switch' })
+  const switching = pressDataSwitch(view)
   await drawn()
   changes.land(2, changesAnswer('late-change'))
   archive.land(2, archiveAnswer(['2026-12-17-late']))
@@ -1672,7 +1702,7 @@ test('shows what it knows of the archive alone when the first read of the active
     [(n) => archive.land(n, archiveAnswer([])), 'Changes you archive will show up here.'],
   ]
   for (const [n, [answer, shown]] of cases.entries()) {
-    const switching = view.press({ testId: 'data-switch' })
+    const switching = pressDataSwitch(view)
     await drawn()
     changes.fail(n, denied)
     await redrawn(view)
@@ -1680,7 +1710,7 @@ test('shows what it knows of the archive alone when the first read of the active
     answer(n)
     await switching
     assert.deepEqual(bodyLines(view), [shown])
-    await view.press({ testId: 'data-switch' })
+    await pressDataSwitch(view)
   }
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
@@ -1810,8 +1840,8 @@ test('reads nothing from the worktree while the sample changes show', async () =
     await view.settled()
     assert.deepEqual(requests(view), [])
     // Nor after a switch to the worktree's changes and back.
-    await view.press({ testId: 'data-switch' })
-    await view.press({ testId: 'data-switch' })
+    await pressDataSwitch(view)
+    await pressDataSwitch(view)
     beat(12)
     await view.settled()
     assert.equal(requests(view).length, 1)
@@ -2100,8 +2130,8 @@ test('names the list it holds in every read after the first, and none after a fo
     await view.settled()
     assert.deepEqual(asked(), held())
     // The sample changes take the lists' place, so the reads after them start over too.
-    await view.press({ testId: 'data-switch' })
-    await view.press({ testId: 'data-switch' })
+    await pressDataSwitch(view)
+    await pressDataSwitch(view)
     await view.settled()
     assert.deepEqual(asked(), none, 'after a data switch')
     assert.deepEqual(view.errors, [])
@@ -2160,8 +2190,8 @@ test('asks the worker to read afresh from Refresh alone, for each list Refresh r
     await view.emit('workspace.changed', workspace('main'))
     await view.settled()
     assert.deepEqual(asked(), none, 'a focus change')
-    await view.press({ testId: 'data-switch' })
-    await view.press({ testId: 'data-switch' })
+    await pressDataSwitch(view)
+    await pressDataSwitch(view)
     await view.settled()
     assert.deepEqual(asked(), none, 'a data switch')
     const afresh = changeRequests(view.host).filter(({ input }) => (input as ListInput | undefined)?.fresh)
@@ -2603,10 +2633,10 @@ test("keeps the sample changes' tab apart from the worktree's", async () => {
   const view = await mountPanel({ host: withArchive() })
   await view.emit('workspace.changed', workspace('main'))
   await showTab(view, 'archived')
-  await view.press({ testId: 'data-switch' })
+  await pressDataSwitch(view)
   await view.settled()
   assert.equal(currentTab(view), 'active', "no tab chosen for the worktree's changes")
-  await view.press({ testId: 'data-switch' })
+  await pressDataSwitch(view)
   assert.deepEqual([currentTab(view), bodyLines(view)], ['archived', sampleArchivedChanges.map(changeKey)])
   assert.deepEqual(view.errors, [])
   await view.unmount()
