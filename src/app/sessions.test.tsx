@@ -404,9 +404,17 @@ test('lists the earlier chats under a branch that starts collapsed, with how lon
     'sessions-end-earlier',
   ])
   await done(view)
-  // Without one, no branch.
-  const none = await mountFooter(chatsAnswer([openChat('a')]))
+  // Without one, no branch, and no divider under the open chats, nor the space after it: nothing comes next.
+  const none = await mountFooter(chatsAnswer([openChat('a'), openChat('b', { changes: ['gone'] })]))
   assert.equal(none.find({ testId: 'sessions-earlier' }), null)
+  assert.deepEqual(guide(none, 'sessions', 'chats'), [
+    12,
+    ['sessions-chat-a', 'sessions-chat-b', 'sessions-change-b-gone'],
+  ])
+  assert.deepEqual(
+    boxes(node(none, 'sessions-rows')?.children).map(({ key }) => key),
+    ['sessions-children-chats']
+  )
   await done(none)
   // Without an open one, the heading stands over Earlier alone, with no line and no divider, and hides it.
   const alone = await mountFooter(chatsAnswer([], [earlierChat('b', 3)]))

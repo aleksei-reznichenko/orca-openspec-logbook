@@ -94,7 +94,8 @@ function changeRow(chat: string, change: string, inset: number): OrcaNode[] {
  * A chat, whose row starts `inset` in: a branch of the tree, with its `mark` after its chevron, its title, shortened
  * with an ellipsis when it is too long, `end`, and `button`, if any. Its children are its changes, their marks under its own, and a line
  * that counts those left out, if any. They show until the person hides them (see `toggleChat`), and end with a divider,
- * but under the `last` chat of its branch, which ends with one itself. A chat without changes has nothing to open.
+ * but under the `last` chat of its branch, where the branch's own comes, if any. A chat without changes has nothing to
+ * open.
  *
  * Keys: `sessions-chat-<id>` for the row, `sessions-toggle-<id>` for its chevron, those of its changes (see
  * `changeRow`), `sessions-more-<id>` for the line, and `sessions-children-<id>`, `sessions-guide-<id>`,
@@ -273,8 +274,9 @@ function earlierBranch({ earlier, earlierCount }: Chats): OrcaNode[] {
  * that follows one in the trees above stands "Sessions", its heading, which starts with the button that hides all
  * that is under it and ends with how the open chats are doing (see `openStatus`). That is two branches of a tree,
  * one after the other (see `treeNode`), each ending with a divider while it is open: the heading's own, with the
- * open chats (see `openRows`), and "Earlier", where there are earlier chats (see `earlierBranch`). The footer is as
- * tall as they need, up to 40% of the panel: past that all but the heading scrolls, in a box of its own.
+ * open chats (see `openRows`), and "Earlier", where there are earlier chats (see `earlierBranch`). Where there are
+ * none, the heading's has no divider either, as nothing comes after it. The footer is as tall as they need, up to 40%
+ * of the panel: past that all but the heading scrolls, in a box of its own.
  *
  * Keys: `sessions` for the footer, `sessions-divider` and `sessions-space` for what is above the heading,
  * `sessions-heading` and `sessions-toggle` for the heading and its button, `sessions-status` for the
@@ -288,6 +290,7 @@ export function sessions(): OrcaNode[] {
   const shown = kind === undefined || kind === 'changes' ? shownChats(read(dataSource) === 'sample') : null
   if (!shown) return []
   const { open } = read(footerChoice)
+  const hasEarlier = shown.chats !== undefined && shown.chats.earlierCount > 0
   const tree = treeNode({
     key: 'sessions-heading',
     lead: {
@@ -303,7 +306,7 @@ export function sessions(): OrcaNode[] {
     children: {
       key: 'sessions-children-chats',
       guideKey: 'sessions-guide-chats',
-      end: { key: 'sessions-end-chats', spaceKey: 'sessions-end-space-chats' },
+      ...(hasEarlier ? { end: { key: 'sessions-end-chats', spaceKey: 'sessions-end-space-chats' } } : {}),
       // Without a row of its own, it still hides and shows "Earlier".
       empty: false,
       rows: ({ labelStart }) => openRows(shown, labelStart),
