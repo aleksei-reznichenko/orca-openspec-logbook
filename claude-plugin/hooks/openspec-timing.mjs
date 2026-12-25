@@ -72,7 +72,9 @@
 // last hour, and not for a stop since that left no prompt waiting and no agent at work. A file or a folder
 // that can't be read is passed over: it stays as the last run found it, for one that can read it, and
 // errors.log says so.
-// The hook never blocks Claude: it prints nothing and logs its own errors to errors.log.
+// The hook never blocks Claude, and logs its own errors to errors.log. It tells Claude one thing: how to set a
+// change's goal, which the panel shows, along with what `openspec instructions proposal` printed (GOAL). Every
+// other run prints nothing.
 // These files of its own are in openspec/.local/timing/, inside the folder where the OpenSpec CLI keeps the
 // state of one machine. An earlier version kept them in .orca/openspec-timing/: the first run that finds
 // that folder and not the new one moves it, so an update loses no open turn and no waiting events.
@@ -137,6 +139,14 @@ const AGENTS = new Set(['subagent', 'workflow', 'teammate'])
 const CLI = String.raw`\bopenspec(?:[.@][\w.^~-]+)?\s(?:\\\n|[^\n;&|])*?`
 const MAKING = new RegExp(String.raw`${CLI}\bnew\s+change\b`)
 const ABOUT = new RegExp(String.raw`${CLI}--change(?:=|\s+)["']?([a-z0-9][a-z0-9-]*)`, 'g')
+// The same for a call that asks how to write a proposal: `proposal` is a word of its own there, not a part of a
+// change's name.
+const PROPOSING = new RegExp(
+  String.raw`${CLI}\binstructions(?:[ \t]|\\\n)(?:(?:\\\n|[^\n;&|])*?(?:[ \t]|\\\n))?["']?proposal["']?(?![\w./-])`
+)
+// What Claude is told then. The README has the same words as a rule for other agents.
+const GOAL =
+  "When you write this proposal, also set `goal` in the change's `.openspec.yaml`: one sentence of at most 80 characters, in double quotes, that says what the change does, not the problem it solves. Leave a goal that still fits as it is, and update it when the proposal's scope changes."
 // In a shell command, a call that may bring commits, by Git or by GitHub's CLI, and one that makes a commit.
 const GIT = /\bg(?:it|h)\s/
 const COMMIT = /\bgit\s(?:[^\n;&|]*\s)?commit\b/
@@ -197,6 +207,11 @@ if (existsSync(changesDir) && !(process.argv.includes('--plugin') && projectRuns
     withLock(run)
   } catch (error) {
     note(error?.stack ?? error)
+  }
+  // Also where the log failed. Claude Code hands this on with the call's result; a call that failed gets none.
+  if (input.hook_event_name === 'PostToolUse' && PROPOSING.test(command)) {
+    const hookSpecificOutput = { hookEventName: 'PostToolUse', additionalContext: GOAL }
+    process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`)
   }
 }
 

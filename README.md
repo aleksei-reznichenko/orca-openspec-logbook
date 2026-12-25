@@ -6,12 +6,13 @@
 
 An [Orca](https://github.com/stablyai/orca) plugin that follows [OpenSpec](https://github.com/Fission-AI/OpenSpec) work in Orca's right sidebar. It shows the changes of the worktree you have focused, from proposal to archive: their artifacts, their tasks and how far along they are, and how much agent time and cost each one took.
 
-<img src="images/panel.png" alt="Three views of the OpenSpec Logbook panel on its sample changes, with numbered callouts. The Todo list: the dashboard, each change's progress, busy time and cost, a yellow circle after the name of the change that a session is working on, the switch between tasks, time spent and artifacts, tasks grouped as in tasks.md with their costs, and at the bottom the Sessions footer: three open sessions, one that needs you, one working and one idle, with the changes that the working one worked on, and the count of earlier ones. A change's page: its title, its dashboard and progress, and its Spent tree of time per phase, artifact and task. The Archived list: the busy time and cost of the archive, month dividers, each archived change's progress, and the Spent tree as shares by model and effort. The last two have the footer collapsed to its heading, with a circle for each open session." width="1157">
+<img src="images/panel.png" alt="Three views of the OpenSpec Logbook panel on its sample changes, with numbered callouts. The Todo list: the dashboard, each change's goal, progress, busy time and cost, a yellow circle after the name of the change that a session is working on, the switch between tasks, time spent and artifacts, tasks grouped as in tasks.md with their costs, and at the bottom the Sessions footer: three open sessions, one that needs you, one working and one idle, with the changes that the working one worked on, and the count of earlier ones. A change's page: its title with its goal and a few facts under it, its dashboard and progress, and its Spent tree of time per phase, artifact and task. The Archived list: the busy time and cost of the archive, month dividers, each archived change's goal and progress, and the Spent tree as shares by model and effort. The last two have the footer collapsed to its heading, with a circle for each open session." width="1157">
 
 ## Features
 
 - **Active, Archived and Specs tabs.** Each tab has a dashboard that sums up the changes it shows. Press the selected Active tab to step through all changes, the ones with tasks left to do and the done ones. The Specs tab is a placeholder for now.
 - **Change rows.** Each change shows its progress bar (yellow while tasks are left), its tasks grouped as in its `tasks.md`, and its artifacts: proposal, specs, design and tasks. On the Active tab, a circle after a change's name means that an open session is on it: the same circle as in the Sessions footer, for the change that the session logged on last. It comes from the logs that the [timing hook](#time-and-cost) writes, so a change without one may still have a session at work, such as one of another agent.
+- **A goal for each change**: one sentence that says what the change does, under its name on its page and at the top of its details in the lists. The panel reads it from `goal` in the change's `.openspec.yaml`, and shows nothing for a change without one. The Claude Code plugin has Claude write it, and other agents can too (see [Goals](#goals)).
 - **A page per change**, active or archived, with its creation day, how many of its artifacts are done and, once it's archived, how many days it stayed open.
 - **The archive by day**, newest first, with month dividers that add up time and cost.
 - **Time and cost** for each change, phase, artifact and task, read from the change's `timing.jsonl` log (see [Time and cost](#time-and-cost)). A change without a log shows a rough span in days since it was created.
@@ -62,6 +63,24 @@ If you copied the hooks into a project by hand before there was a plugin, your c
 The About page looks for the hooks in Claude Code's default folder, `~/.claude`. If you set `CLAUDE_CONFIG_DIR` in your shell, use the commands above in place of its buttons.
 
 Without the hooks, the panel shows everything but times, costs and which changes a session worked on.
+
+## Goals
+
+The same Claude Code plugin asks Claude for a change's goal. When Claude runs `openspec instructions proposal`, as OpenSpec's skills do before they write a proposal, the plugin tells it to set `goal` in the change's `.openspec.yaml` as well. That is the only thing it tells Claude, and it edits no change itself.
+
+For another agent, or for Claude without the plugin, add this rule to the project's `openspec/config.yaml`. OpenSpec then gives it to every agent that asks how to write a proposal:
+
+```yaml
+rules:
+  proposal:
+    - >-
+      When you write this proposal, also set `goal` in the change's `.openspec.yaml`:
+      one sentence of at most 80 characters, in double quotes, that says what the
+      change does, not the problem it solves. Leave a goal that still fits as it is, and
+      update it when the proposal's scope changes.
+```
+
+You can also write a goal yourself, in that file or as you make the change: `openspec new change <name> --goal "<goal>"`. In the file, put it in quotes: without them, a colon in it is an error for OpenSpec, and a `#` after a space cuts it off. The panel shows at most 300 characters of a goal.
 
 ## Permissions
 

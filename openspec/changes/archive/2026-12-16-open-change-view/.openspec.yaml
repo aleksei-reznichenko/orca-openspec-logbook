@@ -1,3 +1,4 @@
 schema: spec-driven
 created: 2026-12-16
+goal: Open a change on a page of its own when its name is pressed
 pin: true

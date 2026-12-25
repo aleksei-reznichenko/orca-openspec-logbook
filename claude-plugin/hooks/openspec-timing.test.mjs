@@ -3118,6 +3118,138 @@ test("logs with the plugin where the project's settings run no copy: a permissio
   }
 })
 
+// What the hook tells Claude: how to set a change's goal, and nothing else.
+
+/** The fields of a Bash call that ran `command`. */
+const ran = (command) => ({ tool_name: 'Bash', tool_input: { command } })
+const proposing = 'openspec instructions proposal --change demo --json'
+
+test('tells Claude to set the goal once it asked how to write a proposal, and leaves the file to it', () => {
+  // "A proposal under way" and "A goal that is there already": the same text for both.
+  for (const [name, goal] of [
+    ['goal-none', ''],
+    ['goal-there', 'goal: Add a dark theme\n'],
+  ]) {
+    const worktree = scratchWorktree(name)
+    const metadata = `schema: spec-driven\ncreated: 2026-12-25\n${goal}`
+    worktree.metadata(metadata)
+    const { hookSpecificOutput, ...others } = JSON.parse(worktree.told('PostToolUse', ran(proposing), ['--plugin']))
+    assert.deepEqual(others, {})
+    const { hookEventName, additionalContext, ...more } = hookSpecificOutput
+    assert.deepEqual([hookEventName, more], ['PostToolUse', {}])
+    assert.match(
+      additionalContext,
+      /set `goal` in the change's `\.openspec\.yaml`: one sentence of at most 80 characters, in double quotes,/
+    )
+    assert.match(additionalContext, /what the change does, not the problem it solves/)
+    assert.match(additionalContext, /Leave a goal that still fits as it is/)
+    assert.equal(worktree.metadata(), metadata)
+  }
+})
+
+test('knows the command in each form an agent may write it, and no other for it', () => {
+  const worktree = scratchWorktree('goal-commands')
+  const isTold = (command) => worktree.told('PostToolUse', ran(command)) !== ''
+  for (const command of [
+    'openspec instructions proposal',
+    'openspec instructions "proposal" --change "demo" --json',
+    'openspec instructions --change demo proposal',
+    'openspec instructions --change demo \\\n  proposal --json',
+    'openspec instructions \\\nproposal',
+    'npx -y @fission-ai/openspec@2.4.1 instructions proposal --change demo',
+    'cd app && openspec instructions proposal --change demo --json | jq -r .instruction',
+    '(openspec instructions proposal)',
+  ]) {
+    assert.ok(isTold(command), command)
+  }
+  // "Another artifact", and what only has the words.
+  for (const command of [
+    'openspec instructions design --change demo',
+    'openspec instructions design --change rework-proposal',
+    'openspec instructions specs --change proposal-texts',
+    'openspec instructions tasks --change demo; cat openspec/changes/demo/proposal.md',
+    'openspec instructions apply > proposal.md',
+    'cat openspec/changes/demo/proposal.md',
+    'openspec new change proposal',
+    'openspec status --change demo',
+    'git add proposal',
+  ]) {
+    assert.ok(!isTold(command), command)
+  }
+})
+
+test('tells Claude nothing after a command that failed, on any other event, or for another tool', () => {
+  const worktree = scratchWorktree('goal-events')
+  worktree.hook('PostToolUseFailure', ran('openspec instructions proposal --change no-such-change'))
+  worktree.hook('PreToolUse', ran(proposing))
+  worktree.hook('PostToolUse', { tool_name: 'Read', tool_input: { file_path: 'openspec/changes/demo/proposal.md' } })
+  worktree.typed(proposing)
+  worktree.hook('UserPromptSubmit', { prompt: proposing })
+  worktree.answer()
+  worktree.hook('Stop')
+})
+
+test('tells Claude nothing in a project without OpenSpec, nor beside a copy of the hook that the project runs', () => {
+  const root = mkdtempSync(join(scratch, 'no-openspec-goal-'))
+  const input = JSON.stringify({ session_id: session, cwd: root, hook_event_name: 'PostToolUse', ...ran(proposing) })
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: root }
+  const result = spawnSync(process.execPath, [hookPath, '--plugin'], { input, env, encoding: 'utf8' })
+  assert.deepEqual([result.status, result.stdout + result.stderr, readdirSync(root)], [0, '', []])
+
+  // "A project with its own copy of the hook": told at most once, by a copy that does.
+  const worktree = scratchWorktree('goal-own-copy')
+  worktree.settings(ownHooks)
+  worktree.hook('PostToolUse', ran(proposing), ['--plugin'])
+  assert.notEqual(worktree.told('PostToolUse', ran(proposing)), '')
+})
+
+test('tells Claude to set the goal also where the run fails to log', () => {
+  const worktree = scratchWorktree('goal-no-log', { errors: true })
+  worktree.hook('PostToolUse', ran('ls'))
+  worktree.breakState()
+  assert.notEqual(worktree.told('PostToolUse', ran(proposing)), '')
+  assert.match(worktree.errors().join('\n'), /SyntaxError/)
+})
+
+test('logs a turn in which it told Claude of the goal as any other, with its times and tokens', () => {
+  // "The log goes on". Claude Code adds what a hook tells Claude to the transcript, right after the call's result.
+  const turn = (name, command) => {
+    const worktree = scratchWorktree(name)
+    worktree.typed('/openspec-continue-change demo')
+    worktree.hook('UserPromptSubmit', { prompt: '/openspec-continue-change demo' })
+    worktree.wait(1000)
+    worktree.answer({ id: 'r1', calls: { a: 'Bash' } })
+    const told = worktree.told('PostToolUse', { ...ran(command), tool_use_id: 'a' })
+    worktree.result('a')
+    if (told) {
+      const { additionalContext } = JSON.parse(told).hookSpecificOutput
+      worktree.add({
+        type: 'attachment',
+        attachment: { type: 'hook_additional_context', content: [additionalContext] },
+      })
+    }
+    worktree.wait(2000)
+    worktree.answer({ id: 'r2', calls: { b: 'Write' } })
+    worktree.file('design.md', '# Design\n')
+    worktree.hook('PostToolUse', { tool_name: 'Write', tool_use_id: 'b' })
+    worktree.result('b')
+    worktree.wait(3000)
+    worktree.answer({ id: 'r3' })
+    worktree.hook('Stop')
+    return { told: told !== '', events: worktree.events(), lines: worktree.log() }
+  }
+  const [told, plain] = [turn('goal-turn', proposing), turn('goal-turn-plain', 'ls')]
+  assert.deepEqual([told.told, plain.told, told.events], [true, false, plain.events])
+  assert.deepEqual(
+    told.lines.map(({ use }) => use),
+    plain.lines.map(({ use }) => use)
+  )
+  assert.ok(told.lines.some(({ use }) => use))
+  for (const [n, { ms }] of told.lines.entries()) {
+    assert.ok(Math.abs(ms - plain.lines[n].ms) < 2000, `line ${n}: ${ms} ms, ${plain.lines[n].ms} without the text`)
+  }
+})
+
 test("keeps its state out of a Git repository that ignores nothing, and the change's log in it", () => {
   const worktree = scratchWorktree('git')
   worktree.git('init', '--quiet')
@@ -3480,16 +3612,17 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
       }),
       env: { ...process.env, CLAUDE_PROJECT_DIR: root, ...env },
     })
-    const hook = (event, fields = {}, args = []) => {
+    const told = (event, fields = {}, args = []) => {
       const moved = ahead > 0 ? ['--import', clock(ahead)] : []
       const result = spawnSync(process.execPath, [...moved, hookPath, ...args], {
         ...given(event, fields),
         encoding: 'utf8',
       })
-      assert.equal(result.status, 0, result.stderr)
-      assert.equal(result.stdout + result.stderr, '')
+      assert.deepEqual([result.status, result.stderr], [0, ''])
       if (!errors) assert.deepEqual(logged(), [])
+      return result.stdout
     }
+    const hook = (event, fields, args) => assert.equal(told(event, fields, args), '')
     // Writes the request that makes a call of `tool`, and returns the call's id.
     const call = (tool) => {
       made += 1
@@ -3506,9 +3639,11 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
     return {
       /**
        * Runs the hook on a Claude Code event as Claude Code does, with `args` after its path, and checks that it
-       * logged no error.
+       * logged no error and printed nothing.
        */
       hook,
+      /** The same, but returns what the hook printed, which Claude Code reads as what to tell Claude. */
+      told,
       /**
        * Makes a Bash call that does `work`, from the request that calls it to its result, with the hook that runs after
        * it, `event`. Its command is `command`, else one that names the files that `work` changes, and the session is in
@@ -3705,6 +3840,14 @@ function scratchWorktree(name, { change = 'demo', transcript = true, errors = fa
       mkdirSync(join(root, '.claude'), { recursive: true })
       writeFileSync(join(root, '.claude', file), typeof content === 'string' ? content : JSON.stringify(content))
     },
+    /** The text of the change's .openspec.yaml, after writing `text` to it where given. */
+    metadata(text) {
+      const path = join(changesDir, change, '.openspec.yaml')
+      if (text !== undefined) writeFileSync(path, text)
+      return readFileSync(path, 'utf8')
+    },
+    /** Leaves the hook's state unreadable, as after a write cut short. */
+    breakState: () => writeFileSync(join(stateDir, 'state.json'), '{ "files":'),
     /** Writes a file of the worktree's change. */
     file: (file, text) => writeFileSync(changing(change, file), text),
     /** Puts a folder where a file of the worktree's change goes, which the hook can't read as that file. */

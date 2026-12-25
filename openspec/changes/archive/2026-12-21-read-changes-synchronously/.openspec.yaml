@@ -1,3 +1,4 @@
 schema: spec-driven
 created: 2026-12-21
+goal: Read the changes with synchronous file calls, to use less CPU
 skip_specs: true

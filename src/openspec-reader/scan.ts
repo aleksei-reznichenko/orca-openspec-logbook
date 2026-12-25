@@ -118,22 +118,114 @@ export function parseTasks(text: string): TaskProgress {
 }
 
 /** What a change's `.openspec.yaml` declares that the scan uses. */
-export type ChangeMetadata = { schema: string; skipSpecs: boolean; created?: string }
+export type ChangeMetadata = { schema: string; skipSpecs: boolean; created?: string; goal?: string }
 
 /** A `key: value` line at the start of a line, the way the CLI writes `.openspec.yaml`. */
 const METADATA_LINE = /^(schema|skip_specs|created)[ \t]*:(.*)$/
 
 /**
- * Reads `schema:`, `skip_specs:` and `created:` from a change's `.openspec.yaml` (`undefined` when it
+ * The line that starts a change's goal, whose text can go on over the lines after it. It can hold the line breaks that
+ * YAML takes for none, U+2028 and U+2029, which `.` doesn't match.
+ */
+const GOAL_LINE = /^goal[ \t]*:([\s\S]*)$/
+
+/**
+ * The text of `goal:` among the `lines` of a change's `.openspec.yaml`, on one line, or `undefined` when there
+ * is none or it is blank. It takes the forms in which `openspec new change --goal` writes one (tried with
+ * OpenSpec CLI 2.4.1): plain, or in quotes when the text needs them, both folded onto indented lines when they
+ * are long, and as a `|-` block when the text has line breaks. In double quotes, a line can also end within a
+ * word, with a `\` (see `foldedLine`).
+ */
+function readGoal(lines: readonly string[]): string | undefined {
+  const start = lines.findIndex((line) => GOAL_LINE.test(line))
+  if (start === -1) return undefined
+  const after = lines.slice(start + 1)
+  // The first line that starts at the left edge is the next key, or a comment.
+  const end = after.findIndex((line) => /^\S/.test(line))
+  const more = end === -1 ? after : after.slice(0, end)
+  // Only YAML's own white space goes here: a no-break space is text, and a `#` after one starts no comment.
+  const first = (GOAL_LINE.exec(lines[start])?.[1] ?? '').replace(/^[ \t]+|[ \t]+$/g, '')
+  const oneLine = (parts: readonly string[]) => parts.join(' ').replace(/\s+/g, ' ').trim()
+  // A block's text stands as it is, without quotes, escapes or comments.
+  if (/^[|>][-+\d]*(?: |$)/.test(first)) return oneLine(more) || undefined
+  const text = oneLine(first.startsWith('"') ? [[first, ...more].map(foldedLine).join('')] : [first, ...more])
+  const double = /^"((?:[^"\\]|\\.)*)"(?: #.*)?$/.exec(text)
+  if (double) return oneLine([unescaped(double[1])]) || undefined
+  const single = /^'((?:[^']|'')*)'(?: #.*)?$/.exec(text)
+  if (single) return oneLine([single[1].replaceAll("''", "'")]) || undefined
+  return oneLine([[first, ...more].join(' ').replace(/(?:^|[ \t])#[\s\S]*$/, '')]) || undefined
+}
+
+/**
+ * A line of a double-quoted text over several lines, ready to be put before the next one: with a space at its
+ * end, or, where it ends in a `\` that no other escapes, without that and without a space, as YAML reads it. The CLI
+ * ends a line so within a word that is too long for it, such as a link.
+ */
+function foldedLine(line: string): string {
+  const text = line.trim()
+  return /(?<!\\)(?:\\\\)*\\$/.test(text) ? text.slice(0, -1) : `${text} `
+}
+
+/** What YAML's escapes of one letter stand for, but for those that stand for themselves, as `\"` does. */
+const ESCAPES: Readonly<Record<string, string>> = {
+  0: '\0',
+  a: '\x07',
+  b: '\b',
+  t: '\t',
+  n: '\n',
+  v: '\v',
+  f: '\f',
+  r: '\r',
+  e: '\x1b',
+  N: '\x85',
+  _: '\u00a0',
+  L: '\u2028',
+  P: '\u2029',
+}
+
+/** `text`, from between double quotes, with YAML's escapes read; what isn't one stays as it is written. */
+function unescaped(text: string): string {
+  return text.replace(
+    /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U(0010[\da-fA-F]{4}|000[\da-fA-F]{5})|(.))/g,
+    (all, two?: string, four?: string, eight?: string, letter = '') => {
+      const code = two ?? four ?? eight
+      if (code !== undefined) return String.fromCodePoint(Number.parseInt(code, 16))
+      return ESCAPES[letter] ?? (/[ "/\\\t]/.test(letter) ? letter : all)
+    }
+  )
+}
+
+/**
+ * How many characters of a goal the panel gets at most: almost four times what agents are told to write. Orca refuses
+ * a layout with a text over 16,384, and keeps the last one, so a longer goal would stop the panel from updating.
+ */
+const GOAL_LIMIT = 300
+
+/** `goal`, cut to `GOAL_LIMIT` characters, the last an ellipsis, when it is longer. */
+function shortened(goal: string): string {
+  // By code points, so the cut doesn't part the two halves of an emoji.
+  const characters = [...goal]
+  return characters.length <= GOAL_LIMIT
+    ? goal
+    : `${characters
+        .slice(0, GOAL_LIMIT - 1)
+        .join('')
+        .trimEnd()}…`
+}
+
+/**
+ * Reads `schema:`, `skip_specs:`, `created:` and `goal:` from a change's `.openspec.yaml` (`undefined` when it
  * has none), line by line, since the plugin has no package to bring in a YAML parser. A missing file
  * or `schema:` means spec-driven, the CLI's default. Only an unquoted YAML `true` skips specs, as only
  * a boolean passes the CLI's check. `created:` is kept only when it is a `YYYY-MM-DD` date, quoted or
- * not, the way the CLI writes the local date it created the change on.
+ * not, the way the CLI writes the local date it created the change on. `goal:` alone can take several lines
+ * (see `readGoal`), and is cut when it is very long (see `shortened`).
  */
 export function readMetadata(text: string | undefined): ChangeMetadata {
   const metadata: ChangeMetadata = { schema: 'spec-driven', skipSpecs: false }
   let created: string | undefined
-  for (const line of (text ?? '').split(/\r?\n/)) {
+  const lines = (text ?? '').split(/\r?\n/)
+  for (const line of lines) {
     const entry = METADATA_LINE.exec(line)
     if (!entry) continue
     // A comment starts at a `#` after a space, as in `schema: spec-driven # the default`.
@@ -143,7 +235,8 @@ export function readMetadata(text: string | undefined): ChangeMetadata {
     else if (entry[1] === 'created') created = isCalendarDate(unquoted) ? unquoted : undefined
     else metadata.skipSpecs = /^(?:true|True|TRUE)$/.test(value)
   }
-  return created ? { ...metadata, created } : metadata
+  const goal = readGoal(lines)
+  return { ...metadata, ...(created ? { created } : {}), ...(goal ? { goal: shortened(goal) } : {}) }
 }
 
 /**
@@ -345,6 +438,7 @@ function changeOf({ name, archived, read }: { name: string; archived: boolean; r
     artifacts: artifactStates(read.files, metadata),
     taskGroups,
     ...(metadata.created ? { created: metadata.created } : {}),
+    ...(metadata.goal ? { goal: metadata.goal } : {}),
     ...(busyMs === undefined ? {} : { busyMs }),
     ...(cost === undefined ? {} : { cost }),
     ...(archivedAt === undefined ? {} : { archivedAt: new Date(archivedAt).toISOString() }),

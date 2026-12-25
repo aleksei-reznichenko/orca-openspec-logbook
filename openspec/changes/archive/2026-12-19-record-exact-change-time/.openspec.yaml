@@ -1,2 +1,3 @@
 schema: spec-driven
 created: 2026-12-19
+goal: Record each log line's exact working time and tokens, and report costs

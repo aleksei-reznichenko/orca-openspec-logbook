@@ -63,12 +63,15 @@ function artifacts({
  *   change of that name, ticked up to 4.2, and the busy times its `timing.jsonl` gives when cut at that
  *   tick (see `showChangeTimeGroups()`);
  * - `update-readme`: specs skipped, with a single group, and neither a busy time nor a creation date.
+ * Two of them, `add-openspec-panel` and `update-readme`, have no goal, as a change looks whose agent wrote none,
+ * and so have two of the archived ones.
  * The counts are written out, as the CLI reports them; a test checks them against the tasks. Their tasks'
  * costs come from their breakdowns (see `withTaskCosts` and `sampleChanges`).
  */
 const activeSamples: readonly Change[] = [
   {
     name: 'add-view-switcher',
+    goal: 'Switch between the Changes, Archive and Specs views',
     completedTasks: 0,
     totalTasks: 0,
     lastModified: ago(5),
@@ -94,6 +97,7 @@ const activeSamples: readonly Change[] = [
   },
   {
     name: 'add-data-worker',
+    goal: "Read the worktree's changes in the plugin's worker",
     completedTasks: 4,
     totalTasks: 11,
     lastModified: ago(3 * 24 * 60),
@@ -175,6 +179,7 @@ const activeSamples: readonly Change[] = [
   },
   {
     name: 'show-change-time',
+    goal: 'Show how long the agent worked on each change, from the log its hook writes',
     completedTasks: 7,
     totalTasks: 11,
     lastModified: ago(4 * 24 * 60),
@@ -231,6 +236,7 @@ const activeSamples: readonly Change[] = [
 const archivedSamples: readonly Change[] = [
   {
     name: '2026-12-11-pin-header-and-scroll-body',
+    goal: "Keep the panel's header in place while its body scrolls",
     archived: true,
     completedTasks: 5,
     totalTasks: 5,
@@ -315,6 +321,7 @@ const archivedSamples: readonly Change[] = [
   },
   {
     name: '2026-12-09-try-html-panel',
+    goal: 'Try the change list as an HTML panel',
     archived: true,
     completedTasks: 2,
     totalTasks: 3,

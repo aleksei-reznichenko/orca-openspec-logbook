@@ -49,6 +49,11 @@ export type Change = {
   /** The local date the CLI created the change on, as `YYYY-MM-DD`, from `created:` in its `.openspec.yaml`. */
   created?: string
   /**
+   * What the change does, in a sentence, from `goal:` in its `.openspec.yaml`, on one line: set only when
+   * there is a text (see `readMetadata()` in `src/openspec-reader/scan.ts`).
+   */
+  goal?: string
+  /**
    * The agent's busy time on the change in milliseconds, from the `timing.jsonl` in its folder (see
    * `busyTime()` in `timing.ts`): set only when the log holds a turn.
    */

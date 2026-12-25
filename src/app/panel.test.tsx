@@ -79,7 +79,8 @@ function chainTo(node: Drawn, matches: Matcher, above: TreeSnapshot[] = []): Tre
   return null
 }
 
-const isHeader: Matcher = (element) => element.key === 'header'
+/** The header's first row, which holds the title's line and the buttons. */
+const isHeader: Matcher = (element) => element.key === 'header-line'
 const isRefreshButton: Matcher = (element) => element.type === 'IconButton' && element.props?.label === 'Refresh'
 const isSpinner: Matcher = (element) => element.type === 'Spinner'
 
@@ -116,8 +117,9 @@ test('pins the header, with the title row in it, and the tabs and the dashboard 
     []
   )
   assert.equal(view.find({ testId: 'active-body' })?.props.scroll, 'y')
-  // The header holds the sample changes' title row, in the room its icon buttons leave, and the buttons,
-  // which keep their size at the end of the title's first line, not in the middle of its height.
+  // The header's first row holds the sample changes' title, in the room its icon buttons leave, and the buttons,
+  // which keep their size at the end of that line. Right under it come the facts, as wide as the panel, with no
+  // indent, as the title starts at the panel's left edge.
   const header = chain.at(-1)
   assert.deepEqual([header?.type, header?.props?.align, header?.props?.gap], ['Row', 'start', 'sm'])
   assert.deepEqual(
@@ -128,6 +130,11 @@ test('pins the header, with the title row in it, and the tabs and the dashboard 
     ]
   )
   assert.deepEqual(keys(boxes(header?.children)[0]), ['worktree-title'])
+  const whole = chain.at(-2)
+  assert.deepEqual([whole?.key, whole?.props?.direction, whole?.props?.gap], ['header', 'column', 'none'])
+  assert.deepEqual(keys(whole), ['header-line', 'worktree-title-under'])
+  const [facts, ...others] = boxes(boxes(whole?.children)[1]?.children)
+  assert.deepEqual([facts?.props?.grow, facts?.props?.width, others.length], [true, 0, 0])
   assert.equal(
     view.findAll({ type: 'Separator' }).filter((line) => line.path.includes('/header/')).length,
     0,
@@ -311,20 +318,21 @@ test('names the focused worktree in the header while its changes show, above the
   // the tabs, the dashboard and the scrolling body.
   await view.emit('workspace.changed', workspace('open-change-view'))
   assert.deepEqual([title()?.path.includes('/header/'), rootKeys(view)], [true, rows])
-  // 16px, the full text colour and shortened to fit.
+  // 16px, medium, the full text colour and shortened to fit.
   assert.deepEqual(
     [name()?.text, name()?.props.size, name()?.props.weight, name()?.props.muted ?? false, name()?.props.truncate],
-    ['open-change-view', 'md', undefined, false, true]
+    ['open-change-view', 'md', 'medium', false, true]
   )
   const row = chainTo(view.tree(), (element) => element.key === 'worktree-title')?.at(-1)
-  // On one line: the name, then the page's kind in a badge that keeps its size; under them, with no
-  // gap, a muted 12px line of facts: the branch, as the title shows the worktree's own name, how many
+  // On one line: the name, then the page's kind in a badge that keeps its size; under them, right under that
+  // line and the header's buttons, a muted 12px line of facts: the branch, as the title shows the worktree's own name, how many
   // changes are active, and when they were last synced. The archive isn't read yet: no count.
-  const [titleBox] = boxes(row?.children)
-  const [line, description] = boxes(titleBox?.children)
+  const [line] = boxes(row?.children)
+  const under = chainTo(view.tree(), (element) => element.key === 'worktree-title-under')?.at(-1)
+  const [description] = boxes(under?.children)
   assert.deepEqual(
-    [titleBox?.props?.direction, titleBox?.props?.gap, boxes(line?.children).map((child) => child.key ?? child.type)],
-    ['column', 'none', ['Box', 'worktree-title-badge']]
+    [line?.props?.direction, line?.props?.gap, boxes(line?.children).map((child) => child.key ?? child.type)],
+    ['row', 'sm', ['Box', 'worktree-title-badge']]
   )
   const descriptionText = boxes(description?.children)[0]
   assert.deepEqual(

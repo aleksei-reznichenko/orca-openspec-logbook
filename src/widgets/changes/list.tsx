@@ -220,7 +220,7 @@ function sessionsNodes(): number {
  * that seems to do nothing. This adds up what each part of the list draws at most, and leaves 500 for
  * groups and tasks opened after that. It counts a change's row and the divider after its details,
  * drawn here (see `changeList`), and the details, drawn in details.tsx (see `changeDetails`): the
- * progress line and the space by it, the artifact strip with its groups button (`artifactStrip`,
+ * goal's line, the progress line and the space by it, the artifact strip with its groups button (`artifactStrip`,
  * `groupsToggle`), and the view the change shows, as `views` has it (see `shownView`): for Tasks, each
  * group's row and each open group's tasks, for Spent, its tree, its phases open as `phaseChoices` has
  * them and its footer's branches as `footerChoices` does (see `spentViewNodes`), and for Artifacts, its Artifacts row and its one line; and the boxes and the line of the guide beside the details
@@ -257,6 +257,8 @@ function countThatFit({
   // The mark of the chat on a change adds 5 to its row at most: a box around the name, the mark's own, and an image
   // in two boxes (see `treeNode`'s `tail` and `leafMark`).
   const markedRows = changes.filter((change) => chatStatusOf(change) !== undefined).length
+  // The box around the row of a change with a goal, which lets that come closer, adds 1 (see `treeNode`'s `snug`).
+  const goalRows = changes.filter((change) => change.goal !== undefined).length
   let room =
     5000
     - 500
@@ -266,6 +268,7 @@ function countThatFit({
     - 5 * filledRows
     - 3 * timedRows
     - 5 * markedRows
+    - goalRows
     - monthDividerNodes * monthStarts(changes).size
   for (const [index, change] of changes.entries()) {
     // Only the Tasks view draws the groups; the Spent view its tree (see `spentViewNodes`), and the
@@ -289,6 +292,8 @@ function countThatFit({
     const middleNodes = change.archived && archivedDayText(change) !== undefined ? 5 : 0
     const progressNodes = change.totalTasks > 0 ? 11 + middleNodes : onTasks ? 4 : 0
     room -= 7 + progressNodes + 7 * stripViews(change).length + 15 * groups.length + 11 * openTasks.length
+    // A goal's line, on every view, 4: a box with the indent before its text.
+    if (change.goal !== undefined) room -= 4
     // The strips that fill a line, 5 each: the progress row's and each group's, once one of its tasks is checked.
     const filledGroups = groups.filter(({ tasks }) => tasks.some(({ done }) => done)).length
     room -= 5 * (filledGroups + (change.completedTasks > 0 ? 1 : 0))
@@ -498,6 +503,8 @@ export function changeList({
         children: {
           key: `${id}-children-${key}`,
           guideKey: `${id}-guide-${key}`,
+          // A goal, the first row then, has no padding: it reads as a second line of the name.
+          snug: change.goal !== undefined,
           rows: ({ labelStart }) => [
             ...changeDetails({
               id,

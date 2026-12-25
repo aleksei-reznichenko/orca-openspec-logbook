@@ -3,7 +3,7 @@ import { read } from 'orca'
 import { changeKey, changeTimeText, currentGroup, isSought, panelData } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import { costText } from '../../shared/openspec'
-import type { DashboardCell } from '../../shared/ui'
+import type { DashboardCell, PageTitle } from '../../shared/ui'
 import { countCell, dashboard, slot } from '../../shared/ui'
 import type { ChangeListState } from '../../widgets/changes'
 import {
@@ -76,7 +76,7 @@ function activeChangeDashboard(change: Change, state: ChangeListState): OrcaNode
  * read yet, or the archive hasn't been looked in (see `isSought` and `changePageReading`).
  */
 export function activeChangePage({ key, state, onBack }: { key: string; state: ChangeListState; onBack: () => void }): {
-  title: OrcaNode
+  title: PageTitle
   pinned: OrcaNode[]
   body: OrcaNode
 } {

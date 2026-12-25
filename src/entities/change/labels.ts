@@ -79,11 +79,11 @@ export function timeFact(verb: 'synced' | 'loaded', at: number | null, now = new
 
 /**
  * The facts under a title as one line: those that are there, apart by " · ", the first with a
- * capital ("Created Dec 14 · synced 14:32"), or '' with none.
+ * capital ("Created Dec 14 · synced 14:32"), unless they go on from other text (`start` false), or '' with none.
  */
-export function factsLine(facts: readonly (string | undefined)[]): string {
+export function factsLine(facts: readonly (string | undefined)[], { start = true } = {}): string {
   const text = facts.filter((fact): fact is string => fact !== undefined && fact !== '').join(' · ')
-  return text.charAt(0).toUpperCase() + text.slice(1)
+  return start ? text.charAt(0).toUpperCase() + text.slice(1) : text
 }
 
 /** Whole days from one `YYYY-MM-DD` to another, as calendar dates; `undefined` unless both are real dates. */

@@ -251,6 +251,12 @@ function wrappedText({
 }
 
 /**
+ * How much higher what is under a row starts with `children.snug`: half of the 4px that a row, as tall as an `xs`
+ * icon button, leaves under its 12px text, whose line is 16px tall. So 2px stay between the two.
+ */
+const snugRise = (slot - 16) / 4
+
+/**
  * One row of a tree and, while it is open, what shows under it. A node is a branch, which starts
  * with a chevron and shows its `children` while it is open, or a leaf, which starts with a mark (see
  * `TreeLead`).
@@ -285,7 +291,9 @@ function wrappedText({
  * the box under the row, before whatever comes next. The divider is the last of the rows beside the
  * guide, so the guide runs down to it and meets its left end: a corner, the divider running from the
  * guide to the right edge. Without it, as for the last row of a parent that ends with its own divider,
- * so two never stand together, the rows end with the last of them. `children.rows` is called only while
+ * so two never stand together, the rows end with the last of them. With `children.snug`, all of it starts 2px
+ * higher, 2px under the text of the branch's row, for a first row that goes on from that text and has no
+ * padding, such as a change's goal; a branch whose label wraps has no such room. `children.rows` is called only while
  * the branch is open. With `children.empty`, or while an open branch's `children.rows` returns none, the
  * branch draws its row alone, its chevron disabled and pointing right, open or not. With `children.empty` false,
  * the chevron works even without rows, for a branch that opens more than them, as the Sessions footer's heading
@@ -332,6 +340,7 @@ export function treeNode({
     guideKey: string
     end?: { key: string; spaceKey: string }
     empty?: boolean
+    snug?: boolean
     rows: (at: { labelStart: number }) => OrcaNode[]
   }
 }): OrcaNode[] {
@@ -380,9 +389,20 @@ export function treeNode({
   const empty = children !== undefined && (children.empty ?? (open && rows.length === 0))
   // One array, the row's only child: Orca keeps its elements' keys only then, and numbers the
   // unkeyed ones by their place in it.
-  const row = (
+  const nodes = [...(inset === undefined ? [] : [indent(inset)]), ...leadNodes(lead, empty), body, ...end]
+  // With `snug`, what is under the row starts over part of the room that the row leaves under its text. Orca's Box
+  // takes no negative margin, so the row is in a box that is shorter by that part (see `snugRise`). The box is there
+  // while the branch is closed too, at the row's own height: with other boxes around it, the chevron's button would
+  // be a new element at each press, and lose the keyboard's focus.
+  const row = children?.snug ? (
+    <Box key={key} height={rows.length > 0 ? slot - snugRise : slot} shrink={false}>
+      <Box direction="row" align="center" gap="none" shrink={false}>
+        {nodes}
+      </Box>
+    </Box>
+  ) : (
     <Box key={key} direction="row" align={wrap ? 'start' : 'center'} gap="none">
-      {[...(inset === undefined ? [] : [indent(inset)]), ...leadNodes(lead, empty), body, ...end]}
+      {nodes}
     </Box>
   )
   if (!open || !children || rows.length === 0) return [row]

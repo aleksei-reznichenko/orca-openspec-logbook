@@ -22,6 +22,7 @@ import {
   remount,
   rootKeys,
   showAll,
+  showTab,
   task,
   text,
   worker,
@@ -54,6 +55,68 @@ test("opens a change's page from its row, in place of the list", async () => {
   assert.ok(view.find({ testId: 'change-page-back' }), 'a back button')
   assert.equal(pageTitle(view), 'add-data-worker Active', 'then the name and its badge alone: no "2/11" count')
   assert.equal(view.find({ testId: 'change-page-body' })?.props.scroll, 'y', 'the content scrolls')
+  await done(view)
+})
+
+test("shows a change's goal under its name with its facts after it, whole and as wide as the panel, in the header alone, active or archived", async () => {
+  // "A goal longer than a line": 80 characters.
+  const goal = 'Read the changes of the focused worktree in the worker, and keep them up to date'
+  const old = { ...archived('2026-12-17-tidy-up', [group('1. Work', task('1.1', true))]), goal: 'Tidy up' }
+  const view = await mountWith([{ ...worker(3), goal }, change('no-goal')], [old])
+  const node = (key: string) => nodes(view).find((item) => item.key === key)
+  const look = (item: TreeSnapshot | undefined) => [
+    item?.type,
+    item?.props?.size,
+    item?.props?.muted ?? false,
+    item?.props?.truncate ?? false,
+  ]
+  /** What stands under the line with the name and the header's buttons: how far in, and its one paragraph. */
+  const underName = () => {
+    const [space, box, ...others] = boxes(node('change-page-under')?.children)
+    assert.deepEqual([others.length, box?.props?.grow, box?.props?.width], [0, true, 0], 'one box, to the right edge')
+    const paragraphs = boxes(box?.children)
+    assert.equal(paragraphs.length, 1)
+    return { inset: space?.props?.width, paragraph: paragraphs[0] }
+  }
+  /** That paragraph's text as it is drawn: the harness's `text` makes its no-break spaces plain. */
+  const words = () => (underName().paragraph?.children ?? []).join('')
+
+  // "A change with a goal": it, then a dot and the facts, one muted text that isn't shortened.
+  await openPage(view, 'add-data-worker')
+  assert.equal(pageTitle(view), 'add-data-worker Active')
+  assert.deepEqual([underName().inset, look(underName().paragraph)], [24, ['Text', 'xs', true, false]])
+  assert.equal(words().slice(0, goal.length), goal)
+  assert.match(
+    words().slice(goal.length),
+    /^\u00a0· (created \w+ \d+\u00a0· )?4\/4 artifacts\u00a0· loaded \d{2}:\d{2}$/
+  )
+  // As wide as the panel: under the row with the header's buttons, not beside them, and from where the name starts.
+  assert.deepEqual(
+    boxes(node('header')?.children).map((item) => item.key),
+    ['header-line', 'change-page-under']
+  )
+  // "Scrolling the page" and "Once on the page": in the header, which stays, and nowhere else.
+  assert.equal(JSON.stringify(view.tree()).split(goal).length - 1, 1)
+  await view.press({ testId: 'change-page-back' })
+
+  // "A change without a goal": its facts alone, right under its name, and starting with a capital or a number.
+  await showAll(view)
+  await openPage(view, 'no-goal')
+  assert.deepEqual([underName().inset, look(underName().paragraph)], [24, ['Text', 'xs', true, false]])
+  assert.match(text(view, 'change-page-description') ?? '', /^[A-Z\d]/)
+  await view.press({ testId: 'change-page-back' })
+
+  // "An archived change".
+  await openArchived(view, old.name)
+  assert.deepEqual([underName().inset, look(underName().paragraph)], [24, ['Text', 'xs', true, false]])
+  assert.match(words(), /^Tidy up\u00a0· /)
+  await view.press({ testId: 'change-page-back' })
+
+  // "A change no longer found": the name and the badge stay alone.
+  await showTab(view, 'active')
+  await openPage(view, 'add-data-worker')
+  await reload(view, [change('no-goal')])
+  assert.deepEqual([pageTitle(view), node('change-page-under')], ['add-data-worker Active', undefined])
   await done(view)
 })
 

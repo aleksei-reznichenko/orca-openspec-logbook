@@ -12,7 +12,8 @@ import {
   syncedAt,
   timeFact,
 } from '../entities/change'
-import { badgedTitle, tabStrip } from '../shared/ui'
+import type { PageTitle } from '../shared/ui'
+import { badgedTitle, tabStrip, underTitle } from '../shared/ui'
 import { header } from './header'
 import type { Tab } from './navigation'
 import { activeView, activeViewNames, pressTab, tabs } from './navigation'
@@ -32,11 +33,11 @@ import { worktreeName } from './setup'
 /** What a tab's page draws in the tabs layout: the end of the tabs' row, its dashboard rows and its body. */
 export type TabSlots = { end: OrcaNode; dashboard: OrcaNode[]; body: OrcaNode }
 
-/** What a change's page draws in the change layout: its title row, its pinned rows and its body. */
-export type ChangeSlots = { title: OrcaNode; pinned: OrcaNode[]; body: OrcaNode }
+/** What a change's page draws in the change layout: its title, its pinned rows and its body. */
+export type ChangeSlots = { title: PageTitle; pinned: OrcaNode[]; body: OrcaNode }
 
 /** What the gallery or the About page draws in the bare layout: its title, or null for none, and its body. */
-export type BareSlots = { title: OrcaNode; body: OrcaNode }
+export type BareSlots = { title: PageTitle | null; body: OrcaNode }
 
 /**
  * What the tabs layout's title says of the changes that show, under their name: the focused worktree's
@@ -65,8 +66,8 @@ function workspaceFacts(title: string, sampleShown: boolean): string {
  * name while the sample changes show (see `sampleProject`), and otherwise the focused worktree's, as a
  * change's page shows the change's name: 16px text from the left edge, shortened with an ellipsis when
  * it is too long, on one line, and right after it the page's kind in a badge, "Workspace" (see
- * `badgedTitle`), and under them a muted line of facts about the changes that show (see
- * `workspaceFacts`). While the worktree's changes show and no worktree is named, there is no title, and
+ * `badgedTitle`), and under them, as wide as the panel, a muted line of facts about the changes that show (see
+ * `underTitle` and `workspaceFacts`). While the worktree's changes show and no worktree is named, there is no title, and
  * the header holds its buttons alone. Then the tabs, the Active one named after its state, "Active",
  * "Todo" or "Done" (see `activeView`), and pressed as `pressTab` says, their row ending with the page's
  * `end`, such as the button that expands or collapses the listed changes' details (see
@@ -82,16 +83,16 @@ export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlot
   const worktree = read(worktreeName)
   const titleText = sampleShown ? sampleProject : worktree
   const worktreeTitle =
-    titleText === '' ? null : (
-      <Box key="worktree-title" direction="row">
-        {badgedTitle({
-          id: 'worktree-title',
-          text: titleText,
-          badge: 'Workspace',
-          description: workspaceFacts(titleText, sampleShown),
-        })}
-      </Box>
-    )
+    titleText === ''
+      ? null
+      : {
+          line: (
+            <Box key="worktree-title" direction="row">
+              {badgedTitle({ id: 'worktree-title', text: titleText, badge: 'Workspace' })}
+            </Box>
+          ),
+          under: underTitle({ id: 'worktree-title', description: workspaceFacts(titleText, sampleShown) }),
+        }
   const tabRow = tabStrip({
     key: 'tabs',
     end: [end],
@@ -116,7 +117,7 @@ export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlot
 }
 
 /**
- * The change layout, around a change's page: the header, with the page's `title` row in it, then the page's
+ * The change layout, around a change's page: the header, with the page's `title` in it, then the page's
  * `pinned` rows and its `body`, and the footer (see `sessions`).
  *
  * Keys: `header`, and `change-page-body` for the body.

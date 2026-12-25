@@ -271,6 +271,136 @@ test('reads `created:` only as a `YYYY-MM-DD` date, quoted or not', () => {
   assert.equal(created('  created: 2026-12-16'), undefined, 'only a key at the start of a line')
 })
 
+test('reads `goal:` in each form that `openspec new change --goal` writes', () => {
+  const goal = (text: string | undefined) => readMetadata(text).goal
+  // Each text as OpenSpec CLI 2.4.1 wrote it, under the two keys that it writes first.
+  const written = (lines: string) => goal(`schema: spec-driven\ncreated: 2026-12-25\n${lines}\n`)
+  assert.equal(written('goal: Añadir metas → más claras'), 'Añadir metas → más claras')
+  assert.equal(
+    written(`goal: "Fix issue #12 and keep it's apostrophe"`),
+    "Fix issue #12 and keep it's apostrophe",
+    'a `#` in quotes starts no comment'
+  )
+  assert.equal(
+    written(`goal: "'Quoted' word first, then a dash - and 100% done"`),
+    "'Quoted' word first, then a dash - and 100% done"
+  )
+  // "A long goal over several lines": folded, plain and in both kinds of quotes.
+  assert.equal(
+    written(
+      "goal: Keep a change's page open when the change is archived, with the groups,\n  the view and the artifact that the person chose on it, and go back with it"
+    ),
+    "Keep a change's page open when the change is archived, with the groups, the view and the artifact that the person chose on it, and go back with it"
+  )
+  assert.equal(
+    written(
+      `goal: "Keep it's \\"open\\" page: when a change is archived, follow it, with\n  'single' and \\"double\\" quotes in a text long enough for the writer to fold"`
+    ),
+    `Keep it's "open" page: when a change is archived, follow it, with 'single' and "double" quotes in a text long enough for the writer to fold`
+  )
+  assert.equal(
+    written(
+      `goal: 'Show: a goal that needs quotes because of its colon, and that is long\n  enough to be folded by the writer onto a second and even a third line, with\n  "quotes" inside'`
+    ),
+    'Show: a goal that needs quotes because of its colon, and that is long enough to be folded by the writer onto a second and even a third line, with "quotes" inside'
+  )
+  // "A long link in a goal": the CLI ends a line within a word that is too long for it, with a `\`.
+  assert.equal(
+    written(
+      'goal: "Fix #12: follow\n  https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md\\\n  #panels"'
+    ),
+    'Fix #12: follow https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md#panels'
+  )
+  // "A goal with line breaks".
+  assert.equal(
+    written('goal: |-\n  First line of the goal\n  Second line of the goal'),
+    'First line of the goal Second line of the goal'
+  )
+  // "No goal": the CLI takes a blank one and writes it so.
+  assert.equal(written('goal: " "'), undefined)
+  assert.equal(written(''), undefined)
+  assert.equal(goal(undefined), undefined, 'no `.openspec.yaml`')
+})
+
+test('reads a `goal:` written by hand, and the keys around it as before', () => {
+  const goal = (text: string) => readMetadata(text).goal
+  assert.equal(goal('goal: Read changes in the worker # short'), 'Read changes in the worker')
+  assert.equal(goal('goal: "Read changes" # short'), 'Read changes')
+  assert.equal(goal("goal: 'It''s read' # short"), "It's read")
+  assert.equal(
+    goal('goal: "Fix issue #12: keep the \\"open\\" page"'),
+    'Fix issue #12: keep the "open" page',
+    '"A quoted goal"'
+  )
+  assert.equal(goal('goal: Fix issue#12'), 'Fix issue#12', 'a `#` within a word starts no comment')
+  assert.equal(goal('goal: >\n  Two lines,\n\n  and a blank one\n'), 'Two lines, and a blank one')
+  assert.equal(goal('goal: |-\n  Say "it" # as it is'), 'Say "it" # as it is', "a block's text stands as it is")
+  assert.equal(goal('goal: "A \\q that YAML lacks"'), 'A \\q that YAML lacks')
+  assert.equal(goal('goal: "\\x41\\u00f1\\U0001F600\\_b\\tc \\\\ d\\/e"'), 'Añ😀 b c \\ d/e', "YAML's escapes")
+  assert.equal(goal('goal: "A path C:\\\\\n  and more"'), 'A path C:\\ and more', 'an escaped `\\` joins no lines')
+  assert.equal(goal('goal: "Never closed'), '"Never closed')
+  for (const text of ['goal:', 'goal: # later', "goal: ''", 'goal: ""', 'goal: |-', '  goal: indented', 'goals: no']) {
+    assert.equal(goal(text), undefined, text)
+  }
+  // The lines of a goal are its own, and the next key ends it.
+  assert.deepEqual(
+    readMetadata(
+      'goal: First\r\n  schema: second\r\nschema: research-first\r\ncreated: 2026-12-25\r\nskip_specs: true\r\n'
+    ),
+    {
+      schema: 'research-first',
+      skipSpecs: true,
+      created: '2026-12-25',
+      goal: 'First schema: second',
+    }
+  )
+  assert.equal(goal('goal: First\n# a comment\n  not of the goal\n'), 'First')
+})
+
+test('reads a `goal:` with the special characters that a pasted text can hold', () => {
+  const goal = (text: string) => readMetadata(`schema: spec-driven\n${text}\ncreated: 2026-12-25\n`).goal
+  // The CLI writes a line and a paragraph separator as they are, in the middle of the line.
+  for (const separator of ['\u2028', '\u2029']) {
+    assert.equal(goal(`goal: Paste the brief${separator}and keep it`), 'Paste the brief and keep it')
+    assert.equal(goal(`goal: "Paste: the brief${separator}and keep it"`), 'Paste: the brief and keep it')
+  }
+  // A no-break space isn't white space in YAML, so a `#` after one starts no comment.
+  assert.equal(goal('goal: Close issue\u00a0#12 in the panel'), 'Close issue #12 in the panel')
+  assert.equal(goal('goal: Close issue\u00a0#12 # later'), 'Close issue #12')
+  assert.equal(goal('goal: Close it\n  now\t# later'), 'Close it now')
+})
+
+test('cuts a goal over 300 characters, so that Orca takes the layout', () => {
+  const goal = (text: string) => readMetadata(`goal: ${text}\n`).goal
+  assert.equal(goal('a'.repeat(300)), 'a'.repeat(300))
+  assert.equal(goal('a'.repeat(301)), `${'a'.repeat(299)}…`)
+  assert.equal(goal('word '.repeat(4000)), `${'word '.repeat(59)}word…`, 'no space before the ellipsis')
+  assert.equal(goal('😀'.repeat(301)), `${'😀'.repeat(299)}…`, 'no half of an emoji')
+})
+
+test('gives a change its goal, active or archived, and nothing from its proposal without one', async () => {
+  await withChanges(
+    {
+      'add-scan/.openspec.yaml': ['schema: spec-driven\ngoal: Read changes in the worker\n', 1],
+      'add-scan/proposal.md': ['# Proposal\n\n## Why\n\nThe panel reads nothing.\n', 1],
+      'no-goal/.openspec.yaml': ['schema: spec-driven\ngoal: " "\n', 2],
+      'no-goal/proposal.md': ['# Proposal\n\n## Why\n\nThe panel reads nothing.\n', 2],
+      'no-yaml/proposal.md': ['# Proposal\n\n## Why\n\nThe panel reads nothing.\n', 3],
+      'archive/2026-12-16-tidy-up/.openspec.yaml': ['goal: Tidy up\n', 4],
+    },
+    async (changesDir) => {
+      const goals = (changes: readonly { name: string; goal?: string }[]) =>
+        changes.map((change) => [change.name, 'goal' in change ? change.goal : 'none'])
+      assert.deepEqual(goals(readChanges(changesDir)), [
+        ['add-scan', 'Read changes in the worker'],
+        ['no-goal', 'none'],
+        ['no-yaml', 'none'],
+      ])
+      assert.deepEqual(goals(readArchive(changesDir).changes), [['2026-12-16-tidy-up', 'Tidy up']])
+    }
+  )
+})
+
 test('gives no artifacts for a schema other than spec-driven', () => {
   assert.deepEqual(states(['proposal.md', 'design.md', 'tasks.md'], 'schema: research-first\n'), [])
 })

@@ -1,3 +1,4 @@
 schema: spec-driven
 created: 2026-12-19
+goal: Keep the open page, tab and opened rows across a hidden panel and restarts
 pin: true

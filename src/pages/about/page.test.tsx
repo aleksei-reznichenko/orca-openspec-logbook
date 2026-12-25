@@ -75,7 +75,8 @@ const link = 'github.com/arigalil/orca-openspec-logbook'
 const pluginAbout = "Follow OpenSpec work in Orca's right sidebar."
 /** What the plugin's part starts with, at version 0.5.0. */
 const plugin = ['OpenSpec Logbook', 'v0.5.0', pluginAbout, link]
-const hookAbout = 'Logs the time and tokens that Claude Code spends on each change, which the panel shows.'
+const hookAbout =
+  "Logs the time and tokens that Claude Code spends on each change, and asks Claude to write each change's goal. The panel shows them."
 const installCommand = 'claude plugin install openspec-timing --marketplace arigalil/orca-openspec-logbook'
 const hookUpdate = [
   'claude plugin marketplace update openspec-logbook',
