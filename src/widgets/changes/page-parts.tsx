@@ -10,7 +10,8 @@ import {
   timeFact,
 } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
-import { badgedTitle } from '../../shared/ui'
+import type { PageTitle } from '../../shared/ui'
+import { badgedTitle, slot, underTitle } from '../../shared/ui'
 import { artifactStrip, changeDetails, groupsToggle } from './details'
 import type { ChangeListState } from './state'
 
@@ -41,18 +42,21 @@ function synced(archived: boolean): string | undefined {
 }
 
 /**
- * The title row of the page of the change keyed `key` (see `changeKey`), which takes the main title's
- * place in the header: a back button at the left edge, and right after it the change's name in `md`
- * text, 16px, the largest Orca's Text has and two sizes up from the list's 12px names, shortened
- * with an ellipsis when it is too long, on one line, and right after it the page's kind in a badge,
- * "Active" or "Archived" (see `badgedTitle`), and under them a muted line of facts about the change
- * that its dashboard doesn't show (see `changeFacts`), ending with when its list, the active changes
- * or the archive, was last synced (see `syncedAt`), or, for the sample changes, when they were loaded
- * (see `samplesLoadedAt`); none while it isn't listed. The back button and the groups button line up with the name's line, at the row's top. An archived change's name comes without its date, which
- * the dashboard under the row shows.
+ * The title of the page of the change keyed `key` (see `changeKey`), which takes the main title's place in the
+ * header (see `PageTitle`). Its line starts with a back button at the left edge, and right after it comes the
+ * change's name in `md` text, 16px, the largest Orca's Text has and two sizes up from the list's 12px names,
+ * shortened with an ellipsis when it is too long, on one line, and right after it the page's kind in a badge,
+ * "Active" or "Archived" (see `badgedTitle`). An archived change's name comes without its date, which the
+ * dashboard under the header shows.
+ *
+ * Under that line, from where the name starts to the panel's right edge, comes the change's goal, whole, when it
+ * has one, and right after it, in the same muted paragraph, facts about the change that its dashboard doesn't
+ * show (see `changeFacts`), ending with when its list, the active changes or the archive, was last synced (see
+ * `syncedAt`), or, for the sample changes, when they were loaded (see `samplesLoadedAt`); neither while the
+ * change isn't listed (see `underTitle`).
  *
  * The button that expands or collapses the change's task groups ends the strip of its artifacts (see
- * `artifactStrip`). Only a change without artifacts, which has no strip, has it here, at the row's
+ * `artifactStrip`). Only a change without artifacts, which has no strip, has it here, at the line's
  * right end, and so right before the header's buttons.
  *
  * The back button and the name share a box with no gap, as a change's details button and name do
@@ -63,8 +67,8 @@ function synced(archived: boolean): string | undefined {
  * and ghost like them. It is named "Back to Changes" for screen readers, with the short tooltip
  * "Back".
  *
- * Keys: `<id>-title` for the row, `<id>-back` for the back button, `<id>-badge` for the badge,
- * `<id>-description` for the line under it and the groups button's own (see `groupsToggle`).
+ * Keys: `<id>-title` for the line, `<id>-back` for the back button, `<id>-badge` for the badge, those of
+ * `underTitle` for the two, and the groups button's own (see `groupsToggle`).
  */
 export function changePageTitle({
   id,
@@ -78,9 +82,9 @@ export function changePageTitle({
   change: Change | undefined
   state: ChangeListState
   onBack: () => void
-}): OrcaNode {
+}): PageTitle {
   const { archived, name } = readChangeKey(key)
-  return (
+  const line = (
     <Box key={`${id}-title`} direction="row" align="start" gap="sm">
       <Box grow width={0} direction="row" align="start" gap="none">
         <IconButton
@@ -92,16 +96,20 @@ export function changePageTitle({
           variant="ghost"
           onPress={onBack}
         />
-        {badgedTitle({
-          id,
-          text: name,
-          badge: archived ? 'Archived' : 'Active',
-          description: change ? factsLine([...changeFacts(change), synced(archived)]) : '',
-        })}
+        {badgedTitle({ id, text: name, badge: archived ? 'Archived' : 'Active' })}
       </Box>
       {change && change.artifacts.length === 0 ? groupsToggle({ id, change, state }) : null}
     </Box>
   )
+  const under = change
+    ? underTitle({
+        id,
+        inset: slot,
+        subtitle: change.goal,
+        description: factsLine([...changeFacts(change), synced(archived)], { start: change.goal === undefined }),
+      })
+    : null
+  return { line, under }
 }
 
 /**

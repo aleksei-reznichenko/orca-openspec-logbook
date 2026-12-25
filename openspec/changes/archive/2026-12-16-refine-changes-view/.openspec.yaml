@@ -1,2 +1,3 @@
 schema: spec-driven
 created: 2026-12-16
+goal: Tidy the change rows, with counts and marks in one column at the right edge

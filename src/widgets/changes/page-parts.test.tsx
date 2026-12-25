@@ -161,10 +161,10 @@ test('shortens a long name in the title row', async () => {
     ['Box', true, 0],
     'it takes what room is left'
   )
-  const name = boxes(boxes(boxes(nameBox?.children)[0]?.children)[0]?.children)[0]
+  const name = boxes(boxes(nameBox?.children)[0]?.children)[0]
   assert.deepEqual(
-    [name?.type, name?.props?.size, name?.props?.truncate],
-    ['Text', 'md', true],
+    [name?.type, name?.props?.size, name?.props?.weight, name?.props?.truncate],
+    ['Text', 'md', 'medium', true],
     'and ends in an ellipsis'
   )
   assert.equal(text(view, 'change-page-badge'), 'Active', 'with its badge still in view after it')
@@ -253,9 +253,9 @@ test('starts the title row with a 24px "×" back button, the name right after it
   // At the left edge, a box that grows from zero width, holding the back button, an `xs` icon button,
   // 24px and ghost, as the header's are, and right after it, with no gap, the name in `md` text,
   // 16px, in a box that grows from zero width too, on one line: the name shortened in a box that
-  // may shrink to nothing, then, 8px on, the "Active" badge, which keeps its size. Under that line,
-  // with no gap, a muted 12px line of facts about the change. The back button lines up with the
-  // name's line, at the top. Nothing follows: the groups button ends the artifacts' row.
+  // may shrink to nothing, then, 8px on, the "Active" badge, which keeps its size. Nothing follows: the
+  // groups button ends the artifacts' row. Under that row and the header's buttons, a muted 12px line of facts
+  // about the change, which starts as far in as the name.
   assert.deepEqual(
     titleRow.map((child) => child.type),
     ['Box']
@@ -271,19 +271,17 @@ test('starts the title row with a 24px "×" back button, the name right after it
     ['none', 'change-page-back'],
     'the name right after the back button'
   )
-  assert.deepEqual(
-    [nameBox?.props?.grow, nameBox?.props?.width, nameBox?.props?.direction, nameBox?.props?.gap],
-    [true, 0, 'column', 'none']
-  )
-  const [line, descriptionBox] = boxes(nameBox?.children)
-  assert.deepEqual([line?.props?.direction, line?.props?.align, line?.props?.gap], ['row', 'center', 'sm'])
+  assert.deepEqual([nameBox?.props?.grow, nameBox?.props?.width], [true, 0])
+  assert.deepEqual([nameBox?.props?.direction, nameBox?.props?.align, nameBox?.props?.gap], ['row', 'center', 'sm'])
+  const [space, descriptionBox] = boxes(nodes(view).find((node) => node.key === 'change-page-under')?.children)
+  assert.deepEqual([space?.props?.width, space?.props?.shrink], [24, false])
   const description = boxes(descriptionBox?.children)[0]
   assert.deepEqual(
     [descriptionBox?.key, description?.type, description?.props?.size, description?.props?.muted],
     ['change-page-description', 'Text', 'xs', true]
   )
   assert.match(text(view, 'change-page-description') ?? '', /^4\/4 artifacts · loaded \d{2}:\d{2}$/)
-  const [nameText, badgeBox] = boxes(line?.children)
+  const [nameText, badgeBox] = boxes(nameBox?.children)
   const name = boxes(nameText?.children)[0]
   assert.deepEqual(
     [nameText?.props?.grow, nameText?.props?.minWidth, name?.type, name?.props?.size, name?.props?.truncate],

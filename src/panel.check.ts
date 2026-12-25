@@ -58,6 +58,41 @@ const markedList: CheckScenario = {
   },
 }
 
+/**
+ * Active changes with and without a goal, both with their details shown: a goal of 80 characters, as long as agents
+ * are told to write one at most, which takes several lines. With `page`, the page of the change with that goal.
+ */
+const goals = ({ page = false }: { page?: boolean } = {}): CheckScenario => {
+  const goal = 'Read the changes of the focused worktree in the worker, and keep them up to date'
+  const shown = { details: true }
+  const scope = {
+    changes: { 'add-data-worker': shown, 'change-without-a-goal': shown },
+    ...(page ? { page: 'add-data-worker' } : {}),
+  }
+  const context = { workspaceId: 'workspace-main', branch: 'main', displayName: 'main', terminals: [] }
+  return {
+    persisted: {
+      plugin: {
+        dataSource: 'worktree',
+        memory: { scopes: { 'worktree:workspace-main': scope }, recent: ['worktree:workspace-main'] },
+      },
+    },
+    events: [{ event: 'workspace.changed', payload: { context } }],
+    requests: {
+      'openspec.mode': { dev: true, version: '0.5.0' },
+      'openspec.versions': versions('0.5.0'),
+      'openspec.changes': {
+        kind: 'changes',
+        changes: [
+          { ...worker(3), created: '2026-12-14', goal },
+          { ...worker(1), name: 'change-without-a-goal' },
+        ],
+      },
+      'openspec.chats': chatsAnswer([]),
+    },
+  }
+}
+
 /** As many chats as the footer lists at most, each with a title too long for its row and as many changes as fit. */
 const tenOf = <T>(make: (n: number) => T): T[] => Array.from({ length: 10 }, (_, n) => make(n))
 const changesOf = (n: number) => ['a', 'b', 'c'].map((part) => `archive/2026-12-01-change-${n}-${part}`)
@@ -74,6 +109,8 @@ const longest = chatsAnswer(
 export default defineCheck({
   changes: { requests: { 'openspec.mode': { dev: true, version: '0.5.0' }, 'openspec.versions': versions('0.5.0') } },
   'changes, sessions on them': markedList,
+  'changes, goals': goals(),
+  'change page, goal': goals({ page: true }),
   'sessions, earlier chats shown': footer({ open: true, earlier: true }),
   'sessions, collapsed': footer({ open: false, earlier: false }),
   'sessions, longest': worktreeFooter(longest),

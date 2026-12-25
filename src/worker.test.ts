@@ -420,6 +420,26 @@ test('answers the whole list under a new version once a folder of it reads diffe
   })
 })
 
+test('answers the list under a new version once an agent writes a goal, and then with the same change', async () => {
+  // "A goal written while the panel shows": the panel's next read, which names the list it holds, gets it.
+  await withWorktree(twoLists, async (path) => {
+    const worker = await mountOn(path)
+    const before = versionOf(await worker.request('openspec.changes'))
+    await writeFile(`${path}/openspec/changes/add-scan/.openspec.yaml`, 'schema: spec-driven\ngoal: Read the changes\n')
+    const after = await worker.request('openspec.changes', { have: before })
+    assert.deepEqual(after.kind === 'changes' ? after.changes.map(({ name, goal }) => [name, goal]) : after, [
+      ['add-scan', 'Read the changes'],
+    ])
+    assert.notEqual(versionOf(after), before)
+    assert.deepEqual(
+      await worker.request('openspec.changes', { have: versionOf(after) }),
+      { kind: 'unchanged', workspaceId: wt },
+      'nothing new while the goal stays'
+    )
+    await worker.deactivate()
+  })
+})
+
 test("counts the older archived changes left out into the archive's version", async () => {
   // One more than an answer holds, a day apart, then one older than them all.
   const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10)

@@ -1,2 +1,3 @@
 schema: spec-driven
 created: 2026-12-18
+goal: Draw every row with one tree node, with a guide line under open chevrons

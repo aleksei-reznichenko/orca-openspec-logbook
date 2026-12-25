@@ -1,2 +1,3 @@
 schema: spec-driven
 created: 2026-12-24
+goal: Mark each active change with the status dot of the session on it

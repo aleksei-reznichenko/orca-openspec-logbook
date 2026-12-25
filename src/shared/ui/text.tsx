@@ -44,46 +44,65 @@ export function mutedLine(key: string, inset: number, text: string): OrcaNode {
 }
 
 /**
- * A page's title on one line, in the room its row has left: `text` in `md` text, 16px, shortened with
- * an ellipsis when it is too long, and right after it, 8px on, `badge`, a neutral Badge that keeps its
- * size, so the badge follows a short title and stays in view beside a long one; none when it is ''.
- * Right under that line, with no gap, `description`, facts about what the title names, in muted 12px
- * text that wraps; none when it is ''.
- *
- * Keys: `<id>-badge` for the badge's box, `<id>-description` for the description's.
+ * A page's title, as the panel's header draws it: `line`, its first line, beside the header's buttons, and
+ * `under`, what comes under that line and them, as wide as the panel, or null for nothing.
  */
-export function badgedTitle({
+export type PageTitle = { line: OrcaNode; under: OrcaNode }
+
+/**
+ * A title on one line, in the room its row has left: `text` in `md` text, 16px and medium, one step bolder than
+ * other text, shortened with an ellipsis when it is too long, and right after it, 8px on, `badge`, a neutral Badge that keeps its size, so the badge
+ * follows a short title and stays in view beside a long one; none when it is ''.
+ *
+ * Key: `<id>-badge` for the badge's box.
+ */
+export function badgedTitle({ id, text, badge }: { id: string; text: string; badge: string }): OrcaNode {
+  return (
+    <Box grow width={0} direction="row" align="center" gap="sm">
+      <Box minWidth={0}>
+        <Text size="md" weight="medium" truncate>
+          {text}
+        </Text>
+      </Box>
+      {badge === '' ? null : (
+        <Box key={`${id}-badge`} shrink={false}>
+          <Badge>{badge}</Badge>
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+/**
+ * What comes under a title's line (see `PageTitle`), `inset` in, where the title's text starts, and as wide as
+ * the panel from there: one paragraph of muted 12px text that wraps, with `subtitle`, a sentence on what the title
+ * names, and right after it, after a dot, `description`, facts about it. Either can be '' and then doesn't show,
+ * nor does the dot; with neither this is null. After a subtitle, the spaces before the dots don't break, so a dot
+ * ends a line rather than starts one.
+ *
+ * Keys: `<id>-under` for the row and `<id>-description` for the paragraph's box.
+ */
+export function underTitle({
   id,
-  text,
-  badge,
+  inset = 0,
+  subtitle = '',
   description,
 }: {
   id: string
-  text: string
-  badge: string
+  inset?: number
+  subtitle?: string
   description: string
 }): OrcaNode {
+  if (subtitle === '' && description === '') return null
+  const facts = description === '' ? '' : ` · ${description}`.replaceAll(' · ', '\u00a0· ')
   return (
-    <Box grow width={0} direction="column" gap="none">
-      <Box direction="row" align="center" gap="sm">
-        <Box minWidth={0}>
-          <Text size="md" truncate>
-            {text}
-          </Text>
-        </Box>
-        {badge === '' ? null : (
-          <Box key={`${id}-badge`} shrink={false}>
-            <Badge>{badge}</Badge>
-          </Box>
-        )}
+    <Box key={`${id}-under`} direction="row" gap="none">
+      {inset === 0 ? null : indent(inset)}
+      <Box key={`${id}-description`} grow width={0}>
+        <Text size="xs" muted>
+          {subtitle === '' ? description : `${subtitle}${facts}`}
+        </Text>
       </Box>
-      {description === '' ? null : (
-        <Box key={`${id}-description`}>
-          <Text size="xs" muted>
-            {description}
-          </Text>
-        </Box>
-      )}
     </Box>
   )
 }

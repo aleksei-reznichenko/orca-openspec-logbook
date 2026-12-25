@@ -490,6 +490,102 @@ test("opens on the first incomplete change's details and its first incomplete gr
   await done(view)
 })
 
+test("starts a change's details with its goal, whole and muted, where its name starts, whatever view shows", async () => {
+  // "Showing a change's details" and "A goal longer than a line": 80 characters.
+  const goal = 'Read the changes of the focused worktree in the worker, and keep them up to date'
+  assert.equal(goal.length, 80)
+  const view = await mountWith(
+    [{ ...worker(), busyMs: 60_000, goal }, change('no-goal', [group('1. Work', task('1.1', false))])],
+    [{ ...archived('2026-12-17-tidy-up', [group('1. Work', task('1.1', true))]), goal: 'Tidy up' }]
+  )
+  const under = (key: string) => {
+    const keys = treeRows(view, 'changes-rows').map((item) => item.key)
+    return keys.slice(keys.indexOf(`changes-row-${key}`) + 1)
+  }
+  const line = () => view.findAll({ type: 'Text' }).filter((item) => item.path.includes('/changes-goal-'))
+  assert.deepEqual(under('add-data-worker').slice(0, 5), [
+    'changes-goal-add-data-worker',
+    'changes-space-add-data-worker',
+    'changes-progress-add-data-worker',
+    'changes-artifacts-add-data-worker',
+    'changes-group-add-data-worker:1',
+  ])
+  assert.deepEqual(
+    line().map((item) => [item.text, item.props.size, item.props.muted, item.props.truncate ?? false]),
+    [[goal, 'xs', true, false]]
+  )
+  // It starts where the progress row under it does, and its row has no padding.
+  const row = (key: string) => nodes(view).find((node) => node.key === key)
+  const indentOf = (key: string) => boxes(row(key)?.children)[0]?.props?.width
+  assert.equal(indentOf('changes-goal-add-data-worker'), indentOf('changes-progress-add-data-worker'))
+  assert.ok(Number(indentOf('changes-goal-add-data-worker')) > 0)
+  const goalProps = row('changes-goal-add-data-worker')?.props
+  assert.deepEqual([goalProps?.paddingY, goalProps?.padding, goalProps?.height], [undefined, undefined, undefined])
+  // The row over it is 22px high, not the 24px of its button, so the goal starts 2px under the name's 16px line.
+  const nameRow = (key: string) => {
+    const box = row(`changes-row-${key}`)
+    const [inner, ...others] = boxes(box?.children)
+    return [box?.props?.height, box?.props?.shrink, inner?.props?.align, inner?.props?.shrink, others.length]
+  }
+  assert.deepEqual(nameRow('add-data-worker'), [22, false, 'center', false, 0])
+  assert.equal(row('changes-row-no-goal')?.props?.height, undefined, 'a row without a goal under it keeps its height')
+  assert.equal(row('changes-space-add-data-worker')?.props?.height, 6, 'and 6px over the progress line')
+
+  // "Whichever view shows".
+  for (const entry of ['Spent', 'Artifacts', 'Tasks']) {
+    await view.press({ testId: `changes-artifact-add-data-worker:${entry.toLowerCase()}` })
+    assert.equal(under('add-data-worker')[0], 'changes-goal-add-data-worker', entry)
+  }
+
+  // "Details hidden": the row alone, 24px high as any other. Its button is where it was, so Orca keeps the element,
+  // and with it the keyboard's focus.
+  const button = () => view.find({ testId: 'changes-details-add-data-worker' })?.path
+  const shownAt = button()
+  await hideDetails(view, 'add-data-worker')
+  assert.deepEqual(nameRow('add-data-worker'), [24, false, 'center', false, 0])
+  assert.ok(shownAt)
+  assert.equal(button(), shownAt)
+  assert.deepEqual(line(), [])
+  assert.equal(under('add-data-worker')[0], 'changes-row-no-goal')
+
+  // "A change without a goal": its details start as they did, the space and then the progress row.
+  await showDetails(view, 'no-goal')
+  assert.deepEqual(line(), [])
+  const rows = treeRows(view, 'changes-children-no-goal').map((item) => item.key)
+  assert.deepEqual(rows.slice(0, 3), ['changes-space-no-goal', 'changes-progress-no-goal', 'changes-artifacts-no-goal'])
+  assert.equal(row('changes-space-no-goal')?.props?.height, 4)
+
+  // "An archived change".
+  await showTab(view, 'archived')
+  assert.deepEqual(line(), [], 'its details start hidden')
+  await pressDetails(view, 'archive/2026-12-17-tidy-up')
+  assert.equal(under('archive/2026-12-17-tidy-up')[0], 'changes-goal-archive/2026-12-17-tidy-up')
+  assert.deepEqual(
+    line().map((item) => item.text),
+    ['Tidy up']
+  )
+  await done(view)
+})
+
+test('starts the details of a change without artifacts or tasks with its goal too', async () => {
+  const goal = 'Look into it'
+  const view = await mountWith([
+    { ...change('try-research', [group('Tasks', task('1', true), task('2', false))], []), goal },
+    { ...change('try-notes', [], []), goal },
+    change('try-nothing', [], []),
+  ])
+  await showAll(view)
+  for (const name of ['try-research', 'try-notes', 'try-nothing']) await showDetails(view, name)
+  const rows = (name: string) =>
+    treeRows(view, `changes-children-${name}`)
+      .map((item) => item.key?.replace(`-${name}`, '').replace('changes-', ''))
+      .slice(0, 3)
+  assert.deepEqual(rows('try-research'), ['goal', 'space', 'progress'])
+  assert.deepEqual(rows('try-notes'), ['goal', 'artifacts', 'no-tasks'])
+  assert.deepEqual(rows('try-nothing').slice(0, 2), ['artifacts', 'no-tasks'])
+  await done(view)
+})
+
 test("ends an open change's details with a divider, 4px from either side, that meets their guide", async () => {
   const view = await mountWith([worker(), change('add-view-switcher')])
   // "Active", as "Todo" lists only the changes with tasks left.
@@ -1294,6 +1390,39 @@ test('counts the marks of the chats on changes, so expanding the first changes s
   const [marked, bare] = [await expandWith(ten), await expandWith(ten.map((name) => `archive/${name}`))]
   assert.equal(marked.row - bare.row, 5, 'what a mark adds to its row')
   assert.ok(marked.expands < bare.expands, `${marked.expands} with ten marks, ${bare.expands} without`)
+})
+
+test('counts the goals of changes, so expanding the first changes still fits with one on each', async () => {
+  const names = Array.from({ length: 100 }, (_, n) => `2026-12-17-change-${String(n).padStart(3, '0')}`)
+  /** Expands the first of a hundred archived changes, each with `goal`: how many, and the size of the first one's details. */
+  const expandWith = async (goal?: string) => {
+    const hundred = names.map((name) => ({
+      ...archived(name, [group('1. Work', task('1.1', true))]),
+      ...(goal === undefined ? {} : { goal }),
+    }))
+    const view = await mountWith([], hundred)
+    await showTab(view, 'archived')
+    const tooltip = () => String(view.find({ testId: 'changes-toggle' })?.props.tooltip)
+    const expands = Number(/^Expand first (\d+)$/.exec(tooltip())?.[1])
+    await view.press({ testId: 'changes-toggle' })
+    assert.deepEqual([tooltip(), view.errors], ['Collapse all', []])
+    assert.ok(layoutSize(view) <= 4500 && layoutSize(view) > 3500, `${layoutSize(view)} for ${expands} changes`)
+    const details = nodes(view).find(({ key }) => key === `changes-children-archive/${names[0]}`)
+    const line = nodes(view).find(({ key }) => key === `changes-goal-archive/${names[0]}`)
+    const row = nodes(view).find(({ key }) => key === `changes-row-archive/${names[0]}`)
+    await done(view)
+    return {
+      expands,
+      details: details ? sizeOf(details) : 0,
+      line: line ? sizeOf(line) : 0,
+      row: row ? sizeOf(row) : 0,
+    }
+  }
+  const [bare, withGoal] = [await expandWith(), await expandWith('Tidy up')]
+  assert.deepEqual([bare.line, withGoal.line], [0, 4], 'what the line draws')
+  assert.equal(withGoal.details - bare.details, 4, 'and nothing else in the details changes')
+  assert.equal(withGoal.row - bare.row, 1, 'the box around the row, counted for every change with a goal')
+  assert.ok(withGoal.expands < bare.expands, `${withGoal.expands} with goals, ${bare.expands} without`)
 })
 
 test("counts the lines of open tasks' full text, so expanding the first changes still fits", async () => {

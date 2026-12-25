@@ -9,7 +9,7 @@
     {
       "name": "openspec-timing",
       "source": "./claude-plugin",
-      "description": "Logs the time and tokens that Claude Code spends on each OpenSpec change."
+      "description": "Logs the time and tokens that Claude Code spends on each OpenSpec change, and asks Claude to write each change's goal."
     }
   ]
 }

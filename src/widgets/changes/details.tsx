@@ -10,6 +10,7 @@ import {
   childInset,
   countBadge,
   expanderTooltip,
+  indent,
   mutedLine,
   progressRow,
   slot,
@@ -250,12 +251,13 @@ export function artifactName(id: string): string {
 }
 
 /**
- * 4px of space, keyed `key`, by the progress line that starts a change's details: over it, between
- * the change's row and the line, or, for a change without artifacts, under it, over the groups. Orca's
- * Box pads both sides or neither, so a 4px box adds the space on one side alone.
+ * `height` px of space, keyed `key`, by the progress line of a change's details: over it, 4px under the
+ * change's row or 6px under its goal, whose text has no room of its own under it as a row has, or, for a
+ * change without artifacts, 4px under it, over the groups. Orca's Box pads both sides or neither, so a box
+ * adds the space on one side alone.
  */
-function topLineSpace(key: string): OrcaNode {
-  return <Box key={key} height={4} shrink={false} />
+function topLineSpace(key: string, height = 4): OrcaNode {
+  return <Box key={key} height={height} shrink={false} />
 }
 
 /**
@@ -406,8 +408,9 @@ function artifactsRow({
 
 /**
  * A change's details, as the rows that show under its row in the list:
+ * - its goal, whole, in a muted line close under its name, which wraps; none for a change without one;
  * - under the change's name, a progress line filled to the share of the change's tasks that are
- *   checked, then that share, as "18%", 4px under the change's row. A change without tasks shows none,
+ *   checked, then that share, as "18%", 4px under the change's row, or 6px under its goal. A change without tasks shows none,
  *   as it shows no count;
  * - its planning artifacts, as wide as the line, and after them `openButton`, when given, and a
  *   button that expands or collapses its task groups (see `artifactStrip`), with 4px above and below,
@@ -425,7 +428,7 @@ function artifactsRow({
  *   beside them: each a mark, the number, the first line of the text and a details expander, which
  *   shows the task's full text in its row while its details show. The expander is the only control:
  *   the mark and the text don't react to the pointer, so nothing can check or uncheck a task.
- * Without `head`, as the change's page asks, the first two are left out: the page pins them above, and
+ * Without `head`, as the change's page asks, the first three are left out: the page pins them above, and
  * the Artifacts row, part of the view, scrolls with the rest.
  * The group with the first unchecked task starts open and the others collapsed; a group the person
  * opens or collapses stays that way. The artifact strip and the progress line start on `labelStart`:
@@ -439,8 +442,9 @@ function artifactsRow({
  * open, leaves out its own divider (see `treeNode`), as the last branch of a Spent view does.
  *
  * Keys start with `id`, and `<change>` in them is the change's key (see `changeKey`): the strip's own
- * (see `artifactStrip`); `<id>-progress-<change>` for its progress line's row and
- * `<id>-space-<change>` for the 4px over it, with a strip, or under it, without one; `<id>-group-<change>:<n>`,
+ * (see `artifactStrip`); `<id>-goal-<change>` for its goal's line; `<id>-progress-<change>` for its progress
+ * line's row and `<id>-space-<change>` for the space over it, with a strip, or under it, without one;
+ * `<id>-group-<change>:<n>`,
  * `<id>-chevron-<change>:<n>` and `<id>-count-<change>:<n>` for its nth shown group, that group's
  * chevron and its count (from 1), and while it is open `<id>-children-<change>:<n>` and
  * `<id>-guide-<change>:<n>` for the box under its row and the guide in it, and `<id>-end-<change>:<n>` and
@@ -574,17 +578,30 @@ export function changeDetails({
     })
   }
 
+  // The change's goal, whole, from where its name starts, for one that has a goal. Unlike a `mutedLine`, it has no
+  // padding, so it sits close under the name (see `children.snug` in `treeNode`).
+  const goal =
+    change.goal === undefined
+      ? []
+      : [
+          <Box key={`${id}-goal-${key}`} direction="row" gap="none">
+            {indent(labelStart)}
+            <Text size="xs" muted>
+              {change.goal}
+            </Text>
+          </Box>,
+        ]
   // The progress (see `progressRow`), starting with the change's time and cost (see `timeAndCost`), on an
   // archived change with its days in the middle (see `archivedDayText`), and only for
   // a change with tasks, as only those show a count, then the artifacts, of a change that has
   // some, right on the view they switch. The row has no padding: with a strip, it keeps 4px under the
-  // change's row (see `topLineSpace`), and the strip's own padding under it; without one, it sits
-  // right on the change's row, and keeps 4px over the groups.
+  // change's row, or 6px under its goal (see `topLineSpace`), and the strip's own padding under it; without one,
+  // it sits right on them, and keeps 4px over the groups.
   const withStrip = change.artifacts.length > 0 || openButton !== undefined
   const progress =
     change.totalTasks > 0
       ? [
-          ...(withStrip ? [topLineSpace(`${id}-space-${key}`)] : []),
+          ...(withStrip ? [topLineSpace(`${id}-space-${key}`, goal.length > 0 ? 6 : 4)] : []),
           progressRow({
             key: `${id}-progress-${key}`,
             checked: change.completedTasks,
@@ -599,6 +616,7 @@ export function changeDetails({
       : []
   const above = head
     ? [
+        ...goal,
         ...progress,
         ...(withStrip ? [artifactStrip({ id, change, state, inset: labelStart, paddingY: 'xs', openButton })] : []),
       ]

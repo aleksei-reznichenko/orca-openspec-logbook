@@ -23,6 +23,7 @@ test('says when the changes were synced or loaded: its time on the same day, the
 test('joins the facts that are there into a line, the first with a capital', () => {
   assert.equal(factsLine(['created Dec 14', undefined, '', '3/4 artifacts']), 'Created Dec 14 · 3/4 artifacts')
   assert.equal(factsLine([undefined, 'synced 14:32']), 'Synced 14:32')
+  assert.equal(factsLine(['created Dec 14', 'synced 14:32'], { start: false }), 'created Dec 14 · synced 14:32')
   assert.equal(factsLine([]), '')
 })
 

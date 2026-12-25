@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { costOf, splitArchiveName } from '../../shared/openspec'
+import { type Change, costOf, splitArchiveName } from '../../shared/openspec'
 import { pinTimeZone } from '../../testing'
 import { changeKey } from './keys'
 import { archivedDayText, changeTimeText } from './labels'
@@ -41,6 +41,16 @@ test('the sample changes cover each case of the change list, newest first', () =
   assert.deepEqual(panel?.taskGroups.at(-1), { title: 'Workflow follow-up', tasks: [] })
   const statuses = new Set(sampleChanges.flatMap((change) => change.artifacts.map((artifact) => artifact.status)))
   assert.deepEqual([...statuses].sort(), ['blocked', 'done', 'ready', 'skipped'], 'every artifact state appears')
+})
+
+test('some sample changes on each tab have a goal, of 80 characters at most, and some have none', () => {
+  const without = (changes: readonly Change[]) =>
+    changes.filter((change) => change.goal === undefined).map((change) => change.name)
+  assert.deepEqual(without(sampleChanges), ['add-openspec-panel', 'update-readme'])
+  assert.deepEqual(without(sampleArchivedChanges), ['2026-12-10-show-archive-dates', '2026-12-08-note-panel-limits'])
+  assert.ok(sampleChanges.length > 2 && sampleArchivedChanges.length > 2, 'the others have one')
+  for (const { name, goal = '' } of [...sampleChanges, ...sampleArchivedChanges])
+    assert.ok(goal.length <= 80, `${name}: ${goal.length} characters`)
 })
 
 test("the archived sample changes cover each case of an archived change's row, newest first", () => {

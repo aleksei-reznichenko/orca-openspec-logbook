@@ -13,6 +13,7 @@ import {
   standing,
 } from '../../entities/release'
 import type { HookState, Installable, PluginOrigin } from '../../shared/openspec'
+import type { PageTitle } from '../../shared/ui'
 import { badgedTitle } from '../../shared/ui'
 
 // The About page follows Orca's guide to components panels (docs/reference/plugin-declarative-ui.md in its
@@ -229,7 +230,10 @@ function hookPart(): OrcaNode {
   const version = hook?.kind === 'installed' || hook?.kind === 'off' ? hook.version : ''
   return part('hook', [
     partTitle('hook', 'Timing hook', version),
-    note('about-hook-about', 'Logs the time and tokens that Claude Code spends on each change, which the panel shows.'),
+    note(
+      'about-hook-about',
+      "Logs the time and tokens that Claude Code spends on each change, and asks Claude to write each change's goal. The panel shows them."
+    ),
     hook === undefined ? null : hookState(hook),
     outcomeRow('hook'),
   ])
@@ -242,7 +246,7 @@ function hookPart(): OrcaNode {
  *
  * Keys: `about-title`, `about-plugin`, `about-hook`, `about-reading` and `about-check-failed`.
  */
-export function aboutPage(): { title: OrcaNode; body: OrcaNode } {
+export function aboutPage(): { title: PageTitle; body: OrcaNode } {
   const { failed, installed } = read(knownVersions)
   const checkFailed = callout({
     key: 'about-check-failed',
@@ -252,11 +256,14 @@ export function aboutPage(): { title: OrcaNode; body: OrcaNode } {
     rows: [calloutText('retry', "GitHub didn't answer. Refresh checks again.")],
   })
   return {
-    title: (
-      <Box key="about-title" direction="row">
-        {badgedTitle({ id: 'about-title', text: 'About', badge: '', description: '' })}
-      </Box>
-    ),
+    title: {
+      line: (
+        <Box key="about-title" direction="row">
+          {badgedTitle({ id: 'about-title', text: 'About', badge: '' })}
+        </Box>
+      ),
+      under: null,
+    },
     body: (
       <Stack gap="md">
         {pluginPart()}

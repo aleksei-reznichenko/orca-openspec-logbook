@@ -29,11 +29,11 @@ import {
 // Archive times are read in a known zone (see `pinTimeZone`).
 pinTimeZone()
 
-/** The title row's texts, as [text, size, muted, whether it shortens to fit]. */
+/** The texts of the title's line and under it, as [text, size, muted, whether it shortens to fit]. */
 const titleTexts = (view: TestPanel) =>
   view
     .findAll({ type: 'Text' })
-    .filter((item) => item.path.includes('/change-page-title/'))
+    .filter((item) => item.path.includes('/change-page-title/') || item.path.includes('/change-page-under/'))
     .map((item) => [item.text, item.props.size, item.props.muted ?? false, item.props.truncate ?? false])
 
 /** The title row's back button and the box after it, with the name. */

@@ -1,2 +1,3 @@
 schema: spec-driven
 created: 2026-12-16
+goal: Show a small progress line after every count and under a change's artifacts

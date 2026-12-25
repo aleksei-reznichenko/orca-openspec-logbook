@@ -3,7 +3,7 @@ import { read } from 'orca'
 import { archiveDate, archivedDayText, changeKey, changeTimeText, isSought, panelData } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import { costText, splitArchiveName } from '../../shared/openspec'
-import type { DashboardCell } from '../../shared/ui'
+import type { DashboardCell, PageTitle } from '../../shared/ui'
 import { countCell, dashboard, slot } from '../../shared/ui'
 import type { ChangeListState } from '../../widgets/changes'
 import {
@@ -85,7 +85,7 @@ export function archivedChangePage({
   key: string
   state: ChangeListState
   onBack: () => void
-}): { title: OrcaNode; pinned: OrcaNode[]; body: OrcaNode } {
+}): { title: PageTitle; pinned: OrcaNode[]; body: OrcaNode } {
   const change = read(panelData).archive.find((item) => changeKey(item) === key)
   return {
     title: changePageTitle({ id: 'change-page', key, change, state, onBack }),

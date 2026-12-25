@@ -263,12 +263,12 @@ test("ends the title row of a change without artifacts with its groups button, r
       .map((button) => button.key ?? button.label)
   await openPage(view, 'try-research')
   assert.deepEqual(buttons(), ['change-page-back', 'change-page-groups-try-research', 'Refresh', 'about-button'])
-  // Each on the name's line, at the top of its row, not in the middle of the height the facts add.
-  const rows = nodes(view).filter((node) => node.key === 'header' || node.key === 'change-page-title')
+  // Each on the name's line.
+  const rows = nodes(view).filter((node) => node.key === 'header-line' || node.key === 'change-page-title')
   assert.deepEqual(
     rows.map((row) => [row.key, row.props?.align]),
     [
-      ['header', 'start'],
+      ['header-line', 'start'],
       ['change-page-title', 'start'],
     ]
   )

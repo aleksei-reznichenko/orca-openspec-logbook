@@ -1,2 +1,3 @@
 schema: spec-driven
 created: 2026-12-22
+goal: Log each chat's time to the change that this chat works on

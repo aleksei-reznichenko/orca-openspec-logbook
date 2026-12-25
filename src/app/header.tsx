@@ -3,6 +3,7 @@ import { Box, IconButton, Row, read, Spinner } from 'orca'
 import { dataSource, noteSamplesLoaded } from '../entities/change'
 import { availableUpdate, checkVersions } from '../entities/release'
 import { refresh, refreshing } from '../shared/lib'
+import type { PageTitle } from '../shared/ui'
 import { devTools } from './dev-tools'
 import { openGallery, readShown, showAbout, switchAbout, switchData } from './navigation'
 
@@ -19,27 +20,28 @@ const loadSampleChanges = () => {
 const loadAfresh = () => readShown({ fresh: true })
 
 /**
- * The panel's header, the top row of every layout: `title`, the title row of what shows, in the room the
- * buttons leave; then, at the end of its first line, the buttons that refresh what shows, and that show the
- * About page and leave it. On the About page, two developer tools come before them while `pnpm run dev` runs
+ * The panel's header, the top row of every layout: the line of `title`, the title of what shows, in the room the
+ * buttons leave, and at its end the buttons that refresh what shows, and that show the About page and leave it;
+ * then, right under both and as wide as the panel, what the title has under its line (see `PageTitle`). On the
+ * About page, two developer tools come before those buttons while `pnpm run dev` runs
  * (see `devTools`): the switch to the component gallery, and the one between the sample changes and the
  * worktree's. Where there is no title to show, over the component gallery or while no worktree is known,
  * `title` is null and the buttons keep their place.
  *
- * Keys: `header`, `header-title` for the title's box, `header-buttons` for the buttons', and `about-slot` for the
- * About button's.
+ * Keys: `header`, `header-line` for the row of the title's line and the buttons, `header-title` for the line's box,
+ * `header-buttons` for the buttons', and `about-slot` for the About button's.
  */
-export function header(title: OrcaNode): OrcaNode {
+export function header(title: PageTitle | null): OrcaNode {
   const sampleShown = read(dataSource) === 'sample'
   const aboutShown = read(showAbout)
   const devToolsShown = aboutShown && read(devTools)
   const update = read(availableUpdate)
   const warns = update !== ''
-  return (
-    <Row key="header" align="start" gap="sm">
+  const line = (
+    <Row key="header-line" align="start" gap="sm">
       {/* The title gives way when the row runs short of room; the buttons keep their size. */}
       <Box key="header-title" grow width={0}>
-        {title}
+        {title?.line ?? null}
       </Box>
       <Box key="header-buttons" direction="row" align="center" gap="none" shrink={false}>
         {/* Shows the component gallery in the About page's place. The gallery has no switch of its own:
@@ -108,5 +110,11 @@ export function header(title: OrcaNode): OrcaNode {
         </Box>
       </Box>
     </Row>
+  )
+  return (
+    <Box key="header" direction="column" gap="none">
+      {line}
+      {title?.under ?? null}
+    </Box>
   )
 }
