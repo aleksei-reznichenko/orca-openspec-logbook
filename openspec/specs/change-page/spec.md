@@ -371,9 +371,9 @@ Below its dashboard, which ends with its progress row, a change's page SHALL sho
 - **AND** the dashboard and its progress row stay as they were
 
 #### Scenario: Artifacts on the page
-- **GIVEN** the page for a change with tasks, whose artifact nobody chose
+- **GIVEN** the page for a change with tasks and a proposal, whose artifact nobody chose
 - **WHEN** the person presses "Artifacts"
-- **THEN** its Artifacts row shows under the strip, starting at the page's left edge, then "Proposal will show here."
+- **THEN** its Artifacts row shows under the strip, starting at the page's left edge, then its proposal's sections
 - **AND** when the page scrolls, the row moves with the content while the strip stays in place
 
 ### Requirement: Choices shared with the Changes view
@@ -395,7 +395,7 @@ A change's page SHALL share the Changes view's choices: a group opened or collap
 - **THEN** they show "Design will show here.", with Artifacts as the strip's current entry and Design as its row's
 
 ### Requirement: Choices that follow a change
-When a page follows its change into the archive or back, the choices the person made for the change SHALL go with it: its details shown or hidden, its groups, its tasks' details, its view and artifact, and its Spent view's phases and footer branches. What the person made no choice about SHALL follow the change as it now is.
+When a page follows its change into the archive or back, the choices the person made for the change SHALL go with it: its details shown or hidden, its groups, its tasks' details, its view and artifact, its proposal's sections, and its Spent view's phases and footer branches. What the person made no choice about SHALL follow the change as it now is.
 
 #### Scenario: A group opened by hand
 - **GIVEN** the person opened the first group of "add-data-worker" on its page, and every task is checked
@@ -407,6 +407,12 @@ When a page follows its change into the archive or back, the choices the person 
 - **WHEN** the change is archived and the page follows it
 - **THEN** the archived page shows its Spent view
 - **AND** its time tree shows without a wait for another read
+
+#### Scenario: The Proposal view
+- **GIVEN** the page for "add-data-worker" shows its Proposal view, its proposal read and its "Impact" collapsed
+- **WHEN** the change is archived and the page follows it
+- **THEN** the archived page shows its Proposal view, with "Impact" collapsed
+- **AND** its proposal shows without a wait for another read
 
 #### Scenario: No choices made
 - **GIVEN** the person made no choice about "add-data-worker", whose tasks are all checked
