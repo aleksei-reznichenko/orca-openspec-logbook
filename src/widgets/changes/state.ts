@@ -154,7 +154,7 @@ export function stepRowAmount(): void {
 
 /**
  * Shows the view `view` of the change keyed `key`, by its entry's id in the change's artifact strip,
- * `tasks`, `artifacts` or `spent`, as the person chose, in the list and on the change's page alike. The
+ * `tasks`, `artifacts` or `spent`, as the person chose on the change's page. The
  * artifact chosen in its Artifacts row stays, so Artifacts shows it again, even one saved as the view
  * before the strip had two levels (see `changeView`).
  */
@@ -164,7 +164,7 @@ export function chooseView(key: string, view: string): void {
 
 /**
  * Shows the artifact `artifact` of the change keyed `key`, by its id, such as `design`, in its
- * Artifacts row, and so its Artifacts view, as the person chose, in the list and on its page alike.
+ * Artifacts row, and so its Artifacts view, as the person chose on its page.
  */
 export function chooseArtifact(key: string, artifact: string): void {
   rememberChange(key, (memory) => ({ ...memory, view: 'artifacts', artifact }))

@@ -6,8 +6,11 @@ import {
   around,
   boxes,
   change,
+  changeRow,
   detailKeys,
+  detailsShown,
   done,
+  goBack,
   group,
   guide,
   guideKeys,
@@ -15,9 +18,10 @@ import {
   nodes,
   openPage,
   pageTitle,
+  pressArtifact,
+  pressEntry,
   rootKeys,
   showAll,
-  showDetails,
   startOf,
   stripEnd,
   task,
@@ -27,23 +31,17 @@ import {
 
 // Opening a change's page, its title row and its content.
 
-test("shows the change's details on its page as the list shows them, with the progress line and the artifacts pinned and without a divider", async () => {
+test("shows a change's dashboard, strip and task groups on its page, the progress line and the artifacts pinned, without a divider after them", async () => {
   const view = await mountWith([worker(3)])
-  await showDetails(view, 'add-data-worker')
-  const inline = detailKeys(view, 'changes')
-  const strip = text(view, 'changes-artifacts-add-data-worker')
-
   await openPage(view, 'add-data-worker')
   const page = detailKeys(view, 'change-page')
-  // The list's rows: the progress line, the artifacts, then the groups, in the same order as on the
-  // page, where the line is in the dashboard.
-  const [progress, artifacts, ...groups] = inline
-  assert.deepEqual(
-    [progress, artifacts, groups[0]],
-    ['progress-add-data-worker', 'artifacts-add-data-worker', 'group-add-data-worker:1']
-  )
-  assert.deepEqual(page, inline, 'the same rows')
-  assert.equal(text(view, 'change-page-artifacts-add-data-worker'), strip)
+  // The progress line, which ends the dashboard, the strip, then the groups.
+  assert.deepEqual(page.slice(0, 3), [
+    'progress-add-data-worker',
+    'artifacts-add-data-worker',
+    'group-add-data-worker:1',
+  ])
+  assert.equal(text(view, 'change-page-artifacts-add-data-worker'), 'Tasks Spent Artifacts')
   assert.equal(text(view, 'change-page-progress-add-data-worker'), '3/6 · 50%')
   assert.ok(page.includes('task-add-data-worker:2:1'), 'the current group open')
   assert.ok(
@@ -123,34 +121,58 @@ test("shows a change's Artifacts row on its page under the pinned strip, from th
   await done(view)
 })
 
-test("starts the page's details at the left edge, without the list's indent under the name", async () => {
+test("starts a change's strip, progress line and groups at its page's left edge", async () => {
   const view = await mountWith([worker(3), change('add-view-switcher')])
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
-  // Where each detail row starts (see `startOf`). A task's full text sits in its row, after its mark.
-  const indents = (prefix: string, name: string) =>
-    [`artifacts-${name}`, `progress-${name}`, `group-${name}:1`, `task-${name}:2:1`].map((key) =>
-      startOf(view, `${prefix}-${key}`)
-    )
-  const inRow = (prefix: string, name: string) =>
-    view.find({ testId: `${prefix}-task-details-${name}:2:1` })?.path.includes(`/${prefix}-task-${name}:2:1/`)
-  await showDetails(view, 'add-data-worker')
-  await view.press({ testId: 'changes-expander-add-data-worker:2:1' })
-  assert.deepEqual(indents('changes', 'add-data-worker'), [24, 24, 14, 37], 'in the list: under the name')
-  assert.ok(inRow('changes', 'add-data-worker'))
-
-  // On the page the strip, the progress line and the chevrons start at the edge; the tasks and
-  // their full text keep their places under the group titles, which follow the chevrons.
   await openPage(view, 'add-data-worker')
-  assert.deepEqual(indents('change-page', 'add-data-worker'), [0, 0, 0, 23])
-  assert.ok(inRow('change-page', 'add-data-worker'))
-  await view.press({ testId: 'change-page-back' })
+  await view.press({ testId: 'change-page-expander-add-data-worker:2:1' })
+  // Where each row starts (see `startOf`): the tasks under the group titles, which follow the chevrons.
+  assert.deepEqual(
+    ['artifacts', 'progress', 'group', 'task'].map((row) =>
+      startOf(view, `change-page-${row}-add-data-worker${{ group: ':1', task: ':2:1' }[row] ?? ''}`)
+    ),
+    [0, 0, 0, 23]
+  )
+  // A task's full text sits in its row, after its mark.
+  assert.ok(
+    view
+      .find({ testId: 'change-page-task-details-add-data-worker:2:1' })
+      ?.path.includes('/change-page-task-add-data-worker:2:1/')
+  )
+  await goBack(view)
   await openPage(view, 'add-view-switcher')
   assert.equal(
     startOf(view, 'change-page-no-tasks-add-view-switcher'),
     24,
     '"No tasks yet." where a group title would start'
   )
+  await done(view)
+})
+
+test('starts each view 8px under the last row of tabs, on the page', async () => {
+  const view = await mountWith([{ ...worker(), busyMs: 60_000 }])
+  const node = (key: string) => nodes(view).find((item) => item.key === key)
+  // The layout's own 8px is under the pinned strip, so only the Artifacts row, which scrolls, has a space after it.
+  await openPage(view, 'add-data-worker')
+  for (const entry of ['tasks', 'spent'] as const) {
+    await pressEntry(view, 'add-data-worker', entry)
+    assert.equal(node('change-page-gap-add-data-worker'), undefined, entry)
+  }
+  assert.deepEqual(
+    [nodes(view)[0]?.props?.gap, node('change-page-artifacts-add-data-worker')?.props?.paddingY],
+    ['sm', undefined]
+  )
+  await pressEntry(view, 'add-data-worker', 'artifacts')
+  for (const artifact of ['proposal', 'specs', 'design']) {
+    await pressArtifact(view, 'add-data-worker', artifact)
+    const [row, gap, ...rest] = boxes(boxes(node('change-page-content')?.children)[0]?.children)
+    assert.deepEqual(
+      [row?.key, row?.props?.paddingY, gap?.key, gap?.props?.height, gap?.props?.shrink, rest.length > 0],
+      ['change-page-artifact-row-add-data-worker', undefined, 'change-page-gap-add-data-worker', 8, false, true],
+      artifact
+    )
+  }
   await done(view)
 })
 
@@ -244,7 +266,7 @@ test('starts the title row with a 24px "×" back button, the name right after it
       [node.props?.padding, node.props?.paddingX].filter((value) => value !== undefined && value !== 'none')
     )
   }
-  const listRow = start(nodes(view).find((node) => node.key === 'changes-row-add-data-worker'))
+  const listRow = start(changeRow(view, 'add-data-worker'))
   const listPadding = padding('changes-row-add-data-worker')
   await openPage(view, 'add-data-worker')
   const title = nodes(view).find((node) => node.key === 'change-page-title')
@@ -278,8 +300,9 @@ test('starts the title row with a 24px "×" back button, the name right after it
   )
   assert.deepEqual([nameBox?.props?.grow, nameBox?.props?.width], [true, 0])
   assert.deepEqual([nameBox?.props?.direction, nameBox?.props?.align, nameBox?.props?.gap], ['row', 'center', 'sm'])
-  const [space, descriptionBox] = boxes(nodes(view).find((node) => node.key === 'change-page-under')?.children)
+  const [space, descriptionBox, end] = boxes(nodes(view).find((node) => node.key === 'change-page-under')?.children)
   assert.deepEqual([space?.props?.width, space?.props?.shrink], [24, false])
+  assert.deepEqual([end?.props?.width, end?.props?.shrink], [12, false], 'half a button before the right edge')
   const description = boxes(descriptionBox?.children)[0]
   assert.deepEqual(
     [descriptionBox?.key, description?.type, description?.props?.size, description?.props?.muted],
@@ -343,9 +366,9 @@ test('steps the groups from the title row: collapsed, then the first incomplete 
   ]
   const press = (name = 'add-data-worker') => view.press({ testId: `change-page-groups-${name}` })
   /** The groups of `name` showing their tasks, by number. */
-  const open = (prefix: string, name = 'add-data-worker') => [
+  const open = (name = 'add-data-worker') => [
     ...new Set(
-      detailKeys(view, prefix)
+      detailKeys(view, 'change-page')
         .filter((key) => key.startsWith(`task-${name}:`))
         .map((key) => key.split(':')[1])
     ),
@@ -357,7 +380,7 @@ test('steps the groups from the title row: collapsed, then the first incomplete 
   // Group 1 is finished, 2 is the first incomplete one, and 3 is still to do too. The page opens
   // with only group 2 open: the middle mode.
   await openPage(view, 'add-data-worker')
-  assert.deepEqual([open('change-page'), describe()], [['2'], expandAll])
+  assert.deepEqual([open(), describe()], [['2'], expandAll])
   // "At the end of the artifacts": at the right end of the strip, after Spent, a divider and the groups
   // button: an `xs` ghost icon button, 24px.
   assert.deepEqual(stripEnd(view, 'change-page-artifacts-add-data-worker'), [
@@ -367,11 +390,11 @@ test('steps the groups from the title row: collapsed, then the first incomplete 
   ])
   assert.deepEqual([toggle('add-data-worker')?.props.size, toggle('add-data-worker')?.props.variant], ['xs', 'ghost'])
   await press()
-  assert.deepEqual([open('change-page'), describe()], [['1', '2', '3'], collapseAll], 'every group open')
+  assert.deepEqual([open(), describe()], [['1', '2', '3'], collapseAll], 'every group open')
   await press()
-  assert.deepEqual([open('change-page'), describe()], [[], expandFirst], 'every group collapsed')
+  assert.deepEqual([open(), describe()], [[], expandFirst], 'every group collapsed')
   await press()
-  assert.deepEqual([open('change-page'), describe()], [['2'], expandAll], 'only the first incomplete group open')
+  assert.deepEqual([open(), describe()], [['2'], expandAll], 'only the first incomplete group open')
 
   // The mode follows the chevrons: with the first incomplete group collapsed, the button opens it
   // and collapses the rest; with it open, it opens them all.
@@ -381,35 +404,35 @@ test('steps the groups from the title row: collapsed, then the first incomplete 
   await view.press({ testId: 'change-page-chevron-add-data-worker:3' })
   assert.deepEqual(describe(), expandFirst, 'the first incomplete group is still collapsed')
   await press()
-  assert.deepEqual(open('change-page'), ['2'], 'the others close')
+  assert.deepEqual(open(), ['2'], 'the others close')
   await view.press({ testId: 'change-page-chevron-add-data-worker:3' })
   assert.deepEqual(describe(), expandAll)
   await view.press({ testId: 'change-page-chevron-add-data-worker:1' })
   assert.deepEqual(describe(), collapseAll, 'every group open by hand')
 
-  // The list shows the groups as the page left them.
+  // The page shows the groups as the button left them when it opens again.
   await press()
   await view.press({ testId: 'change-page-back' })
-  await showDetails(view, 'add-data-worker')
-  assert.ok(view.find({ testId: 'changes-group-add-data-worker:1' }), 'the details show')
-  assert.deepEqual(open('changes'), [], 'collapsed in the list too')
+  await openPage(view, 'add-data-worker')
+  assert.deepEqual(open(), [])
+  await view.press({ testId: 'change-page-back' })
 
   // With every task checked, no group is incomplete: from collapsed, all open, then collapsed.
   await openPage(view, 'all-done')
-  assert.deepEqual([open('change-page', 'all-done'), describe('all-done')], [[], expandAll], 'none starts open')
+  assert.deepEqual([open('all-done'), describe('all-done')], [[], expandAll], 'none starts open')
   await press('all-done')
-  assert.deepEqual([open('change-page', 'all-done'), describe('all-done')], [['1', '2'], collapseAll])
+  assert.deepEqual([open('all-done'), describe('all-done')], [['1', '2'], collapseAll])
   await press('all-done')
-  assert.deepEqual(open('change-page', 'all-done'), [])
+  assert.deepEqual(open('all-done'), [])
   await view.press({ testId: 'change-page-back' })
 
   // With one group, opening the first incomplete one opens them all.
   await openPage(view, 'one-group')
-  assert.deepEqual([open('change-page', 'one-group'), describe('one-group')], [['1'], collapseAll])
+  assert.deepEqual([open('one-group'), describe('one-group')], [['1'], collapseAll])
   await press('one-group')
-  assert.deepEqual([open('change-page', 'one-group'), describe('one-group')], [[], expandAll])
+  assert.deepEqual([open('one-group'), describe('one-group')], [[], expandAll])
   await press('one-group')
-  assert.deepEqual(open('change-page', 'one-group'), ['1'])
+  assert.deepEqual(open('one-group'), ['1'])
   await view.press({ testId: 'change-page-back' })
 
   // "No groups": a change without groups has no groups button, but its room stays empty, with no divider
@@ -432,7 +455,7 @@ test('steps the groups from the title row: collapsed, then the first incomplete 
 test('goes back to the Changes view with its details as they were', async () => {
   const view = await mountWith([worker(3), change('update-readme', [group('1. Docs', task('1.1', false))])])
   // The first incomplete change's details show from the start: the person hides them, shows the
-  // other change's and opens it from the button in them.
+  // other change's and opens it.
   await view.press({ testId: 'changes-details-add-data-worker' })
   await view.press({ testId: 'changes-details-update-readme' })
   await view.press({ testId: 'changes-open-update-readme' })
@@ -443,37 +466,8 @@ test('goes back to the Changes view with its details as they were', async () => 
     ['header', 'tabs', 'changes-dashboard', 'active-body'],
     'the header, the tabs, the dashboard and the list are back'
   )
-  assert.ok(view.find({ testId: 'changes-artifacts-update-readme' }), 'the opened change still shows its details')
-  assert.equal(
-    view.find({ testId: 'changes-artifacts-add-data-worker' }),
-    null,
-    'and the change whose details the person hid still hides them'
-  )
-  await done(view)
-})
-
-test('shares opened and collapsed groups between the page and the list, both ways', async () => {
-  const view = await mountWith([worker(3)])
-  const open = (prefix: string) =>
-    detailKeys(view, prefix)
-      .filter((key) => key.startsWith('task-add-data-worker:'))
-      .map((key) => key.split(':')[1])
-
-  // Collapsed on the page: collapsed inline.
-  await openPage(view, 'add-data-worker')
-  assert.deepEqual([...new Set(open('change-page'))], ['2'], 'the current group starts open')
-  await view.press({ testId: 'change-page-chevron-add-data-worker:2' })
-  await view.press({ testId: 'change-page-chevron-add-data-worker:3' })
-  await view.press({ testId: 'change-page-back' })
-  await showDetails(view, 'add-data-worker')
-  assert.deepEqual([...new Set(open('changes'))], ['3'], 'the list shows what the page left')
-
-  // Opened inline: open on the page, and a task's details too.
-  await view.press({ testId: 'changes-chevron-add-data-worker:1' })
-  await view.press({ testId: 'changes-expander-add-data-worker:1:1' })
-  await openPage(view, 'add-data-worker')
-  assert.deepEqual([...new Set(open('change-page'))], ['1', '3'], 'the page shows what the list left')
-  assert.ok(view.find({ testId: 'change-page-task-details-add-data-worker:1:1' }), "with the task's details")
+  assert.ok(detailsShown(view, 'update-readme'), 'the opened change still shows its details')
+  assert.ok(!detailsShown(view, 'add-data-worker'), 'and the change whose details the person hid still hides them')
   await done(view)
 })
 
@@ -541,5 +535,24 @@ test("guides on a change's page, every group collapsed: no line under any group'
     0,
     'no line in the body'
   )
+  await done(view)
+})
+
+test("guides on a change's page, a task's details: the group's line runs past them, and none runs under the task's expander", async () => {
+  const view = await mountWith([worker()])
+  await openPage(view, 'add-data-worker')
+  await view.press({ testId: 'change-page-expander-add-data-worker:2:1' })
+  assert.deepEqual(guide(view, 'change-page', 'add-data-worker:2')?.[1], [
+    'change-page-task-add-data-worker:2:1',
+    'change-page-task-add-data-worker:2:2',
+    'change-page-end-add-data-worker:2',
+  ])
+  assert.ok(
+    view
+      .find({ testId: 'change-page-task-details-add-data-worker:2:1' })
+      ?.path.includes('/change-page-children-add-data-worker:2/'),
+    "the first task's full text is in its row, beside the group's line"
+  )
+  assert.deepEqual(guideKeys(view), ['change-page-guide-add-data-worker:2'], "the group's alone")
   await done(view)
 })

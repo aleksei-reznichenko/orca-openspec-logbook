@@ -37,7 +37,7 @@ function blocksOf(text: string): unknown[] {
 const sectionsOf = (text: string) =>
   parseProposal(text).sections.map(({ title, blocks }) => [title, ...blocks.map(short)])
 
-// change-list, "Proposal view"
+// change-page, "Proposal view"
 
 test("splits a proposal at its sections, in the file's order, without the file's title", () => {
   const text =
@@ -139,7 +139,7 @@ test("gives a section's title without marks, and takes no other line for one", (
   )
 })
 
-// change-list, "A proposal's text"
+// change-page, "A proposal's text"
 
 test('reads bold text and inline code, without their marks', () => {
   assert.deepEqual(blocksOf('- **Reading.** The worker reads `proposal.md` on its own.'), [
@@ -197,7 +197,7 @@ test('reads a heading inside a section', () => {
   ])
 })
 
-// change-list, "Other Markdown in a proposal"
+// change-page, "Other Markdown in a proposal"
 
 test('keeps a block with any other sign as it is written, and the blocks around it as they were', () => {
   const others = {
@@ -321,7 +321,7 @@ test('says that a proposal is to be drawn whole where its addresses, each put in
   assert.ok(performance.now() - start < 1000)
 })
 
-// change-list, "Capabilities in a proposal"
+// change-page, "Capabilities in a proposal"
 
 /** The capabilities and the other blocks of a "Capabilities" section that holds `text`, in short. */
 function capabilitiesOf(text: string): { capabilities: unknown[]; blocks: unknown[] } {
@@ -422,7 +422,7 @@ test('keeps what else the section says, under other headings too', () => {
   })
 })
 
-// change-list, "Kinds of capability a proposal has none of"
+// change-page, "Kinds of capability a proposal has none of"
 
 test('leaves out "None" alone, and keeps a reason', () => {
   const none = (first: string, second: string) =>
@@ -501,9 +501,9 @@ test('draws every proposal archived before this view without Markdown', () => {
       (block) =>
         block.kind === 'markdown' || (block.kind === 'list' && block.items.some((item) => hasMarkdown(item.under)))
     )
-  const before = ownProposals().filter(
-    ({ name }) => name.startsWith('archive/') && name < 'archive/2026-12-26' && !name.endsWith('-show-proposal-view')
-  )
+  // The view's own change, by its folder's name: others were archived later on the same day.
+  const view = 'archive/2026-12-25-show-proposal-view'
+  const before = ownProposals().filter(({ name }) => name.startsWith('archive/') && name < view)
   assert.equal(before.length, 38)
   for (const { name, text } of before) {
     const { intro, sections } = parseProposal(text)

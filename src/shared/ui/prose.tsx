@@ -170,7 +170,7 @@ export function prose({
 const nodeLength = 100
 
 /** What a text of `length` characters counts as, itself included. */
-export const lengthNodes = (length: number): number => 1 + Math.floor(length / nodeLength)
+const lengthNodes = (length: number): number => 1 + Math.floor(length / nodeLength)
 
 /**
  * What `prose` draws at most for `blocks`, as Orca counts a layout, with long texts counted by their length (see

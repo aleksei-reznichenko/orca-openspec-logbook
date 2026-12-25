@@ -19,10 +19,10 @@ import {
   mountCounting,
   nodes,
   openChat,
+  openPage,
   pinTimeZone,
   pressAbout,
   pressDataSwitch,
-  showDetails,
   startOf,
   task,
   text,
@@ -38,7 +38,7 @@ pinTimeZone()
 /**
  * Mounts the counting panel (see `mountCounting`) on the worktree's changes, `listed` alone, over a
  * worker that names its list, so every read after the first is answered `unchanged`. Orca then names the
- * focused worktree, whose scope keeps the press that shows the change's details. `shown()` says what the change's progress row reads, from its span on, and how
+ * focused worktree, whose scope keeps the change's page, which opens. `shown()` says what the change's progress row reads, from its span on, and how
  * many reads there were; `beat(n)` passes n heartbeats, on the `Date` and `setInterval` the test faked.
  */
 async function mountUnchanged(listed: Change) {
@@ -54,11 +54,11 @@ async function mountUnchanged(listed: Change) {
   const context = { workspaceId: 'workspace-main', branch: 'main', displayName: 'main', terminals: [] }
   await view.emit('workspace.changed', { context })
   await view.settled()
-  await showDetails(view, listed.name)
+  await openPage(view, listed.name)
   return {
     view,
     draws,
-    shown: () => [text(view, `changes-progress-${listed.name}`), changeRequests(view.host).length],
+    shown: () => [text(view, `change-page-progress-${listed.name}`), changeRequests(view.host).length],
     beat: async (seconds: number) => {
       for (let i = 0; i < seconds; i++) mock.timers.tick(1000)
       await view.settled()

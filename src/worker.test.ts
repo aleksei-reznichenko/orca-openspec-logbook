@@ -899,7 +899,7 @@ test("rejects the chats alone when Orca doesn't list them", async () => {
   })
 })
 
-// A change's proposal (panel-data, "Reading one change's proposal"; change-list, "Opening a proposal's file").
+// A change's proposal (panel-data, "Reading one change's proposal"; change-page, "Opening a proposal's file").
 
 /** A worktree with an active and an archived change, each with a proposal, and a file outside the changes. */
 const withProposals = {

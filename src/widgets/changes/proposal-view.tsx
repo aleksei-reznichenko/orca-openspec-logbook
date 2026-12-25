@@ -6,7 +6,6 @@ import {
   bullet,
   childInset,
   indent,
-  lengthNodes,
   markWidth,
   mutedLine,
   openBranchNodes,
@@ -66,28 +65,11 @@ function partNodes({ intro, sections }: Proposal): number {
 const isDrawnWhole = (proposal: Proposal) => proposal.whole || partNodes(proposal) > mostNodes
 
 /**
- * What a change's Proposal view draws at most under its Artifacts row (see `countThatFit` and `proposalView`): its
- * proposal, in parts or whole, or a line in its place, 5, and the button at the end of that row with its divider, 2,
- * where it has one (see `openProposalButton`). Until its proposal is read, the most that one may take, so an answer
- * landing after a press can't take the layout past what Orca accepts. The line about a later read that failed, 5, is
- * counted whether or not it shows, as it can show for every change at once. The one for a file that can't be opened
- * isn't: it shows for one change at a time, in the room left over.
- */
-export function proposalViewNodes(change: Change): number {
-  const answer = proposalOf(changeKey(change))?.answer
-  if (!answer) return 5 + 2 + mostNodes
-  if (answer.kind === 'too-long') return 5 + 2 + 5
-  if (answer.kind !== 'proposal') return 5 + 5
-  const { proposal } = answer
-  return 5 + 2 + (isDrawnWhole(proposal) ? 4 + lengthNodes(proposal.text.length) : partNodes(proposal))
-}
-
-/**
  * The button that opens the `proposal.md` of `change` in an editor tab of Orca, for the end of its Artifacts row
  * while its Proposal view shows, or null while there is no such file to open: before the first answer, and for a
  * change without a proposal. The sample changes have no files, so theirs is disabled. Its icon is the one of every
- * button that opens something, such as the change's page, whose button is right above it in the list: the tooltips,
- * "Open" and "Open file", tell the two apart.
+ * button that opens something, such as those that open a change's page from the lists: the tooltips, "Open" and
+ * "Open file", tell the two apart.
  *
  * Key: `<id>-open-proposal-<change>`.
  */
@@ -203,7 +185,7 @@ function capabilityRows(key: string, { name, change, about }: Capability, inset:
  *   Its text starts under its title (see `prose`);
  * - in "Capabilities", a row for each capability (see `capabilityRows`), then what else the section says, or a muted
  *   "None." with neither.
- * Text before the first section comes above them, from `labelStart`, and so does all of a proposal with too many
+ * Text before the first section comes above them, from the left edge, and so does all of a proposal with too many
  * parts, drawn by Orca's Markdown (see `mostNodes`).
  *
  * In its place a muted line, where a section's title would start, says that the proposal is being read, why it
@@ -211,8 +193,7 @@ function capabilityRows(key: string, { name, change, about }: Capability, inset:
  * says why the last press couldn't open the file, and one why a later read failed, while what an earlier one found
  * still shows.
  *
- * Drawing it notes that it shows, so its proposal is read and kept current (see `refreshProposals`). With `closed`,
- * whoever draws it adds a divider after it, so the last section leaves out its own.
+ * Drawing it notes that it shows, so its proposal is read and kept current (see `refreshProposals`).
  *
  * Keys: `<id>-section-<change>:<n>`, `<id>-section-chevron-…`, `<id>-section-count-…`, `<id>-section-children-…`,
  * `<id>-section-guide-…`, `<id>-section-end-…` and `<id>-section-end-space-…` for the nth section, from 1, its
@@ -227,30 +208,24 @@ export function proposalView({
   id,
   change,
   state,
-  labelStart,
-  closed,
 }: {
   id: string
   change: Change
   state: ChangeListState
-  labelStart: number
-  closed: boolean
 }): OrcaNode[] {
   const key = changeKey(change)
   noteProposalView(change)
-  const sectionInset = childInset(labelStart, 'chevron')
-  const lineInset = sectionInset + slot
   const openError = openErrorOf(key)
   const known = proposalOf(key)
   const above = [
     ...(openError === ''
       ? []
-      : [mutedLine(`${id}-proposal-open-error-${key}`, lineInset, `Couldn't open the proposal: ${openError}`)]),
+      : [mutedLine(`${id}-proposal-open-error-${key}`, slot, `Couldn't open the proposal: ${openError}`)]),
     ...(known?.answer && known.error !== ''
-      ? [mutedLine(`${id}-proposal-error-${key}`, lineInset, `Couldn't read the proposal again: ${known.error}`)]
+      ? [mutedLine(`${id}-proposal-error-${key}`, slot, `Couldn't read the proposal again: ${known.error}`)]
       : []),
   ]
-  const line = (text: string) => [...above, mutedLine(`${id}-view-${key}`, lineInset, text)]
+  const line = (text: string) => [...above, mutedLine(`${id}-view-${key}`, slot, text)]
 
   if (!known?.answer) return line(known?.error ? `Couldn't read the proposal: ${known.error}` : 'Reading the proposal…')
   if (known.answer.kind === 'too-long') return line('The proposal is too long to show here.')
@@ -258,7 +233,7 @@ export function proposalView({
   const { proposal } = known.answer
   if (isDrawnWhole(proposal)) {
     const blocks = [{ kind: 'markdown' as const, content: proposal.text }]
-    return [...above, ...prose({ key: `${id}-proposal-whole-${key}`, blocks, inset: labelStart })]
+    return [...above, ...prose({ key: `${id}-proposal-whole-${key}`, blocks, inset: 0 })]
   }
 
   const states = sectionStates(key, proposal, read(state.sectionChoices))
@@ -269,7 +244,6 @@ export function proposalView({
     const count = itemCount(section)
     return treeNode({
       key: `${id}-section-${at}`,
-      inset: sectionInset,
       lead: {
         chevron: {
           key: `${id}-section-chevron-${at}`,
@@ -293,10 +267,7 @@ export function proposalView({
       children: {
         key: `${id}-section-children-${at}`,
         guideKey: `${id}-section-guide-${at}`,
-        // The last section's divider would stand right on the one that ends the details: that one alone.
-        ...(closed && index === proposal.sections.length - 1
-          ? {}
-          : { end: { key: `${id}-section-end-${at}`, spaceKey: `${id}-section-end-space-${at}` } }),
+        end: { key: `${id}-section-end-${at}`, spaceKey: `${id}-section-end-space-${at}` },
         empty,
         rows: ({ labelStart: inset }) => [
           ...(capabilities ?? []).flatMap((capability, i) =>
@@ -310,9 +281,5 @@ export function proposalView({
       },
     })
   })
-  return [
-    ...above,
-    ...prose({ key: `${id}-proposal-intro-${key}`, blocks: proposal.intro, inset: labelStart }),
-    ...sections,
-  ]
+  return [...above, ...prose({ key: `${id}-proposal-intro-${key}`, blocks: proposal.intro, inset: 0 }), ...sections]
 }

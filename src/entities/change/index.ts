@@ -29,6 +29,7 @@ export {
   archivedDayText,
   archiveMonth,
   busyTotal,
+  changeDays,
   changeFacts,
   changeTimeLabel,
   changeTimeText,

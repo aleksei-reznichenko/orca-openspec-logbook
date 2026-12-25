@@ -201,7 +201,7 @@ export const rootKeys = (view: TestPanel) =>
 
 /** The room kept at the right end of the strip keyed `key`, as [its width, whether it shrinks, what is in it, by key or type]. */
 export const stripEnd = (view: TestPanel, key: string) => {
-  const end = boxes(nodes(view).find((node) => node.key === key)?.children)[2]
+  const end = boxes(nodes(view).find((node) => node.key === key)?.children)[1]
   return [end?.props?.width, end?.props?.shrink, boxes(end?.children).map((child) => child.key ?? child.type)]
 }
 
@@ -235,14 +235,8 @@ export async function showAll(view: TestPanel) {
   assert.equal(name(), 'Active')
 }
 
-/**
- * Opens a change's page, by the change's key, from the open button in its details' strip, showing
- * its details first while they are hidden, as the button shows only with them.
- */
-export async function openPage(view: TestPanel, key: string) {
-  if (!view.find({ testId: `changes-open-${key}` })) await view.press({ testId: `changes-details-${key}` })
-  await view.press({ testId: `changes-open-${key}` })
-}
+/** Opens a change's page, by the change's key, from the open button that ends its row. */
+export const openPage = (view: TestPanel, key: string) => view.press({ testId: `changes-open-${key}` })
 
 /** Goes back from a change's page to the list. */
 export const goBack = (view: TestPanel) => view.press({ testId: 'change-page-back' })
@@ -303,11 +297,20 @@ export const pressEmptySwitch = (view: TestPanel) => view.press({ testId: 'chang
 
 // The rows of the list, and a change's details there and on its page.
 
-/** The keys, in drawing order, of the list's rows: changes, artifact strips, progress bars, groups, tasks, views. */
+/** The keys, in drawing order, of the list's rows: changes, and in their details their goals and days and what they lack. */
 export function rowKeys(view: TestPanel): string[] {
   return nodes(view)
     .map((node) => node.key ?? '')
-    .filter((key) => /^changes-(row|artifacts|artifact-row|progress|group|task|no-tasks|view)-/.test(key))
+    .filter((key) => /^changes-(row|about|no-goal|no-tasks)-.*(?<!-description)$/.test(key))
+}
+
+/**
+ * The row of the change keyed `key` in the list, with its buttons, its name and its count. Its keyed box holds it in
+ * a box of its own where the change's goal or days come close under it (see `snug` of `treeNode`).
+ */
+export function changeRow(view: TestPanel, key: string): TreeSnapshot | undefined {
+  const box = nodes(view).find((node) => node.key === `changes-row-${key}`)
+  return box?.props?.direction === 'row' ? box : boxes(box?.children)[0]
 }
 
 /** The changes listed, by key, in order. */
@@ -321,7 +324,7 @@ export const listed = (view: TestPanel) =>
 
 /** The keys, in drawing order, of the detail rows keyed under `prefix`, with `prefix` taken off. */
 export function detailKeys(view: TestPanel, prefix: string): string[] {
-  const row = new RegExp(`^${prefix}-(artifacts|progress|group|task|no-tasks|view)-`)
+  const row = new RegExp(`^${prefix}-(artifacts|artifact-row|progress|group|task|no-tasks|view)-`)
   return nodes(view)
     .map((node) => node.key ?? '')
     .filter((key) => row.test(key))
@@ -339,10 +342,13 @@ const isBranchBox = (node: TreeSnapshot) =>
  * that holds them beside their guide (see `treeNode`).
  */
 export function treeRows(view: TestPanel, key: string): TreeSnapshot[] {
-  const rows = (box: TreeSnapshot | undefined): TreeSnapshot[] =>
-    boxes(box?.children).flatMap((child) => (isBranchBox(child) ? rows(boxes(child.children)[1]) : [child]))
   const box = nodes(view).find((node) => node.key === key)
-  return rows(box && isBranchBox(box) ? boxes(box.children)[1] : box)
+  return rowsIn(box && isBranchBox(box) ? boxes(box.children)[1] : box)
+}
+
+/** The rows in `box`, in drawing order, those under an open branch in place of the box that holds them. */
+function rowsIn(box: TreeSnapshot | undefined): TreeSnapshot[] {
+  return boxes(box?.children).flatMap((child) => (isBranchBox(child) ? rowsIn(boxes(child.children)[1]) : [child]))
 }
 
 /**
@@ -441,24 +447,51 @@ export function startOf(view: TestPanel, key: string): number {
 
 export const pressDetails = (view: TestPanel, name: string) => view.press({ testId: `changes-details-${name}` })
 
-/** Whether a change's details show, as its details button says. */
+/** Whether the details of the change keyed `name` show, as its details button says. */
 export const detailsShown = (view: TestPanel, name: string) =>
-  view.find({ testId: `changes-details-${name}` })?.label === `Hide details for ${name}`
+  view.find({ testId: `changes-details-${name}` })?.label?.startsWith('Hide details for ') === true
 
 /** Shows a change's details, pressing its details button only while they are hidden: the current change's show from the start. */
 export async function showDetails(view: TestPanel, name: string) {
   if (!detailsShown(view, name)) await pressDetails(view, name)
 }
 
+/** Presses the chevron of the nth group (from 1) of the change keyed `name`, on its page. */
 export const pressChevron = (view: TestPanel, name: string, n: number) =>
-  view.press({ testId: `changes-chevron-${name}:${n}` })
+  view.press({ testId: `change-page-chevron-${name}:${n}` })
 
-/** The open groups of a change, by their number among the shown groups (from 1). */
-export function openGroups(view: TestPanel, name: string): number[] {
+/** The open groups of a change, on its page, by their number among the shown groups (from 1). */
+export const openGroups = (view: TestPanel, name: string) => openBranches(view, `change-page-chevron-${name}`)
+
+/** The numbers (from 1) of the open branches whose chevrons are keyed `<prefix>:<n>`, such as a change's phases. */
+export function openBranches(view: TestPanel, prefix: string): number[] {
   return view
     .findAll({ type: 'IconButton' })
-    .filter((button) => button.key?.startsWith(`changes-chevron-${name}:`) && button.props.icon === 'expand')
-    .map((button) => Number(button.key?.split(':')[1]))
+    .filter((button) => button.key?.startsWith(`${prefix}:`) && button.props.icon === 'expand')
+    .map((button) => Number(button.key?.slice(prefix.length + 1)))
+}
+
+/** Presses the entry `entry` of the strip of the change whose page shows: `tasks`, `spent` or `artifacts`. */
+export const pressEntry = (view: TestPanel, key: string, entry: 'tasks' | 'spent' | 'artifacts') =>
+  view.press({ testId: `change-page-artifact-${key}:${entry}` })
+
+/** Presses the artifact `artifact` in the Artifacts row of the change whose page shows. */
+export const pressArtifact = (view: TestPanel, key: string, artifact: string) =>
+  view.press({ testId: `change-page-artifact-choice-${key}:${artifact}` })
+
+/** Opens the page of each change keyed `keys` in turn, calls `check` with the key while it shows, and goes back. */
+export async function onPages(view: TestPanel, keys: readonly string[], check: (key: string) => unknown) {
+  for (const key of keys) {
+    await openPage(view, key)
+    await check(key)
+    await goBack(view)
+  }
+}
+
+/** The rows of the change's page that shows, those of the view under its strip, in drawing order (see `treeRows`). */
+export const pageRows = (view: TestPanel): TreeSnapshot[] => {
+  const content = nodes(view).find((node) => node.key === 'change-page-content')
+  return rowsIn(boxes(content?.children)[0])
 }
 
 /**
@@ -501,15 +534,12 @@ export function countLine(view: TestPanel, testId: string) {
   return describeLine(boxes(badge?.children)[1])
 }
 
-/**
- * A change's full-width progress row, in the details keyed under `prefix` (its page's by default, or
- * the list's with 'changes'), as [its line (see `describeLine`), its text]; null without one.
- */
-export function progress(view: TestPanel, name: string, prefix = 'change-page') {
-  const row = nodes(view).find((node) => node.key === `${prefix}-progress-${name}`)
+/** The full-width progress row of a change's page, as [its line (see `describeLine`), its text]; null without one. */
+export function progress(view: TestPanel, name: string) {
+  const row = nodes(view).find((node) => node.key === `change-page-progress-${name}`)
   if (!row) return null
   const line = boxes(boxes(row.children).at(-1)?.children)[0]
-  return [describeLine(line), text(view, `${prefix}-progress-${name}`)]
+  return [describeLine(line), text(view, `change-page-progress-${name}`)]
 }
 
 /** Orca's Progress for `checked` of `total` tasks, filled to `value` percent, its label hidden. */

@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { archived, change, localTime, pinTimeZone } from '../../testing'
-import { changeFacts, factsLine, timeFact } from './labels'
+import { changeDays, changeFacts, factsLine, timeFact } from './labels'
 
 pinTimeZone()
 
@@ -38,16 +38,19 @@ test('says when an active change was created and how many of its artifacts are d
     ],
   }
   assert.deepEqual(changeFacts(planned).at(-1), '1/2 artifacts')
+  // Its days alone, as the lists say them, leave its artifacts out.
+  assert.deepEqual(changeDays(item), [`created Dec 14, ${year}`])
   // What it has no data for is left out.
   assert.deepEqual(changeFacts({ ...item, created: undefined, artifacts: [] }), [])
 })
 
 test('says how many days an archived change stayed open, to the date its folder starts with', () => {
-  const item = { ...archived(`${year}-12-17-tidy-up`), created: `${year}-12-14`, artifacts: [] }
-  assert.deepEqual(changeFacts(item), [`created Dec 14, ${year}`, 'archived after 3 days'])
-  assert.equal(changeFacts({ ...item, created: `${year}-12-16` })[1], 'archived after 1 day')
-  assert.equal(changeFacts({ ...item, created: `${year}-12-17` })[1], 'archived the same day')
+  const item = { ...archived(`${year}-12-17-tidy-up`), created: `${year}-12-14` }
+  assert.deepEqual(changeDays(item), [`created Dec 14, ${year}`, 'archived after 3 days'])
+  assert.equal(changeDays({ ...item, created: `${year}-12-16` })[1], 'archived after 1 day')
+  assert.equal(changeDays({ ...item, created: `${year}-12-17` })[1], 'archived the same day')
+  assert.deepEqual(changeFacts(item), [...changeDays(item), '4/4 artifacts'], 'before its artifacts on its page')
   // No count without both dates, or with a creation date after the folder's.
-  assert.deepEqual(changeFacts({ ...item, name: 'old-experiment' }), [`created Dec 14, ${year}`])
-  assert.deepEqual(changeFacts({ ...item, created: `${year}-12-18` }), [`created Dec 18, ${year}`])
+  assert.deepEqual(changeDays({ ...item, name: 'old-experiment' }), [`created Dec 14, ${year}`])
+  assert.deepEqual(changeDays({ ...item, created: `${year}-12-18` }), [`created Dec 18, ${year}`])
 })

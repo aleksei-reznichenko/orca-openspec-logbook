@@ -72,8 +72,9 @@ test("shows a change's goal under its name with its facts after it, whole and as
   ]
   /** What stands under the line with the name and the header's buttons: how far in, and its one paragraph. */
   const underName = () => {
-    const [space, box, ...others] = boxes(node('change-page-under')?.children)
-    assert.deepEqual([others.length, box?.props?.grow, box?.props?.width], [0, true, 0], 'one box, to the right edge')
+    const [space, box, end, ...others] = boxes(node('change-page-under')?.children)
+    assert.deepEqual([others.length, box?.props?.grow, box?.props?.width], [0, true, 0], 'one box, as wide as it can')
+    assert.deepEqual([end?.props?.width, end?.props?.shrink], [12, false], "to the middle of the header's last button")
     const paragraphs = boxes(box?.children)
     assert.equal(paragraphs.length, 1)
     return { inset: space?.props?.width, paragraph: paragraphs[0] }
@@ -90,7 +91,7 @@ test("shows a change's goal under its name with its facts after it, whole and as
     words().slice(goal.length),
     /^\u00a0· (created \w+ \d+\u00a0· )?4\/4 artifacts\u00a0· loaded \d{2}:\d{2}$/
   )
-  // As wide as the panel: under the row with the header's buttons, not beside them, and from where the name starts.
+  // Under the row with the header's buttons, not beside them, and from where the name starts.
   assert.deepEqual(
     boxes(node('header')?.children).map((item) => item.key),
     ['header-line', 'change-page-under']
@@ -208,8 +209,8 @@ test("shows an active change's time spent, number of tasks, next task and progre
     await readDashboard(view, 'add-data-worker'),
     'Spent 1h 13m $5 Tasks 2/5 +3 Next 2.2 1h 13m · $5 2/5 · 40%'
   )
-  // Its count in yellow, Orca's warning tone, while tasks are left, and then how many are, small and red, as
-  // in the lists' dashboards; its cost after its time, small and green.
+  // Its count in yellow, Orca's warning tone, while tasks are left, and then how many are, small and yellow
+  // too, as in the lists' dashboards; its cost after its time, small and green.
   await openPage(view, 'add-data-worker')
   /** The texts of the dashboard's cell `cell` after its heading, as [their words, their tone, their size]. */
   const cellTexts = (cell: string) =>
@@ -221,7 +222,7 @@ test("shows an active change's time spent, number of tasks, next task and progre
   const tasksTone = () => cellTexts('tasks').at(0)?.slice(0, 2)
   assert.deepEqual(cellTexts('tasks'), [
     ['2/5', 'warning', 'md'],
-    ['+3', 'danger', 'xs'],
+    ['+3', 'warning', 'xs'],
   ])
   assert.deepEqual(cellTexts('spent').at(-1), ['$5', 'success', 'xs'])
   // The time and cost at the left end of the row under the line, and the count at the right one.
@@ -280,7 +281,7 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
         ['change-page-dashboard-before-progress', 8, false]
       )
     } else assert.deepEqual(below, [], 'no space without a progress line')
-    if (progress) assert.deepEqual([boxes(progress.children)[0]?.props?.width, progress.props?.paddingY], [0, 'none'])
+    if (progress) assert.deepEqual([boxes(progress.children).length, progress.props?.paddingY], [1, undefined])
     // The row of cells starts 12px in, half the 24px buttons whose chevrons start the groups' rows: an
     // indent, then the cells and the lines before them, which fill the rest. 56px is the cells' two lines
     // of text, 40px, and their padding. Orca's vertical Separator needs its row to have a height.

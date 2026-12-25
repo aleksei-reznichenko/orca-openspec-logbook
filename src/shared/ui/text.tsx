@@ -1,6 +1,6 @@
 import type { OrcaNode } from 'orca'
 import { Badge, Box, Text } from 'orca'
-import { indent } from './layout'
+import { indent, slot } from './layout'
 
 /**
  * `text`, a truncating Text, in the room its row has left, and before it, 4px apart, `prefix` in
@@ -74,8 +74,9 @@ export function badgedTitle({ id, text, badge }: { id: string; text: string; bad
 }
 
 /**
- * What comes under a title's line (see `PageTitle`), `inset` in, where the title's text starts, and as wide as
- * the panel from there: one paragraph of muted 12px text that wraps, with `subtitle`, a sentence on what the title
+ * What comes under a title's line (see `PageTitle`), or under a change's row in a list, `inset` in, where the
+ * title's text starts, and from there to the middle of the icon button that ends that line, half a `slot` from the
+ * right edge: one paragraph of muted 12px text that wraps, with `subtitle`, a sentence on what the title
  * names, and right after it, after a dot, `description`, facts about it. Either can be '' and then doesn't show,
  * nor does the dot; with neither this is null. After a subtitle, the spaces before the dots don't break, so a dot
  * ends a line rather than starts one.
@@ -103,6 +104,7 @@ export function underTitle({
           {subtitle === '' ? description : `${subtitle}${facts}`}
         </Text>
       </Box>
+      {indent(slot / 2)}
     </Box>
   )
 }

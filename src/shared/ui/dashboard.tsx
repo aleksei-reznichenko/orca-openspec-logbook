@@ -72,11 +72,11 @@ export function tonedValue(text: string, tone: Tone | 'muted' | undefined): Orca
 /**
  * A cell's count of `count` done of `of`, to spread into the cell, as a change's row counts its tasks (see
  * `countLabel`): the number alone once every one is done, else yellow, Orca's warning tone, with "+" and the
- * number left as its addition, in red, Orca's danger tone.
+ * number left as its addition, in the same yellow.
  */
 export function countCell(count: number, of: number): Pick<DashboardCell, 'value' | 'addition'> {
   if (count === of) return { value: countLabel(count, of) }
-  return { value: tonedValue(countLabel(count, of), 'warning'), addition: { text: `+${of - count}`, tone: 'danger' } }
+  return { value: tonedValue(countLabel(count, of), 'warning'), addition: { text: `+${of - count}`, tone: 'warning' } }
 }
 
 /**
@@ -95,7 +95,7 @@ export function countCell(count: number, of: number): Pick<DashboardCell, 'value
  * as much as before a line, so the lines between the cells reach past the text at both ends. The row
  * is 56px tall, the text's 40px and that space, because Orca's vertical Separator is as tall as the
  * height its row is given. Right under it comes the progress, from edge to edge whatever the `inset`:
- * the line, and the tasks and percentage under it, that the list shows under a change's artifacts (see
+ * the line, and the tasks and percentage under it (see
  * `progressRow`), with `progress.start` at the start under the line. An 8px space, keyed
  * `<id>-dashboard-before-progress`, sets the line apart from the cells; it stays close enough to read
  * as their sum.
@@ -217,7 +217,7 @@ export function dashboard({
         </Box>
       </Box>
       {progress ? <Box key={`${id}-dashboard-before-progress`} height={8} shrink={false} /> : null}
-      {progress ? progressRow({ ...progress, inset: 0, paddingY: 'none' }) : null}
+      {progress ? progressRow(progress) : null}
       {tabs === 'below' ? space : null}
     </Box>
   )

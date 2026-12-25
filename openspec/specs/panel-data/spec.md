@@ -155,7 +155,7 @@ A change whose `.openspec.yaml` names a schema other than spec-driven SHALL be l
 - **GIVEN** a change whose `.openspec.yaml` reads `schema: research-first`, with 1 of its 3 tasks checked
 - **WHEN** the worktree's changes show
 - **THEN** its row shows "1/3"
-- **AND** its details show no artifact strip
+- **AND** its page shows no artifact strip
 
 ### Requirement: First read
 When the person switches to the worktree's changes, or the panel opens on them, the panel SHALL read the active ones at once, whichever tab is selected. Until that read finishes, the Active tab SHALL show a busy indicator labeled "Reading changes" in place of its content.
@@ -325,9 +325,9 @@ While the worktree's changes show, the Archived tab SHALL list one archived chan
 
 #### Scenario: Counts and details
 - **GIVEN** an archived change whose folder holds `proposal.md`, `design.md`, a spec file and a `tasks.md` with 15 of its 15 tasks checked
-- **WHEN** the person shows its details
+- **WHEN** the Archived tab shows, and the person then opens its page
 - **THEN** its row shows "15"
-- **AND** its details show its artifacts, its groups and, under an open group, its tasks
+- **AND** its page shows its artifacts, its groups and, under an open group, its tasks
 
 #### Scenario: A linked archive
 - **GIVEN** the focused worktree's `openspec/changes/archive` is a symbolic link to a folder elsewhere
@@ -840,7 +840,7 @@ The panel SHALL read a change's proposal on its own, from the `proposal.md` in t
 - **THEN** the proposal of "main" no longer shows, and that of "show-actual-changes" does once it is read
 
 ### Requirement: Length of a proposal
-The panel SHALL show a proposal of up to 65,536 characters. For a longer one it SHALL show "The proposal is too long to show here.", muted, in its place, and the button that opens its file (see change-list's "Opening a proposal's file"). A proposal of any length SHALL not keep the panel from updating.
+The panel SHALL show a proposal of up to 65,536 characters. For a longer one it SHALL show "The proposal is too long to show here.", muted, in its place, and the button that opens its file (see change-page's "Opening a proposal's file"). A proposal of any length SHALL not keep the panel from updating.
 
 #### Scenario: A brief pasted into the proposal
 - **GIVEN** a change whose `proposal.md` holds 200,000 characters

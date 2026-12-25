@@ -142,10 +142,10 @@ test("shows an archived change's time spent, archive date, number of tasks and p
     .filter((item) => item.path.includes('/change-page-dashboard-tasks/'))
     .map((item) => [item.text, item.props.tone])
     .slice(-2)
-  // Then how many are left, in red, Orca's danger tone, as in the lists' dashboards.
+  // Then how many are left, in the same yellow, as in the lists' dashboards.
   assert.deepEqual(tasksTone, [
     ['1/3', 'warning'],
-    ['+2', 'danger'],
+    ['+2', 'warning'],
   ])
   await view.press({ testId: 'change-page-back' })
   assert.equal(await dashboard('2019-01-01-note-panel-limits'), 'Spent – Archived Jan 1, 2019 Tasks 0')
@@ -162,7 +162,7 @@ test("shows an archived change's time spent, archive date, number of tasks and p
       .slice(-2),
     [
       ['0/1', 'warning'],
-      ['+1', 'danger'],
+      ['+1', 'warning'],
     ]
   )
   await view.press({ testId: 'change-page-back' })

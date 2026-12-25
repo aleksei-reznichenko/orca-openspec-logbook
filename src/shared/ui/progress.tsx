@@ -1,6 +1,6 @@
 import type { BoxProps, OrcaNode } from 'orca'
 import { Box, Progress, Text } from 'orca'
-import { indent, slot } from './layout'
+import { slot } from './layout'
 
 /** The height of a progress line: 5px, a little taller than the 4px memory bar in Orca's own resource popover. */
 const progressHeight = 5
@@ -159,7 +159,7 @@ export function shareBadge({
 }
 
 /**
- * A full-width progress row keyed `key`, `inset` in, with `paddingY` above and below: a progress
+ * A full-width progress row keyed `key`: a progress
  * line (see `progressLine`) across the row, then, 4px under it, `start`, when given, at the left end,
  * and, ending at the right edge, the tasks and the share of them that are checked, as "3/16 · 18%",
  * or "16 · 100%" once all are (see `countLabel` and `progressPercent`). Both are muted 12px text,
@@ -175,24 +175,19 @@ export function progressRow({
   key,
   checked,
   total,
-  inset,
-  paddingY,
   start,
   middle,
 }: {
   key: string
   checked: number
   total: number
-  inset: number
-  paddingY: BoxProps['paddingY']
   start?: string
   middle?: string
 }): OrcaNode {
   const counted = Math.max(total, 1)
   const label = `${countLabel(checked, total)} · ${progressPercent(checked, counted)}%`
   return (
-    <Box key={key} direction="row" align="center" gap="none" paddingY={paddingY}>
-      {indent(inset)}
+    <Box key={key} direction="row" align="center" gap="none">
       <Box grow width={0} gap="xs">
         {progressLine({
           percent: progressPercent(checked, counted),

@@ -41,7 +41,7 @@ function rowShort(row: TreeSnapshot): unknown[] {
 
 const plain = (text: string) => ({ spans: [{ text }], under: [] })
 
-// change-list, "A proposal's text"
+// change-page, "A proposal's text"
 
 test('draws paragraphs and headings as rows of 12px text, with bold text and code', async () => {
   const { view, rows } = await draw([
@@ -119,7 +119,7 @@ test("starts an item with a gray bullet, and what is under it where the item's t
   await view.unmount()
 })
 
-// change-list, "Breaking changes in a proposal"
+// change-page, "Breaking changes in a proposal"
 
 test('draws a bold BREAKING in the danger tone, with the words bold with it', async () => {
   const breaking = async (...spans: ProseSpan[]) => {
@@ -144,7 +144,7 @@ test('draws a bold BREAKING in the danger tone, with the words bold with it', as
   )
 })
 
-// change-list, "Other Markdown in a proposal"
+// change-page, "Other Markdown in a proposal"
 
 test("hands Markdown to Orca's component, between the rows around it", async () => {
   const table = '| a | b |\n| - | - |\n| 1 | 2 |'
