@@ -71,7 +71,7 @@ export function tonedValue(text: string, tone: Tone | 'muted' | undefined): Orca
 
 /**
  * A cell's count of `count` done of `of`, to spread into the cell, as a change's row counts its tasks (see
- * `countLabel`): the number alone once every one is done, else orange, Orca's warning tone, with "+" and the
+ * `countLabel`): the number alone once every one is done, else yellow, Orca's warning tone, with "+" and the
  * number left as its addition, in red, Orca's danger tone.
  */
 export function countCell(count: number, of: number): Pick<DashboardCell, 'value' | 'addition'> {

@@ -43,7 +43,7 @@ The footer's heading SHALL read "Sessions" and end with the marks of the open se
 #### Scenario: A session waits for an answer
 - **GIVEN** two open sessions, one working and one waiting for the person to allow a command
 - **WHEN** the footer shows
-- **THEN** its heading ends with an orange dot and a blue one
+- **THEN** its heading ends with two yellow dots, of which the first pulses
 
 #### Scenario: More sessions than marks
 - **GIVEN** eight open sessions, none of which needs the person
@@ -79,49 +79,52 @@ The footer SHALL list every session open in the focused worktree, of any coding 
 - **THEN** the footer doesn't list that session
 
 ### Requirement: Status of an open session
-An open session's row SHALL start with a mark and end with its status in words: "working" with a blue dot while its agent works, "needs you" with an orange dot while it waits for the person, and "idle" with a gray dot once it is done with its turn. All three dots SHALL be filled. The first two move (see "Blinking mark" and "Pulsing mark"), and the gray one SHALL be as small as the blue one at its smallest.
+An open session's row SHALL start with a mark and end with its status in words: "working" with a yellow dot while its agent works, "needs you" with a yellow dot that pulses while it waits for the person, and "idle" with a gray dot once it is done with its turn. All three dots SHALL be filled and of the same size, the pulsing one at its largest. Only that one moves (see "Pulsing mark").
 
 #### Scenario: An agent finishes its turn
 - **GIVEN** a session whose row ends with "working"
 - **WHEN** its agent finishes its turn
-- **THEN** the row ends with "idle", after a filled, small gray dot
+- **THEN** the row ends with "idle", after a filled gray dot, as large as the yellow one was
 
 #### Scenario: An agent asks for permission
 - **GIVEN** a session whose row ends with "working"
 - **WHEN** its agent asks the person to allow a command
-- **THEN** the row ends with "needs you", after an orange dot
+- **THEN** the row ends with "needs you", after a yellow dot that pulses
 
 #### Scenario: Three sessions in the heading
 - **GIVEN** three open sessions, one that needs the person, one working and one idle
 - **WHEN** the footer shows
-- **THEN** its heading ends with an orange dot, a blue one and a small gray one, their middles evenly spaced on one line
+- **THEN** its heading ends with a yellow dot that pulses, a yellow one that doesn't and a gray one, their middles evenly spaced on one line
 
-### Requirement: Blinking mark
-While an open session needs the person, its orange mark SHALL blink, on its row and in the heading alike: a filled dot for a second, then nothing in its place for the next. Nothing around it SHALL move meanwhile. It SHALL stop as soon as the panel learns that the session no longer needs the person. No other mark SHALL blink.
+#### Scenario: Light and dark
+- **GIVEN** a session that needs the person and one whose agent works
+- **WHEN** Orca switches between its light theme and its dark one
+- **THEN** both dots take the yellow that the task counts of unfinished changes have in that theme
+
+### Requirement: Pulsing mark
+While an open session needs the person, its yellow mark SHALL pulse, on its row and in the heading alike: the full dot for a second, then a smaller one around the same middle for the next. It SHALL never go out. Nothing around it SHALL move meanwhile. It SHALL stop as soon as the panel learns that the session no longer needs the person. The marks of working and idle sessions SHALL stay as they are.
 
 #### Scenario: A session waits
 - **GIVEN** the footer is collapsed, and an open session waits for the person to allow a command
 - **WHEN** a few seconds pass
-- **THEN** its mark in the heading, a filled orange dot, goes out and comes back, a second each
+- **THEN** its mark in the heading, a filled yellow dot, shrinks and grows back, a second each
+- **AND** it shows at every moment
 
 #### Scenario: The person answers
-- **GIVEN** a session's mark blinks
+- **GIVEN** a session's mark pulses
 - **WHEN** the person answers and its agent works on
-- **THEN** its mark is a blue dot that pulses, and no longer goes out
-
-### Requirement: Pulsing mark
-While a session's agent works, its blue mark SHALL pulse, on its row and in the heading alike: the full dot for a second, then a smaller one around the same middle for the next, in step with the marks that blink. Nothing around it SHALL move meanwhile. It SHALL stop as soon as the panel learns that the agent no longer works. An idle session's mark SHALL stay as it is.
+- **THEN** its mark is a yellow dot of full size, which doesn't move
 
 #### Scenario: A session works
-- **GIVEN** an open session whose agent works
+- **GIVEN** open sessions whose agents work, and none that needs the person
 - **WHEN** a few seconds pass
-- **THEN** its blue dot, on its row and in the heading, shrinks and grows back, a second each
-- **AND** its title stays where it starts
+- **THEN** no mark in the panel moves
 
 #### Scenario: The agent is done
-- **GIVEN** a session's mark pulses
+- **GIVEN** a session whose mark is a yellow dot
 - **WHEN** its agent finishes its turn
-- **THEN** its mark is a steady gray dot, as small as the blue one was at its smallest and around the same middle
+- **THEN** its mark is a gray dot, as large as the yellow one and around the same middle
+- **AND** its title stays where it starts
 
 ### Requirement: Changes of a session
 Under a session's row, the footer SHALL show a row for each change whose timing log has a line of that session, the one it logged on last first. The row SHALL show the change's name, without the date an archived one's folder starts with, then its task count and progress line as the lists show them, or "archived", muted, for an archived change. It SHALL start with a muted bullet.

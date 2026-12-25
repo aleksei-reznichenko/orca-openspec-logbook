@@ -46,7 +46,7 @@ test("names a count's line by its tasks, as before", async () => {
   assert.equal(view.find({ type: 'Progress' })?.props.label, '2 of 4 tasks done')
 })
 
-test('draws a line 5px tall, filled by strips as wide as its share, orange until it is full', async () => {
+test('draws a line 5px tall, filled by strips as wide as its share, yellow until it is full', async () => {
   /** The box of a count's line and, when it holds a Progress, the strips after it. */
   const line = async (checked: number) => {
     const view = await mount(() => <Box>{countBadge({ key: 'c', checked, total: 4 })}</Box>)

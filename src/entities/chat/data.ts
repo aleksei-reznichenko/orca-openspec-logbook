@@ -37,12 +37,12 @@ let newestRead = 0
 let reading = false
 let due = false
 
-/** Whether the marks of the chats that work or need the person are lit now, or else small or out (see `blink`). */
-const lit = atom(true)
+/** Whether the marks of the chats that need the person have their full size now, or else are small (see `pulse`). */
+const full = atom(true)
 
-/** Whether those marks are lit now. */
-export function isMarkLit(): boolean {
-  return read(lit)
+/** Whether those marks have their full size now. */
+export function isMarkFull(): boolean {
+  return read(full)
 }
 
 /** Drops the read still running, if any: its answer won't land, and no other is due after it. */
@@ -53,13 +53,13 @@ function dropRead(): void {
 }
 
 /**
- * Starts a run of the panel, in the `given` context, with no read running and the marks lit: `setup` calls it
+ * Starts a run of the panel, in the `given` context, with no read running and the marks full: `setup` calls it
  * first, as a variable outlives a run where the module stays loaded, as in the tests.
  */
 export function startChatReads(given: ChatReadsContext): void {
   context = given
   dropRead()
-  if (!read(lit)) set(lit, true)
+  if (!read(full)) set(full, true)
 }
 
 /** Forgets the chats read, and drops any read still running, so the footer waits for its next read, as for its first. */
@@ -168,15 +168,14 @@ export function statusOn(key: string, sampleShown: boolean): ChatStatus | undefi
 }
 
 /**
- * Has the marks of the chats that need the person blink, and those of the working ones shrink and grow: lit, not and
- * lit again from one call to the next, as Orca animates none itself. The panel's heartbeat calls it each second while
- * the footer can show. Each step draws the panel, so without such a chat it sets nothing, but for leaving the marks
- * lit, as the next one starts.
+ * Has the marks of the chats that need the person pulse: full, small and full again from one call to the next, as Orca
+ * animates none itself, and draws no animated image in a panel. The panel's heartbeat calls it each second while the
+ * footer can show. Each step draws the panel, so without such a chat it sets nothing, but for leaving the marks full,
+ * as the next one starts.
  */
-export function blink(sampleShown: boolean): void {
-  const chats = shownChats(sampleShown)?.chats
-  const moves = chats !== undefined && (chats.needYou > 0 || chats.open.some(({ status }) => status === 'working'))
-  if (moves || !read(lit)) set(lit, !read(lit))
+export function pulse(sampleShown: boolean): void {
+  const needYou = shownChats(sampleShown)?.chats?.needYou ?? 0
+  if (needYou > 0 || !read(full)) set(full, !read(full))
 }
 
 /**

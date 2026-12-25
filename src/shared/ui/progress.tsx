@@ -12,17 +12,17 @@ const progressHeight = 5
  */
 const fillStrips = ['fill-1', 'fill-2', 'fill-3', 'fill-4', 'fill-5'] as const
 
-/** What a progress line is filled in: the theme's accent, or orange, which is Orca's warning tone. */
+/** What a progress line is filled in: the theme's accent, or yellow, which is Orca's warning tone. */
 type LineFill = 'accent' | 'warning'
 
-/** What fills the line of `checked` of `total` tasks: orange, as their count's text, while some are left, else the accent. */
+/** What fills the line of `checked` of `total` tasks: yellow, as their count's text, while some are left, else the accent. */
 function lineFill(checked: number, total: number): LineFill {
   return checked < total ? 'warning' : 'accent'
 }
 
 /**
  * The 12px text of a count of `checked` of `total` tasks (see `countLabel`): green, Orca's success tone,
- * once every task is checked, so a finished change or group stands out from the rest; orange, its
+ * once every task is checked, so a finished change or group stands out from the rest; yellow, its
  * warning tone, while some are checked and some left, as work under way or stopped part way; and
  * before any is checked only the total, muted, as "4" for none of 4: nothing is under way yet, and the
  * empty line beside it says so.
@@ -55,12 +55,12 @@ export function countLabel(checked: number, total: number): string {
 }
 
 /**
- * A count keyed `key` of `checked` of `total` tasks, as 12px text: green once all are checked, orange
+ * A count keyed `key` of `checked` of `total` tasks, as 12px text: green once all are checked, yellow
  * while some are, and only the total, muted, before any is (see `countText`). Then, 8px on, a small
  * progress line as wide as a task's details expander and ending at the right edge as the expanders
  * do, so every count's text ends at the same place and its line spans the expanders' column. No border
  * or fill. A change without tasks shows no count at all.
- * The line is orange while some tasks are left (see `lineFill`).
+ * The line is yellow while some tasks are left (see `lineFill`).
  */
 export function countBadge({ key, checked, total }: { key: string; checked: number; total: number }): OrcaNode {
   return (
@@ -165,7 +165,7 @@ export function shareBadge({
  * or "16 · 100%" once all are (see `countLabel` and `progressPercent`). Both are muted 12px text,
  * also once every task is checked: unlike a count, the row doesn't turn green. With no tasks, the
  * line is empty and the count reads "0 · 0%", as 0 of 0 would otherwise count as full.
- * The line is orange while some tasks are left (see `lineFill`).
+ * The line is yellow while some tasks are left (see `lineFill`).
  *
  * With `middle`, also muted 12px text, the row under the line has three parts: `start` and the count in two
  * boxes of equal share on either side, and `middle` between them at its own width, so it stands in the

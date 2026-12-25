@@ -145,7 +145,7 @@ test("shows an active change's time spent, number of tasks, next task and progre
     await readDashboard(view, 'add-data-worker'),
     'Spent 1h 13m $5 Tasks 2/5 +3 Next 2.2 1h 13m · $5 2/5 · 40%'
   )
-  // Its count in orange, Orca's warning tone, while tasks are left, and then how many are, small and red, as
+  // Its count in yellow, Orca's warning tone, while tasks are left, and then how many are, small and red, as
   // in the lists' dashboards; its cost after its time, small and green.
   await openPage(view, 'add-data-worker')
   /** The texts of the dashboard's cell `cell` after its heading, as [their words, their tone, their size]. */
@@ -175,7 +175,7 @@ test("shows an active change's time spent, number of tasks, next task and progre
     ['between', ['1h 13m · $5', '2/5 · 40%']]
   )
   await view.press({ testId: 'change-page-back' })
-  // With none left, or none at all, there is no next one, and the count isn't orange.
+  // With none left, or none at all, there is no next one, and the count isn't yellow.
   assert.equal(await readDashboard(view, 'tidy-up'), 'Spent ~3d Tasks 2 ~3d 2 · 100%')
   await openPage(view, 'tidy-up')
   assert.deepEqual(tasksTone(), ['2', undefined])
