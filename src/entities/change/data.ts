@@ -10,9 +10,11 @@ import type {
 } from '../../shared/openspec'
 import { splitArchiveName } from '../../shared/openspec'
 import { changeKey, isArchiveOf, readChangeKey } from './keys'
-import { focusedWorktree, forgetGone, movePage, shownPage } from './memory'
+import { forgetGone, movePage, shownPage } from './memory'
+import { dropProposalReads, forgetProposals, moveProposal, startProposalViews } from './proposals'
 import { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
 import { dataSource } from './source'
+import { isForAnotherWorktree, reasonOf } from './worktree'
 
 /**
  * The active and archived changes the panel shows: the sample ones, or the focused worktree's while
@@ -122,9 +124,6 @@ function noteMissing(key: string): void {
  */
 let soughtPage = ''
 
-/** Why a read failed, as its warning says it. */
-const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 /**
  * What a read of a list says to the worker (see `ListInput`): for `fresh`, to read the list afresh,
  * and nothing of the list held; else the version of the list in `held`, the answer the panel holds,
@@ -134,21 +133,6 @@ function listInput(held: ChangesAnswer | ArchiveAnswer | null, fresh: boolean): 
   if (fresh) return { fresh: true }
   const have = held?.kind === 'changes' ? held.version : undefined
   return have === undefined ? undefined : { have }
-}
-
-/**
- * Whether `answer` was read for a workspace other than the one the panel follows (see `focusedWorktree`):
- * Orca tells the panel of a new focus from a debounce, after the worker may already answer for it. False
- * when the panel can't tell: for an answer that names no workspace, as a test may write it, before
- * Orca's first context, and for a context without an id. Dropping an answer on doubt could leave the
- * panel reading forever with nothing to show.
- */
-export function isForAnotherWorktree(answer: ForWorkspace): boolean {
-  if (answer.workspaceId === undefined) return false
-  const focused = read(focusedWorktree)
-  if (focused === undefined) return false
-  if (focused === null) return answer.workspaceId !== null
-  return focused.id !== undefined && answer.workspaceId !== focused.id
 }
 
 /** How a list is read: `fresh` for Refresh's read, which the worker answers past what it remembers. */
@@ -294,12 +278,13 @@ function settleArchivedPage(): void {
 
 /**
  * Has the open page keyed `from` show the change keyed `to`, the same change where a read found it (see
- * `movePage`). What was read of its time goes along, to be read again by the next heartbeat (see `refreshTimes`),
- * so its Spent view shows at once.
+ * `movePage`). What was read of its time and its proposal goes along, to be read again by the next heartbeat (see
+ * `refreshTimes` and `refreshProposals`), so its Spent or Proposal view shows at once.
  */
 function followChange(from: string, to: string): void {
   const { [from]: time, ...times } = read(timingData)
   if (time) set(timingData, { ...times, [to]: { ...time, reading: false, readAt: null } })
+  moveProposal(from, to)
   movePage(from, to)
   noteMissing('')
 }
@@ -393,6 +378,7 @@ export function dropReads(): void {
   archiveReading = false
   soughtPage = ''
   newestTimingReads.clear()
+  dropProposalReads()
 }
 
 /**
@@ -406,6 +392,7 @@ export function forgetWorktree(): void {
   set(syncedAt, { changes: null, archive: null })
   set(panelData, { changes: [], archive: [] })
   set(timingData, {})
+  forgetProposals()
   noteMissing('')
 }
 
@@ -495,9 +482,10 @@ export async function readChangeTime(key: string, busyMs: number | undefined): P
  */
 let drawnSpentViews = new Map<string, number | undefined>()
 
-/** Starts a new drawing pass: the Spent views it draws note themselves again (see `noteSpentView`). */
+/** Starts a new drawing pass: the Spent and Proposal views it draws note themselves again (see `noteSpentView`). */
 export function startDrawing(): void {
   drawnSpentViews = new Map()
+  startProposalViews()
 }
 
 /** Notes, while drawing, that the Spent view of the change keyed `key`, whose busy time is `busyMs`, shows. */

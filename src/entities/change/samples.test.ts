@@ -3,6 +3,7 @@ import { type Change, costOf, splitArchiveName } from '../../shared/openspec'
 import { pinTimeZone } from '../../testing'
 import { changeKey } from './keys'
 import { archivedDayText, changeTimeText } from './labels'
+import { sampleProposals } from './sample-proposals'
 import { sampleArchivedChanges, sampleChanges, sampleDay, sampleTimings } from './samples'
 
 // Archive times are read in a known zone (see `pinTimeZone`).
@@ -51,6 +52,39 @@ test('some sample changes on each tab have a goal, of 80 characters at most, and
   assert.ok(sampleChanges.length > 2 && sampleArchivedChanges.length > 2, 'the others have one')
   for (const { name, goal = '' } of [...sampleChanges, ...sampleArchivedChanges])
     assert.ok(goal.length <= 80, `${name}: ${goal.length} characters`)
+})
+
+test('every sample change whose proposal is done has one, and among them they show each way its parts draw', () => {
+  const all = [...sampleChanges, ...sampleArchivedChanges]
+  const written = all.filter(({ artifacts }) =>
+    artifacts.some(({ id, status }) => id === 'proposal' && status === 'done')
+  )
+  assert.deepEqual(Object.keys(sampleProposals).sort(), written.map(changeKey).sort())
+  const proposals = Object.values(sampleProposals)
+  for (const [key, { proposal }] of Object.entries(sampleProposals)) {
+    assert.deepEqual(proposal.intro, [], key)
+    assert.deepEqual(
+      proposal.sections.slice(0, 4).map(({ title }) => title),
+      ['Why', 'What Changes', 'Capabilities', 'Impact'],
+      key
+    )
+  }
+  // "Both looks", in panel-data's "Sample changes' proposals".
+  assert.ok(
+    proposals.some(({ text, proposal }) => {
+      const kinds = proposal.sections.flatMap(({ capabilities = [] }) => capabilities.map(({ change }) => change))
+      return kinds.includes('new') && kinds.includes('modified') && text.includes('**BREAKING')
+    }),
+    'one names a new and a modified capability and a breaking change'
+  )
+  assert.ok(
+    proposals.some(({ proposal }) =>
+      proposal.sections.some(({ blocks }) =>
+        blocks.some((block) => block.kind === 'markdown' && /^\|.*\|\n\| ?-/.test(block.content))
+      )
+    ),
+    'one holds a table'
+  )
 })
 
 test("the archived sample changes cover each case of an archived change's row, newest first", () => {

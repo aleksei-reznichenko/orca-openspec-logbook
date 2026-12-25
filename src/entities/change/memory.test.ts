@@ -163,6 +163,19 @@ test("remembers a change's phase choices with its other choices, and forgets the
   assert.deepEqual(read(shownMemory).changes, {})
 })
 
+test("remembers a change's section choices with its other choices, and forgets them with it", () => {
+  reset()
+  rememberChange('add-data-worker', () => ({ sections: { 'Impact\n0': false, 'Impact\n1': true } }))
+  rememberChange('update-readme', () => ({ sections: {} }))
+  assert.deepEqual(
+    read(shownMemory).changes,
+    { 'add-data-worker': { sections: { 'Impact\n0': false, 'Impact\n1': true } } },
+    'none: gone'
+  )
+  forgetGone({ found: [], archived: false })
+  assert.deepEqual(read(shownMemory).changes, {})
+})
+
 test("moves the page left open to its change's new key, with every choice about it", () => {
   reset()
   const [from, to] = ['tidy-up', 'archive/2026-12-24-tidy-up']
@@ -174,6 +187,7 @@ test("moves the page left open to its change's new key, with every choice about 
     artifact: 'design',
     phases: { apply: false },
     footer: { models: true },
+    sections: { 'Why\n0': false },
   }
   rememberChange(from, () => choices)
   rememberChange('update-readme', () => ({ view: 'spent' }))

@@ -12,6 +12,7 @@ An [Orca](https://github.com/stablyai/orca) plugin that follows [OpenSpec](https
 
 - **Active, Archived and Specs tabs.** Each tab has a dashboard that sums up the changes it shows. Press the selected Active tab to step through all changes, the ones with tasks left to do and the done ones. The Specs tab is a placeholder for now.
 - **Change rows.** Each change shows its progress bar (yellow while tasks are left), its tasks grouped as in its `tasks.md`, and its artifacts: proposal, specs, design and tasks. On the Active tab, a circle after a change's name means that an open session is on it: the same circle as in the Sessions footer, for the change that the session logged on last. It comes from the logs that the [timing hook](#time-and-cost) writes, so a change without one may still have a session at work, such as one of another agent.
+- **Each change's proposal**, to review it without leaving the panel: press **Artifacts** under a change. Its sections fold, each capability has a row that says whether it is new or modified, and breaking changes stand out. It follows the agent's edits, and a button opens the file in an editor tab of Orca. The specs and the design don't show yet.
 - **A goal for each change**: one sentence that says what the change does, under its name on its page and at the top of its details in the lists. The panel reads it from `goal` in the change's `.openspec.yaml`, and shows nothing for a change without one. The Claude Code plugin has Claude write it, and other agents can too (see [Goals](#goals)).
 - **A page per change**, active or archived, with its creation day, how many of its artifacts are done and, once it's archived, how many days it stayed open.
 - **The archive by day**, newest first, with month dividers that add up time and cost.
@@ -87,7 +88,7 @@ You can also write a goal yourself, in that file or as you make the change: `ope
 The plugin's worker ([`src/worker.ts`](src/worker.ts)) runs as a `trusted-worker`: Orca runs it in a separate Node.js process with your account's access, so it asks you to approve the plugin first. The plugin asks for four capabilities:
 
 - `workspace:read`, to find the worktree you have focused.
-- `workspace:write`, to show a session in Orca when you press its button in the Sessions footer. Orca has no narrower capability for that: this one would also let a plugin rename workspaces, hide projects and run Orca's own actions, none of which this one does.
+- `workspace:write`, to show a session in Orca when you press its button in the Sessions footer, and to open a change's `proposal.md` in an editor tab when you press the button for it. Orca has no narrower capability for either: this one would also let a plugin rename workspaces, hide projects and run Orca's own actions, none of which this one does.
 - `agent:read`, to list the sessions open in that worktree for the Sessions footer, and to hear when one starts working, needs you or is done.
 - `history:read`, to list that worktree's closed sessions there too.
 

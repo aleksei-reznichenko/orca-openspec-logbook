@@ -10,7 +10,9 @@ import {
   goBack,
   group,
   guide,
+  landed,
   mountPanel,
+  nextRead,
   nodes,
   openPage,
   startOf,
@@ -102,17 +104,6 @@ function withSpentViews(use: (beat: (count?: number) => void) => Promise<void>):
   })
 }
 
-/**
- * Lets reads started by a heartbeat land and the panel draw them: until `ready` holds, for at most 20
- * turns. It waits for every read to finish, so not for one the test holds back (see `drawn`).
- */
-async function landed(view: TestPanel, ready: () => boolean = () => false): Promise<void> {
-  for (let i = 0; i < 20 && !ready(); i++) {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await view.settled()
-  }
-}
-
 /** What the worker answers for each change's time, by key: a breakdown, or a function giving one, or failing. */
 type Timings = Record<string, TimingBreakdown | (() => Promise<TimingBreakdown>)>
 
@@ -167,17 +158,6 @@ async function mountTimed({
     return (await mountTimed({ changes, timings, persisted: { plugin, workspace }, asked, readFor })).view
   }
   return { view, asked, again }
-}
-
-/**
- * Lets the heartbeat read the changes again, and the panel draw them, then beats once more, as the time
- * is read on the beat after a read of the changes finds its busy time changed.
- */
-async function nextRead(view: TestPanel, beat: (count?: number) => void): Promise<void> {
-  beat(6)
-  await landed(view)
-  beat()
-  await landed(view)
 }
 
 /** Shows the Spent view of the change keyed `key` in the list, its details shown first, and lets its time land. */

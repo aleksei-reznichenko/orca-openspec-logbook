@@ -2,7 +2,17 @@ import { chmod, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os'
 import { assert, test } from 'orca/testing'
 import type { Change } from '../shared/openspec'
-import { artifactStates, parseTasks, readArchive, readChanges, readerMemory, readMetadata, readTiming } from './scan'
+import {
+  artifactStates,
+  findProposal,
+  parseTasks,
+  readArchive,
+  readChanges,
+  readerMemory,
+  readMetadata,
+  readProposal,
+  readTiming,
+} from './scan'
 
 /** Each task as `id done text`, the group's title first: what a test compares. */
 function outline(text: string): string[][] {
@@ -1377,4 +1387,70 @@ test('counts the archived changes toward an answer the same from its memory', as
       assert.equal(memory.folders.size, 3, 'the ones the answer leaves out are remembered too')
     }
   )
+})
+
+// One change's proposal (panel-data, "Reading one change's proposal").
+
+test("reads an active or an archived change's proposal by its key, and finds its file", async () => {
+  await withChanges(
+    {
+      'add-scan/proposal.md': ['# Proposal\n\n## Why\n', 1],
+      'archive/2026-12-20-done/proposal.md': ['', 1],
+      'no-proposal/tasks.md': ['- [ ] 1.1 Scan\n', 1],
+    },
+    async (changesDir) => {
+      assert.deepEqual(readProposal(changesDir, 'add-scan'), { kind: 'proposal', text: '# Proposal\n\n## Why\n' })
+      assert.equal(findProposal(changesDir, 'add-scan'), `${changesDir}/add-scan/proposal.md`)
+      // "An archived change", with a file that is still empty.
+      assert.deepEqual(readProposal(changesDir, 'archive/2026-12-20-done'), { kind: 'proposal', text: '' })
+      assert.equal(
+        findProposal(changesDir, 'archive/2026-12-20-done'),
+        `${changesDir}/archive/2026-12-20-done/proposal.md`
+      )
+      for (const key of ['no-proposal', 'missing', '2026-12-20-done', 'archive/add-scan']) {
+        assert.deepEqual(readProposal(changesDir, key), { kind: 'no-proposal' }, key)
+        assert.equal(findProposal(changesDir, key), undefined, key)
+      }
+    }
+  )
+})
+
+test('reads and finds no proposal outside the changes, nor through a link', async () => {
+  await withChanges({ 'real/tasks.md': ['', 1], 'folder/proposal.md/a.md': ['', 1] }, async (changesDir) => {
+    // Proposals a key could reach if it were joined into a path, or a link followed.
+    const outside = `${changesDir}/../specs`
+    await mkdir(outside, { recursive: true })
+    await mkdir(`${changesDir}/archive`, { recursive: true })
+    for (const dir of [outside, changesDir, `${changesDir}/archive`]) await writeFile(`${dir}/proposal.md`, '# Secret')
+    await symlink(outside, `${changesDir}/linked`)
+    await symlink(`${outside}/proposal.md`, `${changesDir}/real/proposal.md`)
+    const keys = [
+      '../specs',
+      'archive/../../specs',
+      '.',
+      'archive',
+      'archive/',
+      'real/..',
+      '',
+      'linked',
+      'real',
+      'folder',
+    ]
+    for (const key of keys) {
+      assert.deepEqual(readProposal(changesDir, key), { kind: 'no-proposal' }, key)
+      assert.equal(findProposal(changesDir, key), undefined, key)
+    }
+  })
+})
+
+// panel-data, "Length of a proposal"
+
+test('reads a proposal of up to 65,536 characters, and finds the file of a longer one', async () => {
+  // Characters, not bytes: each of these takes two.
+  const text = 'é'.repeat(65_536)
+  await withChanges({ 'long/proposal.md': [text, 1], 'longer/proposal.md': [`${text}.`, 1] }, async (changesDir) => {
+    assert.deepEqual(readProposal(changesDir, 'long'), { kind: 'proposal', text })
+    assert.deepEqual(readProposal(changesDir, 'longer'), { kind: 'too-long' })
+    assert.equal(findProposal(changesDir, 'longer'), `${changesDir}/longer/proposal.md`)
+  })
 })

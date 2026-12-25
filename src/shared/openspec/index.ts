@@ -1,5 +1,7 @@
 export type { ArtifactStatus, Change, Task, TaskGroup } from './change'
 export { isCalendarDate, splitArchiveName } from './change'
+export type { Block, Capability, ListItem, Proposal, ProposalSection, Span } from './proposal'
+export { parseProposal } from './proposal'
 export type {
   AgentState,
   ArchiveAnswer,
@@ -15,11 +17,12 @@ export type {
   ModeAnswer,
   OpenChat,
   PluginOrigin,
+  ProposalAnswer,
   TimingAnswer,
   Unchanged,
   VersionsAnswer,
 } from './protocol'
-export { chatLimits, chatStatuses } from './protocol'
+export { chatLimits, chatStatuses, longestProposal } from './protocol'
 export type { PricedRow, Rate } from './rates'
 export { costOf, rates } from './rates'
 export type {

@@ -316,7 +316,8 @@ test("shows the view of the entry pressed in a change's strip, and of the artifa
   assert.deepEqual(under('first'), ['changes-group-first:1', 'changes-group-first:2', 'changes-task-first:2:1'])
   await pressChevron(view, 'first', 1)
 
-  // "Choosing Proposal": Artifacts shows its row, then the first artifact's line, in place of the groups.
+  // "Choosing Proposal": Artifacts shows its row, then the proposal, here none, in place of the groups (what a
+  // proposal shows is in proposal-view.test.tsx).
   await view.press({ testId: 'changes-artifact-first:artifacts' })
   assert.deepEqual(under('first'), ['changes-artifact-row-first', 'changes-view-first'])
   assert.deepEqual(artifactRow(view, 'first'), [
@@ -324,11 +325,11 @@ test("shows the view of the entry pressed in a change's strip, and of the artifa
     ['Specs', false, false],
     ['Design', false, false],
   ])
-  assert.equal(text(view, 'changes-view-first'), 'Proposal will show here.')
-  // The row starts where the strip does, and spans the row's width, keeping only the 9px every strip
-  // keeps at its end, as the Spent view's measure row.
+  assert.equal(text(view, 'changes-view-first'), 'No proposal yet.')
+  // The row starts where the strip does, and spans the row's width, keeping only the place at its end of the
+  // button that opens a proposal's file.
   assert.equal(startOf(view, 'changes-artifact-row-first'), 24)
-  assert.deepEqual(stripEnd(view, 'changes-artifact-row-first'), [9, false, []])
+  assert.deepEqual(stripEnd(view, 'changes-artifact-row-first'), [33, false, []])
   // "A narrow row": Proposal, the longest name, is shortened first.
   assert.deepEqual(entryWidths(view, 'changes-artifact-row-first'), [shortens, keepsWidth(3), keepsWidth(3)])
 
@@ -378,7 +379,7 @@ test('disables blocked and skipped artifacts in the row, and shows the first ena
   ])
   await assert.rejects(view.press({ testId: 'changes-artifact-choice-blocked:specs' }), /disabled/)
   await assert.rejects(view.press({ testId: 'changes-artifact-choice-blocked:design' }), /disabled/)
-  assert.equal(text(view, 'changes-view-blocked'), 'Proposal will show here.')
+  assert.equal(text(view, 'changes-view-blocked'), 'No proposal yet.')
 
   await showDetails(view, 'later')
   await view.press({ testId: 'changes-artifact-later:artifacts' })
@@ -386,7 +387,7 @@ test('disables blocked and skipped artifacts in the row, and shows the first ena
   const skipsSpecs = artifacts({ proposal: 'done', specs: 'skipped', design: 'done', tasks: 'ready' })
   await reload(view, [change('blocked', work), change('later', work, skipsSpecs)])
   assert.deepEqual(currentEntries(view, 'later'), ['Artifacts', 'Proposal'])
-  assert.equal(text(view, 'changes-view-later'), 'Proposal will show here.')
+  assert.equal(text(view, 'changes-view-later'), 'No proposal yet.')
   // Once Specs is back, the remembered choice shows again.
   await reload(view, [change('blocked', work), change('later', work)])
   assert.deepEqual(currentEntries(view, 'later'), ['Artifacts', 'Specs'])
@@ -415,11 +416,18 @@ test("shows a change's view on its page too, and the view chosen on one on the o
   await done(view)
 })
 
-test('shows the groups button only with the Tasks view, keeping the tabs in place', async () => {
+test('shows the groups button only with the Tasks view, and its empty place on Specs, keeping the tabs in place', async () => {
   const view = await mountWith([worker()])
   await showDetails(view, 'add-data-worker')
   const before = entryWidths(view, 'changes-artifacts-add-data-worker')
   await view.press({ testId: 'changes-artifact-add-data-worker:artifacts' })
+  // The proposal's sections have a button of their own there.
+  assert.deepEqual(stripEnd(view, 'changes-artifacts-add-data-worker'), [
+    61,
+    false,
+    ['Separator', 'changes-open-add-data-worker', 'changes-sections-add-data-worker'],
+  ])
+  await view.press({ testId: 'changes-artifact-choice-add-data-worker:specs' })
   // The open button keeps its place, and the divider before it, while the groups button's room stays empty.
   assert.deepEqual(stripEnd(view, 'changes-artifacts-add-data-worker'), [
     61,
@@ -1584,6 +1592,7 @@ test('shows a change without artifacts a strip of its buttons alone, after its p
       'changes-space-try-research',
       'changes-progress-try-research',
       'changes-artifacts-try-research',
+      'changes-gap-try-research',
       'changes-group-try-research:1',
       'changes-task-try-research:1:1',
       'changes-task-try-research:1:2',
@@ -1592,6 +1601,7 @@ test('shows a change without artifacts a strip of its buttons alone, after its p
       'changes-end-space-try-research',
       'changes-row-try-notes',
       'changes-artifacts-try-notes',
+      'changes-gap-try-notes',
       'changes-no-tasks-try-notes',
       'changes-end-try-notes',
       'changes-end-space-try-notes',

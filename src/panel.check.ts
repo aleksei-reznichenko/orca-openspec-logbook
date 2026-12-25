@@ -93,6 +93,45 @@ const goals = ({ page = false }: { page?: boolean } = {}): CheckScenario => {
   }
 }
 
+/**
+ * The Proposal view of the sample change keyed `key`, whose proposal shows at once, in the list or, with `page`, on the
+ * change's page. A check has no heartbeat, by which a worktree's proposal is read (see `refreshProposals`).
+ */
+const sampleProposal = (key: string, { page = false }: { page?: boolean } = {}): CheckScenario => {
+  const changes = { [key]: { details: true, view: 'artifacts', artifact: 'proposal' } }
+  const tab = key.startsWith('archive/') ? 'archived' : 'active'
+  const scope = { changes, tab, ...(page ? { page: key } : {}) }
+  return {
+    persisted: { plugin: { memory: { scopes: { sample: scope }, recent: ['sample'] } } },
+    requests: { 'openspec.mode': { dev: true, version: '0.5.0' }, 'openspec.versions': versions('0.5.0') },
+  }
+}
+
+/** The same view of a worktree's change, with the line that shows in the place of a proposal, here until it is read. */
+const unreadProposal: CheckScenario = {
+  persisted: {
+    plugin: {
+      dataSource: 'worktree',
+      memory: {
+        scopes: { 'worktree:workspace-main': { changes: { 'add-data-worker': { details: true, view: 'artifacts' } } } },
+        recent: ['worktree:workspace-main'],
+      },
+    },
+  },
+  events: [
+    {
+      event: 'workspace.changed',
+      payload: { context: { workspaceId: 'workspace-main', branch: 'main', displayName: 'main', terminals: [] } },
+    },
+  ],
+  requests: {
+    'openspec.mode': { dev: true, version: '0.5.0' },
+    'openspec.versions': versions('0.5.0'),
+    'openspec.changes': { kind: 'changes', changes: [worker(3)] },
+    'openspec.chats': chatsAnswer([]),
+  },
+}
+
 /** As many chats as the footer lists at most, each with a title too long for its row and as many changes as fit. */
 const tenOf = <T>(make: (n: number) => T): T[] => Array.from({ length: 10 }, (_, n) => make(n))
 const changesOf = (n: number) => ['a', 'b', 'c'].map((part) => `archive/2026-12-01-change-${n}-${part}`)
@@ -111,6 +150,10 @@ export default defineCheck({
   'changes, sessions on them': markedList,
   'changes, goals': goals(),
   'change page, goal': goals({ page: true }),
+  'proposal in the list': sampleProposal('add-data-worker'),
+  'proposal on a page': sampleProposal('add-data-worker', { page: true }),
+  'proposal with a table': sampleProposal('archive/2026-12-08-note-panel-limits', { page: true }),
+  'proposal not read yet': unreadProposal,
   'sessions, earlier chats shown': footer({ open: true, earlier: true }),
   'sessions, collapsed': footer({ open: false, earlier: false }),
   'sessions, longest': worktreeFooter(longest),

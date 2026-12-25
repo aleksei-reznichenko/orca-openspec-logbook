@@ -5,7 +5,6 @@ export {
   archiveReadRunning,
   dropReads,
   forgetWorktree,
-  isForAnotherWorktree,
   isSought,
   isUnread,
   noteSamplesLoaded,
@@ -55,7 +54,19 @@ export {
   showPage,
 } from './memory'
 export { currentChange, currentGroup, hasTasksLeft, isDone, shownGroups, taskCounts } from './progress'
+export type { ProposalRead } from './proposals'
+export {
+  noteProposalView,
+  openErrorOf,
+  openProposal,
+  proposalData,
+  proposalOf,
+  refreshProposals,
+  staleProposals,
+} from './proposals'
+export { sampleProposals } from './sample-proposals'
 export { sampleArchivedChanges, sampleChanges, sampleProject, sampleTimings } from './samples'
 export { dataSource } from './source'
 export type { ChangeTime } from './time'
 export { changeTime, localDate } from './time'
+export { isForAnotherWorktree } from './worktree'

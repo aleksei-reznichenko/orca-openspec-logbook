@@ -25,8 +25,8 @@ export type Unchanged = { kind: 'unchanged' }
 /**
  * Which workspace the worker read for: the id of the one Orca's context named as the request arrived, or
  * `null` when it named none, or one without an id. Each answer of `openspec.changes`, `openspec.archive`,
- * `openspec.timing` and `openspec.chats` carries it, as Orca may focus another workspace while the panel's read is on its
- * way, and tell the panel only later. An answer without it, as a test may write it, names no workspace.
+ * `openspec.timing`, `openspec.proposal` and `openspec.chats` carries it, as Orca may focus another workspace while the
+ * panel's read is on its way, and tell the panel only later. An answer without it, as a test may write it, names no workspace.
  */
 export type ForWorkspace = { workspaceId?: string | null }
 
@@ -63,6 +63,23 @@ export type TimingAnswer =
   | { kind: 'timing'; breakdown: TimingBreakdown }
   /** The worktree holds no change of that key, or the change has no log with a timed event. */
   | { kind: 'no-log' }
+  /** Nowhere to read from, for the same reasons as the active changes. */
+  | Exclude<ChangesAnswer, { kind: 'changes' }>
+
+/**
+ * How many characters of a proposal an answer holds at most: what one `Markdown` of Orca's takes, as a proposal
+ * of many parts is drawn by one.
+ */
+export const longestProposal = 65_536
+
+/** What the worker found of one change's proposal in that worktree. */
+export type ProposalAnswer =
+  /** The text of the change's `proposal.md`. The panel parses it (see `parseProposal`). */
+  | { kind: 'proposal'; text: string }
+  /** The text is longer than `longestProposal`. */
+  | { kind: 'too-long' }
+  /** The worktree holds no change of that key, or the change has no `proposal.md`. */
+  | { kind: 'no-proposal' }
   /** Nowhere to read from, for the same reasons as the active changes. */
   | Exclude<ChangesAnswer, { kind: 'changes' }>
 
@@ -187,6 +204,13 @@ declare module 'orca' {
      * archived change. A request of its own, as only the Spent views that show need it.
      */
     'openspec.timing': { input: { key: string }; output: TimingAnswer & ForWorkspace }
+    /** Reads one change's proposal, by the same key. A request of its own, as only the Proposal views that show need it. */
+    'openspec.proposal': { input: { key: string }; output: ProposalAnswer & ForWorkspace }
+    /**
+     * Opens the `proposal.md` of a change, by the same key, in an editor tab of Orca, on the person's press. It
+     * fails, with a reason to show, when there is no such file or Orca can't open it.
+     */
+    'openspec.openProposal': { input: { key: string }; output: { opened: true } }
     /**
      * Reads the worktree's chats, open and closed, from Orca, each with the changes it worked on. A request of
      * its own, so the changes never wait for Orca's lists, or fail with them.
