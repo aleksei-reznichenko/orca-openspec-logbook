@@ -33,7 +33,7 @@ The view draws the few things proposals are made of in `xs` text, and hands any 
 
 ### `parseProposal()` in `src/shared/openspec/proposal.ts`
 
-A pure function from the file's text to what the view draws. It imports nothing, as the folder's rule is:
+A pure function from the file's text to what the view draws. It imports nothing from outside its folder, as the rule there is:
 
 ```ts
 type Span = { text: string; bold?: true; code?: true }
@@ -44,18 +44,18 @@ type Block =
   | { kind: 'markdown'; content: string; items?: number } // items: how many, where it is a list
 type Capability = { name: string; change: 'new' | 'modified'; about: Block[] }
 type ProposalSection = { title: string; blocks: Block[]; capabilities?: Capability[] }
-type Proposal = { intro: Block[]; sections: ProposalSection[]; text: string } // text: all of it, without title and comments
+type Proposal = { intro: Block[]; sections: ProposalSection[]; text: string; whole: boolean } // text: all of it, without title and comments; whole: to be drawn from that
 ```
 
 It works in three steps, each of which knows of code fences, so nothing inside one is taken for a heading, a comment or a bullet:
 
-1. **Sections.** HTML comments go. The first `#` heading is the file's title and goes. Each `##` starts a section; what comes before the first is `intro`.
+1. **Sections.** HTML comments go, as Markdown reads them: one that starts a block ends anywhere after it, and one inside a paragraph ends in it or is text, so a stray `<!--` in a sentence can't take away what is up to the next arrow. The first `#` heading is the file's title and goes. Each `##` starts a section; what comes before the first is `intro`.
 2. **Blocks.** Blank lines part blocks, but a list goes on over a blank line to its next item. A run of lines is a `text`, a `heading` (`###` and deeper), a `list` of `-`, `*` or `+` items with their continuation lines joined, or `markdown`.
 3. **Spans.** A `text`, a `heading` or a list whose text holds a sign of anything else becomes `markdown` as a whole, with its lines as they are in the file: a link or an image, an autolink, struck text, a line break inside a paragraph, real italics (by the flanking rule, so `2 * 3` and `snake_case` are text), a double backtick, a backslash escape, an HTML entity, a tag from a short list of those Markdown may draw (so `<change>` or `<time>` in a sentence is text, as it is in five archived proposals), or a checkbox. So does a list with an item that has anything but text and lists under it, such as a code block.
 
-A whole list falls back, not one of its items, so a list never mixes two text sizes. Its items are still counted for the section's row. A link that names an address given elsewhere in the file (`[text][name]`) gets that address in place first, so each block can be drawn on its own.
+A whole list falls back, not one of its items, so a list never mixes two text sizes. Its items are still counted for the section's row. A link that names an address given elsewhere in the file (`[text][name]`) gets that address in place first, so each block can be drawn on its own. A line counts as an address only where it has the form of one and a link names it, as `[BREAKING]: …` is a label. Many links to a long address could make the text longer than one `Markdown` takes, though the file is short: then `whole` is set, and the text is drawn whole as it is written, where `Markdown` finds the addresses by itself.
 
-In "Capabilities", an item of the form `` `name`: text `` under "New Capabilities" or "Modified Capabilities" is a capability. A colon or a dash may follow the name. Its text and what is under it become `about`. A paragraph that is "None" alone goes. Anything else under the two headings stays in `blocks`, after the capabilities. The items there are parsed one by one, so a link in what is said of one capability makes that `about` a `markdown` block and leaves every capability its row.
+In "Capabilities", an item of the form `` `name`: text `` under "New Capabilities" or "Modified Capabilities" is a capability, and so is one whose name is in bold or without marks, if it is written as names are (`user-auth`). A colon or a dash may follow the name. Its text and what is under it become `about`. A paragraph that is "None" alone goes. Anything else under the two headings stays in `blocks`, after the capabilities, with its heading, as nothing else would say whether it is new or modified. The items there are parsed one by one, so a link in what is said of one capability makes that `about` a `markdown` block and leaves every capability its row.
 
 The panel parses, once, as an answer lands, and keeps the result. The worker sends the text alone.
 
@@ -66,7 +66,7 @@ The panel parses, once, as an answer lands, and keeps the result. The worker sen
 Both take `{ key }`, as `openspec.timing` does. `readTiming()`'s look for the folder moves into a function of `scan.ts` that both share: `changeFolder(changesDir, key)`, the folder's path or nothing.
 
 - `openspec.proposal` answers `{ kind: 'proposal'; text }`, `{ kind: 'too-long' }` over 65,536 characters, `{ kind: 'no-proposal' }` for a missing file, a link or an unknown key, or the same nowhere-to-read answers as the others. It carries the `workspaceId`, as they do. The file is read with `readOptional()`, which follows no link.
-- `openspec.openProposal` finds the folder in the same way, checks that `proposal.md` is a regular file, and calls `editor.open` with the workspace's id and `openspec/changes/<key>/proposal.md`. It rejects with a message a person can read when there is no such file, or with Orca's. The panel names a change and never a path, so no request can open another file.
+- `openspec.openProposal` finds the folder in the same way, checks that `proposal.md` is a regular file, and calls `editor.open` with the workspace's id and `openspec/changes/<key>/proposal.md`. The request also names the workspace that the panel shows, and is refused once Orca has focused another: the panel can drop a late answer, but not a file opened in an editor. It rejects with a message a person can read when there is no such file, or with Orca's. The panel names a change and never a path, so no request can open another file.
 
 - Alternative: the proposal's text on every `Change`. 100 archived changes would add about 330 KB to an answer that may hold 1 MiB, and a list's version would change with each edit of a proposal nobody looks at.
 
@@ -75,6 +75,8 @@ Both take `{ key }`, as `openspec.timing` does. `readTiming()`'s look for the fo
 `data.ts` has 540 lines, so the proposals get a file of their own, with the same shape as the times: `noteProposalView(change)` as a view draws, `refreshProposals()` on each heartbeat and at the end of `readShown()`, `staleProposals()` for Refresh, `proposalOf(key)` for the view, and forgetting and moving a proposal for `forgetWorktree()` and `followChange()`. `isForAnotherWorktree()` and `reasonOf()` move from `data.ts` to a new `worktree.ts` beside it, as `data.ts` imports `proposals.ts` and lint refuses a cycle.
 
 A proposal is read again when its change's `lastModified`, or the status of its proposal artifact, differs from what it was last read at. The status is there for a `proposal.md` that is removed while another file of the change is newer, which leaves `lastModified` as it was. That time moves with every file of the change, the timing log too, so an agent at work causes a read of one small file every few seconds. It causes no draw: the atom holds only what shows, the parsed proposal or why there is none, and is set only when the text differs. Whether a read runs, and the time it was made for, are in a plain map, as the lists' reads are.
+
+A read that failed is made again on the beat after each reload (`retryProposals()`), as its change may not change again. `moveProposal()` forgets both keys' reads: the text it brings along isn't what an earlier read under the new key found.
 
 - Alternative: the file's own modified time, sent with each change. One more `lstat` result to carry through the reader, its memory and the protocol, to save reads that cost next to nothing.
 

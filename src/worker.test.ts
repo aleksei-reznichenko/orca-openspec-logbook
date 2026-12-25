@@ -925,6 +925,16 @@ test("reads a change's proposal, and has Orca open its file, by the change's key
       { workspaceId: wt, path: 'openspec/changes/add-scan/proposal.md' },
       { workspaceId: wt, path: 'openspec/changes/archive/2026-12-20-done/proposal.md' },
     ])
+    // "Another worktree focused meanwhile": the panel names the one it shows, and Orca has to show it still.
+    const shown = { key: 'add-scan', workspaceId: wt }
+    assert.deepEqual(await worker.request('openspec.openProposal', shown), { opened: true })
+    assert.equal(worker.host.callsOf('editor.open').length, 3)
+    for (const workspaceId of ['another', '', null, 7])
+      await assert.rejects(
+        worker.request('openspec.openProposal', { key: 'add-scan', workspaceId } as never),
+        /Orca no longer shows this worktree/
+      )
+    assert.equal(worker.host.callsOf('editor.open').length, 3)
     // Orca's own reason reaches the panel.
     worker.host.respond('editor.open', () => {
       throw hostError('action_failed', 'no window to open it in')

@@ -41,6 +41,14 @@
 - [x] 5.2 With `pnpm run dev` and this worktree focused, show this change's proposal in the list and on its page, edit `proposal.md` and see the edit within a few seconds, collapse a section and reopen the panel, and open the file with the button, for an active and an archived change
 - [x] 5.3 Run `openspec validate show-proposal-view --strict`; it passes
 
+## 6. Fixes from the review
+
+- [x] 6.1 Keep every word of a proposal: a comment inside a paragraph ends in it, and a line is a link's address only where a link names it. Verify with `proposal.test.ts` on "Signs in a proposal that look like Markdown's"
+- [x] 6.2 Draw a proposal whole, as it is written, where its addresses would make it longer than one `Markdown` takes. Verify with tests on panel-data's "Many links to one long address", in the parser and mounted
+- [x] 6.3 Read a capability's name in bold or without marks, and keep the heading over what is left under it. Verify with tests on "Capabilities written another way"
+- [x] 6.4 Read a proposal again after a read that failed, and say so over an older one; read it again under a followed change's new key. Verify with heartbeat tests on "A proposal that can't be read", and with a page that follows its change to an archived one read before
+- [x] 6.5 Drop the failure of a press made in another worktree, and have the worker refuse to open a file for a worktree that Orca no longer shows. Verify with tests on "Another worktree focused meanwhile", in the panel and in the worker
+
 ## Workflow follow-up
 
 - Archive the change with the `openspec-archive-change` skill once it is reviewed.

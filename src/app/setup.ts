@@ -17,6 +17,7 @@ import {
   readWorktree,
   refreshProposals,
   refreshTimes,
+  retryProposals,
   worktreeReads,
 } from '../entities/change'
 import { chatReads, forgetChats, isChatNews, pulse, readChats, startChatReads } from '../entities/chat'
@@ -201,6 +202,8 @@ export function setup(ctx: PanelContext): void {
     if (reads.finished !== lastFinished) {
       lastFinished = reads.finished
       beats = 0
+      // The next beat reads them, so one that goes on failing is asked for once in each reload.
+      retryProposals()
     }
     beats += 1
     if (missed || beats >= 5) {

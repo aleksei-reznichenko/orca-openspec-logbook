@@ -7,6 +7,8 @@
  * file's title, HTML comments, and a "None." under a kind of capability.
  */
 
+import { longestProposal } from './protocol'
+
 /** A run of text in one style. */
 export type Span = { text: string; bold?: true; code?: true }
 
@@ -34,9 +36,10 @@ export type ProposalSection = { title: string; blocks: Block[]; capabilities?: C
 /**
  * A proposal: what comes before its first section, but for its title, and its sections in order. `text` is all of
  * it as Markdown, without what is left out of every proposal, its title and its comments, for one too large to
- * draw in parts.
+ * draw in parts. `whole` says that it is one already as text, as its links' addresses, each put in place, would make
+ * it longer than one `Markdown` may be (see `longestProposal`): `text` then has them where the file does.
  */
-export type Proposal = { intro: Block[]; sections: ProposalSection[]; text: string }
+export type Proposal = { intro: Block[]; sections: ProposalSection[]; text: string; whole: boolean }
 
 /** A line that opens a code block, which may be the start of a list item's text; its sign is in group 1. */
 const FENCE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(`{3,}(?=[^`]*$)|~{3,})/
@@ -51,8 +54,14 @@ const QUOTE = /^ {0,3}>/
 const TABLE_RULE = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
 /** The line under a heading that is marked by it (`Title`, then `---` or `===`). */
 const UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/
-/** A line that gives the address of the links of a name, `[name]: address`; a footnote isn't one. */
-const LINK_ADDRESS = /^ {0,3}\[(?!\^)([^[\]]+)\]:[ \t]*(\S.*)$/
+/**
+ * A line that Markdown takes for the address of the links of a name, `[name]: address`, with a title after it or
+ * without: the name, the address with its title, and the address are in groups 1 to 3. A footnote isn't one.
+ */
+const LINK_ADDRESS =
+  /^ {0,3}\[(?!\^)([^[\]]+)\]:[ \t]*((<[^<>]*>|[^\s<]\S*)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?)[ \t]*$/
+/** What an address holds and a word doesn't, so that `[BREAKING]: removed.` stays text. */
+const IS_ADDRESS = /^<|[/#:]|\.\w/
 /** A link that may be named so, `[text][name]` or `[name]`, or a piece of inline code, which holds none. */
 const NAMED_LINK = /`[^`]*`|\[([^[\]]+)\](?:\[([^[\]]*)\])?(?![([:])/g
 const FOOTNOTE = /^\[\^[^\]\s]+\]:/
@@ -104,71 +113,109 @@ function fenceTracker(): (line: string) => boolean {
   }
 }
 
-/** The lines of `text` without its HTML comments. One in a code block or in inline code is text, as is one never closed. */
+/** A comment that starts a block, or the text of a list's item. */
+const COMMENT_BLOCK = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*<!--/
+/** A list item's start at any indent. */
+const ANY_ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
+
+/**
+ * The lines of `text` without its HTML comments. As in Markdown, one that starts a block goes on to its end, over
+ * blank lines, headings and code too, and one inside a paragraph ends in it (see `withoutInlineComments`). One in a
+ * code block is text, as is one never closed.
+ */
 function withoutComments(text: string): string[] {
-  const lines: string[] = []
-  const isFenced = fenceTracker()
   const all = text.split('\n')
   /** The last line with a comment's end, so that a comment that starts after it is known to be never closed. */
   const lastEnd = all.map((line) => line.includes('-->')).lastIndexOf(true)
-  /** The text before the comment that is open, on the line it started on. */
-  let before: string | undefined
-  for (const [index, line] of all.entries()) {
-    let rest = line
-    if (before !== undefined) {
-      const end = line.indexOf('-->')
-      if (end < 0) continue
-      rest = before + line.slice(end + 3)
-      before = undefined
-    } else if (isFenced(line)) {
+  const lines: string[] = []
+  const isFenced = fenceTracker()
+  const endsParagraph = (line: string) =>
+    isBlank(line) || FENCE.test(line) || ANY_ITEM.test(line) || COMMENT_BLOCK.test(line) || interrupts(line)
+  let index = 0
+  while (index < all.length) {
+    const line = all[index] as string
+    if (isFenced(line)) {
       lines.push(line)
+      index++
       continue
     }
-    for (;;) {
-      const start = commentStart(rest)
-      if (start < 0) break
-      const end = rest.indexOf('-->', start + 4)
-      if (end >= 0) rest = rest.slice(0, start) + rest.slice(end + 3)
-      else if (index < lastEnd) {
-        before = rest.slice(0, start)
-        break
-      } else break
+    if (COMMENT_BLOCK.test(line)) {
+      const start = line.indexOf('<!--')
+      let last = index
+      let end = line.indexOf('-->', start + 4)
+      while (end < 0 && last < lastEnd) end = (all[++last] as string).indexOf('-->')
+      if (end >= 0) {
+        // What is around the comment is one line, looked at again: another may start in it.
+        all[last] = line.slice(0, start) + (all[last] as string).slice(end + 3)
+        index = last
+        continue
+      }
     }
-    if (before === undefined) lines.push(rest)
+    const from = index
+    index++
+    if (!isBlank(line) && !HEADING.test(line))
+      while (index < all.length && !endsParagraph(all[index] as string)) index++
+    for (const shown of withoutInlineComments(all.slice(from, index).join('\n')).split('\n')) lines.push(shown)
   }
   return lines
 }
 
-/** Where a comment starts in `line`, outside inline code, or -1. */
-function commentStart(line: string): number {
-  if (!line.includes('<!--')) return -1
-  for (const match of line.matchAll(/(`+)(?!`).*?(?<!`)\1(?!`)|<!--/g)) if (match[0] === '<!--') return match.index
-  return -1
+/** A paragraph's text without the comments in it. One in inline code, or whose sign is escaped, is text. */
+function withoutInlineComments(text: string): string {
+  if (!text.includes('<!--')) return text
+  const signs = /\\[\s\S]|(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|<!--/g
+  let shown = ''
+  let at = 0
+  for (let match = signs.exec(text); match; match = signs.exec(text)) {
+    if (match[0] !== '<!--') continue
+    const end = text.indexOf('-->', match.index + 4)
+    if (end < 0) break
+    shown += text.slice(at, match.index)
+    at = end + 3
+    signs.lastIndex = at
+  }
+  return shown + text.slice(at)
 }
 
-/** `lines` with the links that name their address having it in place, `[text](address)`, so that each block has its own. */
-function withAddresses(lines: readonly string[]): string[] {
-  const addresses = new Map<string, string>()
+/**
+ * `lines` with the links that name their address having it in place, `[text](address)`, so that each block has its own.
+ * A line is taken for an address only where a link names it: any other, such as a label in brackets, stays text. Where
+ * the addresses would make the text longer than one `Markdown` may be, it is `whole`: the lines stay as they are.
+ */
+function withAddresses(lines: readonly string[]): { lines: string[]; whole: boolean } {
   const isFenced = fenceTracker()
   const fenced = lines.map(isFenced)
+  /** What a link names its address by. */
+  const nameOf = (text = '', name = '') => (name || text).toLowerCase()
+  const named = new Set<string>()
+  for (const [index, line] of lines.entries()) {
+    if (fenced[index]) continue
+    for (const [, text, name] of line.matchAll(NAMED_LINK)) if (text !== undefined) named.add(nameOf(text, name))
+  }
+  const addresses = new Map<string, string>()
   let canStart = true
   const others = lines.map((line, index) => {
-    const [, name, address] = (canStart && !fenced[index] && line.match(LINK_ADDRESS)) || []
+    const [, name = '', titled = '', address] = (canStart && !fenced[index] && line.match(LINK_ADDRESS)) || []
     // An address goes on with no paragraph: it follows a blank line or another address.
     canStart = address !== undefined || isBlank(line)
-    if (name === undefined || address === undefined) return line
-    addresses.set(name.toLowerCase(), address.trim())
+    if (address === undefined || !IS_ADDRESS.test(address) || !named.has(name.toLowerCase())) return line
+    addresses.set(name.toLowerCase(), titled)
     return ''
   })
-  if (addresses.size === 0) return [...lines]
-  return others.map((line, index) =>
+  if (addresses.size === 0) return { lines: [...lines], whole: false }
+  let room = longestProposal - others.reduce((sum, line) => sum + line.length + 1, 0)
+  const placed = others.map((line, index) =>
     fenced[index]
       ? line
-      : line.replace(NAMED_LINK, (whole, text?: string, name?: string) => {
-          const address = addresses.get((name || text || '').toLowerCase())
-          return address === undefined ? whole : `[${text}](${address})`
+      : line.replace(NAMED_LINK, (link, text?: string, name?: string) => {
+          const address = text === undefined ? undefined : addresses.get(nameOf(text, name))
+          if (address === undefined || room < 0) return link
+          const placedLink = `[${text}](${address})`
+          room -= placedLink.length - link.length
+          return placedLink
         })
   )
+  return room < 0 ? { lines: [...lines], whole: true } : { lines: placed, whole: false }
 }
 
 /** A heading's level and text, or `undefined` for another line. */
@@ -380,8 +427,9 @@ function parseBlocks(lines: readonly string[], depth = 0): Block[] {
     // Two spaces at a line's end, or a backslash, break the line.
     if (run.slice(0, -1).some((next) => /(?: {2}|\\)$/.test(next))) isText = false
     const text = run.map((next) => next.trim()).join(' ')
-    // A note is drawn by Markdown only beside what refers to it, so it stays text.
-    const spans = isText ? (parseSpans(text) ?? (FOOTNOTE.test(text) ? [{ text }] : undefined)) : undefined
+    // A note, or an address, is drawn by Markdown only beside what refers to it, so it stays text.
+    const isNote = FOOTNOTE.test(text) || LINK_ADDRESS.test(line)
+    const spans = isText ? (parseSpans(text) ?? (isNote ? [{ text }] : undefined)) : undefined
     if (spans) blocks.push({ kind: 'text', spans })
     else keep(from, index)
   }
@@ -422,19 +470,43 @@ function saysNone(block: Block): boolean {
 
 /** The first line of a capability's item: its name as code, and what follows it. */
 const CAPABILITY = /^(?:\*\*)?`([^`]+)`(?:(:?)\*\*)?[ \t]*(.*)$/
+/** The same for a name in bold or without marks, which has to be written as names are, such as `user-auth`. */
+const PLAIN_CAPABILITY = /^(\*\*)?([a-z][a-z\d]*(?:[-/][a-z\d]+)*)(?:(:?)(\*\*))?(?=[\s:–—(]|$)[ \t]*(.*)$/
+/** Words that start a remark, and are no name without marks. */
+const REMARK = /^(?:none|notes?|todo|tbd|n\/a)$/
+
+/** A capability's name in the first line of its item, the colon in its bold text, if any, and what follows it. */
+function nameIn(line: string): { name: string; colon: string; rest: string } | undefined {
+  const [, name, colon = '', rest = ''] = line.match(CAPABILITY) ?? []
+  if (name !== undefined) return { name: name.trim(), colon, rest }
+  const [, opens, plain, inside = '', closes, after = ''] = line.match(PLAIN_CAPABILITY) ?? []
+  if (plain === undefined || opens !== closes || REMARK.test(plain)) return undefined
+  return { name: plain, colon: inside, rest: after }
+}
 
 /** A capability from its item's lines, or `undefined` for an item of another form. */
 function parseCapability(lines: RawItem, change: Capability['change']): Capability | undefined {
-  const match = lines[0]?.match(CAPABILITY)
-  if (!match) return undefined
-  const [, name, colon, rest] = match as unknown as [string, string, string | undefined, string]
+  const found = nameIn(lines[0] ?? '')
+  if (!found) return undefined
+  const { name, colon, rest } = found
   const said = rest.match(/^(?:[:–—]|-(?=\s|$))[ \t]*(.*)$/)
-  // Without a sign after the name, the item is a sentence that starts with some code.
+  // Without a sign after the name, the item is a sentence that starts with it.
   if (!said && !colon && rest !== '' && !rest.startsWith('(')) return undefined
-  return { name: name.trim(), change, about: parseBlocks([said?.[1] ?? rest, ...lines.slice(1)]) }
+  return { name, change, about: parseBlocks([said?.[1] ?? rest, ...lines.slice(1)]) }
 }
 
-/** The "Capabilities" section: its capabilities, and whatever else it says but for "None" alone. */
+/** Whether what is left under a kind's heading only says why there is none of it, as in "None. No requirement changes." */
+function saysWhyNone([first, ...others]: readonly Block[]): boolean {
+  if (first === undefined || [first, ...others].some((block) => block.kind === 'list' || 'items' in block)) return false
+  const text = first.kind === 'markdown' ? first.content : first.kind === 'list' ? '' : textOf(first.spans)
+  return /^[_*(]*none\b/i.test(text)
+}
+
+/**
+ * The "Capabilities" section: its capabilities, and whatever else it says but for "None" alone. What is left under the
+ * heading of a kind keeps that heading, as nothing else would tell a new capability there from a modified one, but for
+ * the reason why there is none.
+ */
 function parseCapabilities(lines: readonly string[]): { blocks: Block[]; capabilities: Capability[] } {
   const { before, parts } = splitAt(lines, 3)
   const blocks = parseBlocks(before)
@@ -466,14 +538,16 @@ function parseCapabilities(lines: readonly string[]): { blocks: Block[]; capabil
       }
       index = end
     }
-    blocks.push(...parseBlocks(rest).filter((block) => !saysNone(block)))
+    const left = parseBlocks(rest).filter((block) => !saysNone(block))
+    if (left.length > 0 && !saysWhyNone(left)) blocks.push(...parseBlocks([part.heading]))
+    blocks.push(...left)
   }
   return { blocks, capabilities }
 }
 
 /** Parses the text of a `proposal.md` (see this file's header). */
 export function parseProposal(text: string): Proposal {
-  const lines = withAddresses(withoutComments(text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')))
+  const { lines, whole } = withAddresses(withoutComments(text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')))
   const { before, parts } = splitAt(lines, 2)
   // The first `#` heading is the file's title.
   const isFenced = fenceTracker()
@@ -483,6 +557,6 @@ export function parseProposal(text: string): Proposal {
     if (name.trim().toLowerCase() === 'capabilities') return { title: name, ...parseCapabilities(body) }
     return { title: name, blocks: parseBlocks(body) }
   })
-  const whole = [...before, ...parts.flatMap(({ heading, lines: body }) => [heading, ...body])]
-  return { intro: parseBlocks(before), sections, text: whole.join('\n').trim() }
+  const shown = [...before, ...parts.flatMap(({ heading, lines: body }) => [heading, ...body])]
+  return { intro: parseBlocks(before), sections, text: shown.join('\n').trim(), whole }
 }

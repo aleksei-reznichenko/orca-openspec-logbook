@@ -62,23 +62,24 @@ function partNodes({ intro, sections }: Proposal): number {
   )
 }
 
-/** Whether a proposal has so many parts that Orca's Markdown draws it whole (see `mostNodes`). */
-const isDrawnWhole = (proposal: Proposal) => partNodes(proposal) > mostNodes
+/** Whether Orca's Markdown draws a proposal whole: it has too many parts (see `mostNodes`), or its text says so. */
+const isDrawnWhole = (proposal: Proposal) => proposal.whole || partNodes(proposal) > mostNodes
 
 /**
  * What a change's Proposal view draws at most under its Artifacts row (see `countThatFit` and `proposalView`): its
  * proposal, in parts or whole, or a line in its place, 5, and the button at the end of that row with its divider, 2,
  * where it has one (see `openProposalButton`). Until its proposal is read, the most that one may take, so an answer
- * landing after a press can't take the layout past what Orca accepts. The line for a file that can't be opened isn't
- * counted: it shows for one change at a time, in the room left over.
+ * landing after a press can't take the layout past what Orca accepts. The line about a later read that failed, 5, is
+ * counted whether or not it shows, as it can show for every change at once. The one for a file that can't be opened
+ * isn't: it shows for one change at a time, in the room left over.
  */
 export function proposalViewNodes(change: Change): number {
   const answer = proposalOf(changeKey(change))?.answer
-  if (!answer) return 2 + mostNodes
-  if (answer.kind === 'too-long') return 2 + 5
-  if (answer.kind !== 'proposal') return 5
+  if (!answer) return 5 + 2 + mostNodes
+  if (answer.kind === 'too-long') return 5 + 2 + 5
+  if (answer.kind !== 'proposal') return 5 + 5
   const { proposal } = answer
-  return 2 + (isDrawnWhole(proposal) ? 4 + lengthNodes(proposal.text.length) : partNodes(proposal))
+  return 5 + 2 + (isDrawnWhole(proposal) ? 4 + lengthNodes(proposal.text.length) : partNodes(proposal))
 }
 
 /**
@@ -205,8 +206,9 @@ function capabilityRows(key: string, { name, change, about }: Capability, inset:
  * parts, drawn by Orca's Markdown (see `mostNodes`).
  *
  * In its place a muted line, where a section's title would start, says that the proposal is being read, why it
- * can't be, that it is too long to show (see `longestProposal`) or that there is none yet. A read that fails later
- * leaves the proposal that shows. Over all of it, such a line says why the last press couldn't open the file.
+ * can't be, that it is too long to show (see `longestProposal`) or that there is none yet. Over all of it, such a line
+ * says why the last press couldn't open the file, and one why a later read failed, while what an earlier one found
+ * still shows.
  *
  * Drawing it notes that it shows, so its proposal is read and kept current (see `refreshProposals`). With `closed`,
  * whoever draws it adds a divider after it, so the last section leaves out its own.
@@ -217,7 +219,8 @@ function capabilityRows(key: string, { name, change, about }: Capability, inset:
  * `<id>-capability-<change>:<n>:<i>` for its ith capability and the text about it (see `prose`);
  * `<id>-proposal-intro-<change>` for the text before the sections, by block; `<id>-proposal-whole-<change>` for a
  * proposal drawn whole; `<id>-view-<change>` for the line in its place, `<id>-proposal-none-<change>:<n>` for
- * "None.", and `<id>-proposal-open-error-<change>` for the line about the file.
+ * "None.", `<id>-proposal-open-error-<change>` for the line about the file, and `<id>-proposal-error-<change>` for the
+ * one about a later read.
  */
 export function proposalView({
   id,
@@ -237,13 +240,17 @@ export function proposalView({
   const sectionInset = childInset(labelStart, 'chevron')
   const lineInset = sectionInset + slot
   const openError = openErrorOf(key)
-  const above =
-    openError === ''
+  const known = proposalOf(key)
+  const above = [
+    ...(openError === ''
       ? []
-      : [mutedLine(`${id}-proposal-open-error-${key}`, lineInset, `Couldn't open the proposal: ${openError}`)]
+      : [mutedLine(`${id}-proposal-open-error-${key}`, lineInset, `Couldn't open the proposal: ${openError}`)]),
+    ...(known?.answer && known.error !== ''
+      ? [mutedLine(`${id}-proposal-error-${key}`, lineInset, `Couldn't read the proposal again: ${known.error}`)]
+      : []),
+  ]
   const line = (text: string) => [...above, mutedLine(`${id}-view-${key}`, lineInset, text)]
 
-  const known = proposalOf(key)
   if (!known?.answer) return line(known?.error ? `Couldn't read the proposal: ${known.error}` : 'Reading the proposal…')
   if (known.answer.kind === 'too-long') return line('The proposal is too long to show here.')
   if (known.answer.kind !== 'proposal') return line('No proposal yet.')

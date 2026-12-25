@@ -362,6 +362,10 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('openspec.openProposal', async (input): Promise<{ opened: true }> => {
     const key = keyInput('openspec.openProposal', input)
     const { workspaceId, found: worktree } = await findWorktree('openspec.openProposal')
+    // The person pressed the button of the worktree they saw: the same key may name another change in this one.
+    const { workspaceId: shown } = input as { workspaceId?: unknown }
+    if (shown !== undefined && shown !== workspaceId)
+      throw Object.assign(new Error('Orca no longer shows this worktree'), { code: 'not_found' })
     const path = typeof worktree === 'string' ? findProposal(`${worktree}/openspec/changes`, key) : undefined
     if (typeof worktree !== 'string' || workspaceId === null || path === undefined)
       throw Object.assign(new Error('the change has no proposal.md'), { code: 'not_found' })

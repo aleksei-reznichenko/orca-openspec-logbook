@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { assert, test } from 'orca/testing'
 import type { Block, ListItem, Span } from './proposal'
 import { parseProposal } from './proposal'
+import { longestProposal } from './protocol'
 
 /** Spans in short: bold text in `<b>`, code in `<c>`. */
 function shortSpans(spans: readonly Span[]): string {
@@ -59,10 +60,11 @@ test('keeps what comes before the first section, or all of a proposal without on
     ],
     sections: [],
     text: 'First.\n\nSecond.',
+    whole: false,
   })
   const { intro, sections } = parseProposal('Before.\n\n# Title\n\nAfter.\n\n## Why\n\nA reason.\n')
   assert.deepEqual([intro.map(short), sections.length], [['text: Before.', 'text: After.'], 1])
-  assert.deepEqual(parseProposal(''), { intro: [], sections: [], text: '' })
+  assert.deepEqual(parseProposal(''), { intro: [], sections: [], text: '', whole: false })
 })
 
 test('gives the whole text too, without its title and its comments', () => {
@@ -94,6 +96,37 @@ test("leaves HTML comments out, over several lines too, and keeps an empty secti
   assert.deepEqual(blocksOf('One <!-- a\nb --> two.'), ['text: One  two.'])
   // In inline code, or never closed, it is text.
   assert.deepEqual(blocksOf('The `<!-- x -->` of a <!-- file.'), ['text: The <c><!-- x --></c> of a <!-- file.'])
+  // One that starts a list's item goes on over blank lines too.
+  assert.deepEqual(blocksOf('- a\n- <!-- b\n\n  c -->\n- d'), [{ list: ['a', '', 'd'] }])
+})
+
+test("ends a comment that starts inside a paragraph with the paragraph, so a sentence's sign takes nothing else away", () => {
+  const arrow = '\n\n## Impact\n\nA --> B\n'
+  const impact = ['Impact', 'text: A --> B']
+  assert.deepEqual(sectionsOf(`## A\n\nEach <!-- marker${arrow}`), [['A', 'text: Each <!-- marker'], impact])
+  const diagram = '```mermaid\nA --> B\n```'
+  assert.deepEqual(sectionsOf(`## A\n\nEach <!-- marker\n\n${diagram}\n`), [
+    ['A', 'text: Each <!-- marker', { markdown: diagram }],
+  ])
+  for (const next of ['### More', '- An item', '    - A nested one', '> A quote', diagram]) {
+    const [first] = blocksOf(`Each <!-- marker\n${next}\n\nA --> B`)
+    assert.notEqual(first, undefined, next)
+    assert.ok(JSON.stringify(blocksOf(`Each <!-- marker\n${next}\n\nA --> B`)).includes('A --> B'), next)
+    assert.ok(JSON.stringify(first).includes('Each <!-- marker'), next)
+  }
+  // An escaped sign starts none, and neither does one in inline code that spans two lines.
+  assert.deepEqual(sectionsOf(`## A\n\nEach \\<!-- marker --> too${arrow}`), [
+    ['A', { markdown: 'Each \\<!-- marker --> too' }],
+    impact,
+  ])
+  assert.deepEqual(blocksOf('Some `code\n<b <!-- c` and --> d.'), ['text: Some <c>code <b <!-- c</c> and --> d.'])
+})
+
+test('reads a text full of the signs of comments and code at once', () => {
+  const start = performance.now()
+  for (const sign of ['<!-- ', '<!--\n', 'a <!-- b\n', '<!-- --> ', '`<!--', '`` ` ', '[a]: b\n', '[a][b] '])
+    parseProposal(`## A\n\n${sign.repeat(65_536 / sign.length)}`)
+  assert.ok(performance.now() - start < 5000, `${performance.now() - start} ms`)
 })
 
 test("gives a section's title without marks, and takes no other line for one", () => {
@@ -248,6 +281,46 @@ test('gives links that name their address the address, and keeps a note as text'
   ])
 })
 
+test("takes a line for a link's address only where it is one and a link names it", () => {
+  // Labels in brackets, which are text.
+  for (const label of [
+    '[BREAKING]: The old API goes away in this release.',
+    '[BREAKING]: removed.',
+    '[Note]: see docs/api.md first',
+    '[docs]: https://example.com is where they are',
+  ])
+    assert.ok(JSON.stringify(blocksOf(label)).includes(label), label)
+  assert.deepEqual(blocksOf('[BREAKING]: The old API goes away.'), ['text: [BREAKING]: The old API goes away.'])
+  assert.deepEqual(blocksOf('A [breaking] change.\n\n[BREAKING]: Removed.'), [
+    'text: A [breaking] change.',
+    'text: [BREAKING]: Removed.',
+  ])
+  // An address that no link names shows as it is written, as Markdown would leave it out.
+  assert.deepEqual(blocksOf('One.\n\n[docs]: https://example.com'), ['text: One.', 'text: [docs]: https://example.com'])
+  for (const address of ['docs/api.md', './api', '#top', '<docs/my api.md>', "https://x.y 'A title'", 'x.md (A title)'])
+    assert.deepEqual(blocksOf(`See [it].\n\n[it]: ${address}`), [{ markdown: `See [it](${address}).` }], address)
+})
+
+// panel-data, "Length of a proposal"
+test('says that a proposal is to be drawn whole where its addresses, each put in place, make it too long', () => {
+  const linking = (address: string) => {
+    const items = Array.from({ length: 900 }, (_, n) => `- see [item ${n}][x]`).join('\n')
+    return `## Why\n\n${items}\n\n[x]: ${address}`
+  }
+  const long = linking(`https://example.com/${'a'.repeat(180)}`)
+  assert.ok(long.length < longestProposal / 3)
+  const { whole, text } = parseProposal(long)
+  // As it is written, the address at its end, which one Markdown finds by itself.
+  assert.deepEqual([whole, text], [true, long])
+  const short = parseProposal(linking('https://x.y'))
+  assert.equal(short.whole, false)
+  assert.ok(short.text.includes('- see [item 899](https://x.y)') && !short.text.includes('[x]:'))
+  // A very long address isn't put in place thousands of times first.
+  const start = performance.now()
+  assert.equal(parseProposal(`${'[a][x] '.repeat(4000)}\n\n[x]: https://${'a'.repeat(30_000)}`).whole, true)
+  assert.ok(performance.now() - start < 1000)
+})
+
 // change-list, "Capabilities in a proposal"
 
 /** The capabilities and the other blocks of a "Capabilities" section that holds `text`, in short. */
@@ -285,7 +358,44 @@ test('reads a name in bold, or before a dash or a bracket, and leaves other item
       ['d', 'new', 'text: four'],
       ['e', 'new', 'text: (five)'],
     ],
-    blocks: [{ list: [['<c>f</c> and <c>g</c>: not one', { list: ['under it'] }], 'Plain: neither'] }],
+    blocks: [
+      'heading: New Capabilities',
+      { list: [['<c>f</c> and <c>g</c>: not one', { list: ['under it'] }], 'Plain: neither'] },
+    ],
+  })
+})
+
+test('reads a name without marks, or in bold, where it is written as names are', () => {
+  const text =
+    '### New Capabilities\n- user-auth: people sign in\n- **billing**: invoices\n- **ui/about:** a page\n- sessions\n- chats - open ones\n\n### Modified Capabilities\n- api2 (all of it)'
+  assert.deepEqual(capabilitiesOf(text), {
+    capabilities: [
+      ['user-auth', 'new', 'text: people sign in'],
+      ['billing', 'new', 'text: invoices'],
+      ['ui/about', 'new', 'text: a page'],
+      ['sessions', 'new'],
+      ['chats', 'new', 'text: open ones'],
+      ['api2', 'modified', 'text: (all of it)'],
+    ],
+    blocks: [],
+  })
+  // Not a name: a sentence, a remark, bold text left open.
+  for (const other of ['people sign in: yes', 'note: later', 'none: no change', '**auth: people', 'Billing: invoices'])
+    assert.deepEqual(capabilitiesOf(`### New Capabilities\n- ${other}`).capabilities, [], other)
+})
+
+test('keeps the heading over what is left under it, so its kind shows', () => {
+  const text =
+    '### New Capabilities\n1. `a`: one\n\n### Modified Capabilities\n- [b](specs/b/spec.md): two\n- `c`: three\n\nBoth change.'
+  assert.deepEqual(capabilitiesOf(text), {
+    capabilities: [['c', 'modified', 'text: three']],
+    blocks: [
+      'heading: New Capabilities',
+      { markdown: '1. `a`: one', items: 1 },
+      'heading: Modified Capabilities',
+      { markdown: '- [b](specs/b/spec.md): two', items: 1 },
+      'text: Both change.',
+    ],
   })
 })
 
@@ -304,6 +414,7 @@ test('keeps what else the section says, under other headings too', () => {
     capabilities: [],
     blocks: [
       'text: Before.',
+      'heading: New Capabilities',
       { markdown: '```\n- `x`: code\n```' },
       'heading: Removed <c>old</c> Capabilities',
       { list: ['<c>gone</c>: it goes'] },

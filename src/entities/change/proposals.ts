@@ -2,6 +2,7 @@ import { atom, plugin, read, set } from 'orca'
 import type { Change, ForWorkspace, Proposal, ProposalAnswer } from '../../shared/openspec'
 import { parseProposal } from '../../shared/openspec'
 import { changeKey } from './keys'
+import { focusedWorktree } from './memory'
 import { sampleProposals } from './sample-proposals'
 import { dataSource } from './source'
 import { isForAnotherWorktree, reasonOf } from './worktree'
@@ -24,14 +25,16 @@ export const proposalData = atom<Readonly<Record<string, ProposalRead>>>({})
 
 /**
  * The reads of each change's proposal, by its key: the number of the newest, as only its answer lands, whether it
- * runs, and what it was made for (see `versionOf`), `null` once something asks for the proposal to be read again.
- * Plain values, as nothing draws them.
+ * runs, what it was made for (see `versionOf`), `null` once something asks for the proposal to be read again, and
+ * whether it failed. Plain values, as nothing draws them.
  */
-const proposalReads = new Map<string, { number: number; running: boolean; readFor: string | null }>()
+const proposalReads = new Map<string, { number: number; running: boolean; readFor: string | null; failed: boolean }>()
 let newestProposalRead = 0
 
 /** The change, by its key, whose `proposal.md` the last press couldn't open, and why; null for none (see `openProposal`). */
 const openFailure = atom<{ key: string; reason: string } | null>(null)
+/** The number of the newest press on the button that opens a file: only its failure shows. */
+let newestOpen = 0
 
 /**
  * Names the state of a change's folder that its proposal was read in: its last-modified time, which any file of it
@@ -49,12 +52,13 @@ function isSameRead(a: ProposalRead | undefined, b: ProposalRead): boolean {
 
 /**
  * Reads the proposal of the change keyed `key` through the worker into `proposalData`. Only the newest answer for
- * the change lands. A read that fails keeps the proposal an earlier one found, with its message. An answer for a
+ * the change lands. A read that fails keeps the proposal an earlier one found, with its message, until a later one
+ * works (see `retryProposals`). An answer for a
  * workspace other than the one the panel follows (see `isForAnotherWorktree`) changes nothing that shows, and has
  * the proposal read again, as the focus event that forgets them all may not come. It never rejects.
  */
 async function readProposal(key: string, version: string): Promise<void> {
-  const run = { number: ++newestProposalRead, running: true, readFor: version as string | null }
+  const run = { number: ++newestProposalRead, running: true, readFor: version as string | null, failed: false }
   proposalReads.set(key, run)
   let found: ProposalRead
   try {
@@ -69,6 +73,7 @@ async function readProposal(key: string, version: string): Promise<void> {
       error: '',
     }
   } catch (error) {
+    run.failed = true
     found = { answer: read(proposalData)[key]?.answer, error: reasonOf(error) }
   }
   run.running = false
@@ -116,25 +121,39 @@ export function staleProposals(): void {
   for (const known of proposalReads.values()) known.readFor = null
 }
 
+/**
+ * Asks for each proposal whose last read failed to be read again while its view shows: the change says nothing new by
+ * itself once the reason is gone, such as a worker that was restarting. `setup` calls it after each reload.
+ */
+export function retryProposals(): void {
+  for (const known of proposalReads.values()) if (known.failed) known.readFor = null
+}
+
 /** Drops the reads still running, and what the earlier ones were made for (see `dropReads`). */
 export function dropProposalReads(): void {
   proposalReads.clear()
 }
 
-/** Forgets the proposals read, and drops the reads still running, as the panel turns to another worktree. */
+/**
+ * Forgets the proposals read, and drops the reads still running, as the panel turns to another worktree or to the
+ * sample changes. A press that still opens a file no longer counts either: a change there may have the same key.
+ */
 export function forgetProposals(): void {
   dropProposalReads()
   set(proposalData, {})
+  newestOpen += 1
   set(openFailure, null)
 }
 
 /**
  * Has what was read of the proposal of the change keyed `from` show for the one keyed `to`, the same change, moved
- * to the archive or back (see `followChange`). The next heartbeat reads it from its new folder.
+ * to the archive or back (see `followChange`). The next heartbeat reads it from its new folder, also where the change
+ * keyed `to` was read before: what shows is no longer what that read found.
  */
 export function moveProposal(from: string, to: string): void {
   const { [from]: found, ...others } = read(proposalData)
   proposalReads.delete(from)
+  proposalReads.delete(to)
   if (found) set(proposalData, { ...others, [to]: found })
 }
 
@@ -148,18 +167,17 @@ export function proposalOf(key: string): ProposalRead | undefined {
   return { answer: sample ? { kind: 'proposal', ...sample } : { kind: 'no-proposal' }, error: '' }
 }
 
-/** The number of the newest press: only its failure shows. */
-let newestOpen = 0
-
 /**
- * Opens the `proposal.md` of the change keyed `key` in an editor tab of Orca, on the person's press. Why it couldn't
+ * Opens the `proposal.md` of the change keyed `key` in an editor tab of Orca, on the person's press. The worker is told
+ * which worktree the panel shows, as Orca may focus another before it looks. Why it couldn't
  * shows in the change's Proposal view (see `openErrorOf`) until the next press, or until that view is left.
  */
 export async function openProposal(key: string): Promise<void> {
   const number = ++newestOpen
   if (read(openFailure)) set(openFailure, null)
   try {
-    await plugin.request('openspec.openProposal', { key })
+    const workspaceId = read(focusedWorktree)?.id
+    await plugin.request('openspec.openProposal', { key, ...(workspaceId === undefined ? {} : { workspaceId }) })
   } catch (error) {
     if (number === newestOpen) set(openFailure, { key, reason: reasonOf(error) })
   }

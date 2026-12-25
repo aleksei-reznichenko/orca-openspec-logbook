@@ -39,6 +39,11 @@ The panel SHALL show a proposal of up to 65,536 characters. For a longer one it 
 - **THEN** "The proposal is too long to show here." shows under the Artifacts row, whose button opens the file
 - **AND** the panel goes on updating
 
+#### Scenario: Many links to one long address
+- **GIVEN** a proposal of 20,000 characters whose 900 links name one address of 200 characters
+- **WHEN** its Proposal view shows
+- **THEN** all of its text shows, as Orca draws Markdown
+
 ### Requirement: Sample changes' proposals
 Every sample change whose proposal is done, active or archived, SHALL have a proposal of its own, which shows without reading the worktree.
 

@@ -208,9 +208,10 @@ declare module 'orca' {
     'openspec.proposal': { input: { key: string }; output: ProposalAnswer & ForWorkspace }
     /**
      * Opens the `proposal.md` of a change, by the same key, in an editor tab of Orca, on the person's press. It
-     * fails, with a reason to show, when there is no such file or Orca can't open it.
+     * fails, with a reason to show, when there is no such file or Orca can't open it, and when Orca has focused
+     * another workspace than `workspaceId`, the one the panel shows, where it knows that one's id.
      */
-    'openspec.openProposal': { input: { key: string }; output: { opened: true } }
+    'openspec.openProposal': { input: { key: string; workspaceId?: string }; output: { opened: true } }
     /**
      * Reads the worktree's chats, open and closed, from Orca, each with the changes it worked on. A request of
      * its own, so the changes never wait for Orca's lists, or fail with them.

@@ -62,6 +62,7 @@ export {
   proposalData,
   proposalOf,
   refreshProposals,
+  retryProposals,
   staleProposals,
 } from './proposals'
 export { sampleProposals } from './sample-proposals'

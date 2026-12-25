@@ -58,6 +58,8 @@ type Worktree = {
   proposals: Record<string, Found>
   /** What Orca says when it can't open a file. */
   refuses?: string
+  /** What opening a file waits for, and fails with. */
+  opens?: () => Promise<unknown>
   /** The workspace that the answers about proposals name (see `ForWorkspace`). */
   readFor?: string
 }
@@ -77,7 +79,8 @@ async function mountOn(
         const answer: ProposalAnswer = typeof given === 'string' ? { kind: 'proposal', text: given } : given
         return worktree.readFor === undefined ? answer : { ...answer, workspaceId: worktree.readFor }
       },
-      'openspec.openProposal': () => {
+      'openspec.openProposal': async () => {
+        await worktree.opens?.()
         if (worktree.refuses !== undefined) throw hostError('action_failed', worktree.refuses)
         return { opened: true }
       },
@@ -131,7 +134,7 @@ const words = (node: TreeSnapshot | string): string => {
 /** Every row under the Artifacts row of the change keyed `key`, in order, in words: its sections and their text. */
 const rowsUnder = (view: TestPanel, key: string, id = 'changes') => {
   const row = new RegExp(
-    `^${id}-(section|section-text|capability|view|proposal-intro|proposal-none|proposal-whole|proposal-open-error)-${key}(:|$)`
+    `^${id}-(section|section-text|capability|view|proposal-intro|proposal-none|proposal-whole|proposal-open-error|proposal-error)-${key}(:|$)`
   )
   return nodes(view)
     .filter((node) => row.test(node.key ?? ''))
@@ -550,7 +553,45 @@ test('says why a read failed, or keeps what an earlier read found, and reads aga
     assert.equal(rowsUnder(view, 'first')[0], 'Why')
     worktree.proposals.first = fails
     await refresh()
-    assert.deepEqual([rowsUnder(view, 'first')[0], proposalRequests(host).length], ['Why', 3])
+    const again = `Couldn't read the proposal again: ${denied}`
+    assert.deepEqual([rowsUnder(view, 'first').slice(0, 2), proposalRequests(host).length], [[again, 'Why'], 3])
+    assert.ok(isMuted(view, again))
+    assert.equal(startOf(view, 'changes-proposal-error-first'), startOf(view, 'changes-section-chevron-first:1') + 24)
+  })
+})
+
+test('reads a proposal again by itself after a read that failed, once in each reload, drawing nothing for the same reason', async () => {
+  await withProposals(async (beat) => {
+    const { view, host, worktree, draws } = await mountShown(spec, beat)
+    // "Working again": the one read made for an agent's edit fails, as while the worker restarts.
+    worktree.proposals.first = () => {
+      throw hostError('worker_unavailable', 'the worker is restarting')
+    }
+    worktree.changes = [{ ...worktree.changes[0], lastModified: '2027-01-01T00:00:00.000Z' } as Change]
+    await nextRead(view, beat)
+    assert.match(rowsUnder(view, 'first')[0] ?? '', /^Couldn't read the proposal again: /)
+    // It goes on failing: asked for on the beat after each reload alone, and nothing is drawn for the same reason.
+    const asked = proposalRequests(host).length
+    let onTheirBeat = 0
+    for (let i = 0; i < 20; i++) {
+      const before = proposalRequests(host).length
+      const reloads = changeRequests(host).length
+      draws()
+      beat()
+      await landed(view)
+      if (proposalRequests(host).length === before) continue
+      onTheirBeat += 1
+      assert.deepEqual([proposalRequests(host).length, changeRequests(host).length, draws()], [before + 1, reloads, 0])
+    }
+    assert.ok(onTheirBeat >= 3 && onTheirBeat <= 4, `${onTheirBeat} requests in 20 beats`)
+    assert.equal(proposalRequests(host).length, asked + onTheirBeat)
+    worktree.proposals.first = '## Edited\n\nText.\n'
+    await nextRead(view, beat)
+    assert.deepEqual(rowsUnder(view, 'first'), ['Edited', 'Text.'])
+    // "Nothing new": with a read that worked, none is made again.
+    const settled = proposalRequests(host).length
+    await nextRead(view, beat)
+    assert.equal(proposalRequests(host).length, settled)
   })
 })
 
@@ -631,6 +672,12 @@ test("ends the Artifacts row with a button that opens the change's proposal, and
     const before = rowsUnder(view, 'first')
     await view.press({ testId: 'changes-open-proposal-first' })
     assert.deepEqual([proposalRequests(host, { open: true }), rowsUnder(view, 'first')], [['first'], before])
+    // It names the worktree that shows, for the worker to refuse another (see "Another worktree focused meanwhile").
+    const requests = host.callsOf('plugin.request') as { name: string; input?: unknown }[]
+    assert.deepEqual(requests.find(({ name }) => name === 'openspec.openProposal')?.input, {
+      key: 'first',
+      workspaceId: 'workspace-main',
+    })
     // "Another artifact".
     await view.press({ testId: 'changes-artifact-choice-first:design' })
     assert.deepEqual(stripEnd(view, 'changes-artifact-row-first'), [33, false, []])
@@ -691,6 +738,53 @@ test("says under the Artifacts row why a file couldn't be opened, until the next
     await landed(view)
     await view.press({ testId: 'changes-artifact-choice-first:proposal' })
     assert.equal(rowsUnder(view, 'first')[0], 'Why')
+  })
+})
+
+test('shows no failure of a press made in another worktree', async () => {
+  await withProposals(async (beat) => {
+    const { view, worktree } = await mountShown(spec, beat)
+    // Both worktrees have a change "first" on its Proposal view.
+    await view.emit('workspace.changed', focus('workspace-other'))
+    await showProposal(view, 'first', beat)
+    await view.emit('workspace.changed', focus('workspace-main'))
+    beat()
+    await landed(view)
+    /** Presses the button, and gives what fails the press. An act awaited meanwhile would wait for that. */
+    const press = async () => {
+      const later = deferred<unknown>()
+      worktree.opens = () => later.promise
+      const pressed = view.press({ testId: 'changes-open-proposal-first' })
+      await drawn()
+      return async () => {
+        later.reject(hostError('action_failed', 'no window'))
+        await pressed
+        await landed(view)
+      }
+    }
+    const failInMain = await press()
+    const focused = view.emit('workspace.changed', focus('workspace-other'))
+    await drawn()
+    beat()
+    await drawn()
+    await failInMain()
+    await focused
+    assert.equal(rowsUnder(view, 'first')[0], 'Why')
+    // One made here still shows.
+    const failHere = await press()
+    await failHere()
+    assert.equal(rowsUnder(view, 'first')[0], "Couldn't open the proposal: no window")
+  })
+})
+
+test('draws a proposal whole whose links would each take a long address, as it is written', async () => {
+  await withProposals(async (beat) => {
+    // Few enough items to be drawn in parts, were it not for the addresses: 80,000 characters.
+    const items = Array.from({ length: 40 }, (_, n) => `- see [item ${n}][x]`).join('\n')
+    const written = `## Why\n\n${items}\n\n[x]: https://example.com/${'a'.repeat(1980)}`
+    const { view } = await mountShown(written, beat)
+    // `withProposals` checks that Orca warned of nothing, as it does for a text over what its Markdown takes.
+    assert.deepEqual(rowsUnder(view, 'first'), [`<md>${written}</md>`])
   })
 })
 

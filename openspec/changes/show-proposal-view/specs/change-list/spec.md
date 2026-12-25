@@ -79,6 +79,24 @@ A proposal's paragraphs and bulleted lists, nested ones too, SHALL show whole, i
 - **WHEN** its section shows
 - **THEN** all of the item shows, on several lines that start under its first word, and nothing is cut or reaches past the panel's edge
 
+### Requirement: Signs in a proposal that look like Markdown's
+A proposal's words SHALL show even where a line of it looks like something that Markdown hides. An HTML comment that starts inside a paragraph SHALL end in that paragraph, or else show as text; only one that starts a block MAY go on over blank lines. A line such as `[label]: text` SHALL be taken for a link's address, and left out, only where it is an address that a link of the proposal names.
+
+#### Scenario: A label in brackets
+- **GIVEN** a "Why" section with the paragraph "[BREAKING]: The old API goes away in this release."
+- **WHEN** its section shows
+- **THEN** the whole paragraph shows, "[BREAKING]:" too
+
+#### Scenario: A comment's sign in a sentence
+- **GIVEN** a paragraph that says "Each <!-- marker", and an arrow, "A --> B", in a later section
+- **WHEN** the Proposal view shows
+- **THEN** both show as they are written, and so do the sections between them
+
+#### Scenario: A comment over several paragraphs
+- **GIVEN** a line that starts with `<!--`, two paragraphs after it, and a line that ends with `-->`
+- **WHEN** the section shows
+- **THEN** nothing of the comment shows
+
 ### Requirement: Breaking changes in a proposal
 A bold "BREAKING" in a proposal's text, alone or with more words in the same bold text, SHALL show in the danger color.
 
@@ -107,7 +125,7 @@ A paragraph or list that holds anything besides text, bold text, inline code and
 - **THEN** it shows in the size of the panel's other rows, with those signs as they are written
 
 ### Requirement: Capabilities in a proposal
-The "Capabilities" section SHALL show a row for each capability that the proposal lists under "New Capabilities" or "Modified Capabilities", in the file's order: a bullet as a list's items have, its name, shortened with an ellipsis where it doesn't fit, and at the row's end a badge, "New" or "Modified". What the proposal says of the capability, its nested items too, SHALL show whole under the name, as the proposal's other text does. The two headings SHALL not show.
+The "Capabilities" section SHALL show a row for each capability that the proposal lists under "New Capabilities" or "Modified Capabilities", in the file's order: a bullet as a list's items have, its name, shortened with an ellipsis where it doesn't fit, and at the row's end a badge, "New" or "Modified". What the proposal says of the capability, its nested items too, SHALL show whole under the name, as the proposal's other text does. The two headings SHALL not show over the rows.
 
 #### Scenario: New and modified
 - **GIVEN** a proposal that lists `sessions` under "New Capabilities" as "the footer that lists the sessions", and `change-list` under "Modified Capabilities" as "a new requirement for the goal"
@@ -125,8 +143,21 @@ The "Capabilities" section SHALL show a row for each capability that the proposa
 - **WHEN** its row shows
 - **THEN** the name ends in an ellipsis, and the badge keeps its full width
 
+### Requirement: Capabilities written another way
+An item under "New Capabilities" or "Modified Capabilities" SHALL show as a capability's row where it starts with a name, as code, in bold or without marks, then a colon, a dash, a bracket or nothing. Without code, the name has to be in lower-case words joined by hyphens or slashes, such as "user-auth". Whatever else is under one of the two headings SHALL show after the rows, as other text does, with that heading over it.
+
+#### Scenario: Names without marks
+- **GIVEN** a proposal that lists "user-auth: people sign in" under "New Capabilities", and "billing: invoices need a signed-in person" under "Modified Capabilities"
+- **WHEN** its "Capabilities" section shows
+- **THEN** a row "user-auth" with the badge "New" and a row "billing" with the badge "Modified" show
+
+#### Scenario: Two capabilities in one item
+- **GIVEN** a proposal that lists "`sessions` and `change-list`: a new mark" under "Modified Capabilities"
+- **WHEN** its "Capabilities" section shows
+- **THEN** the item shows as a list's item does, under the heading "Modified Capabilities"
+
 ### Requirement: Kinds of capability a proposal has none of
-A "New Capabilities" or "Modified Capabilities" heading with "None" alone under it, or nothing, SHALL show nothing while the other lists a capability. Any other text under either heading, a reason after "None." too, SHALL show as the proposal's other text does. With no capability and no other text, the section SHALL show "None.", muted.
+A "New Capabilities" or "Modified Capabilities" heading with "None" alone under it, or nothing, SHALL show nothing while the other lists a capability. A reason after "None." SHALL show as the proposal's other text does, without the heading. With no capability and no other text, the section SHALL show "None.", muted.
 
 #### Scenario: No new capability
 - **GIVEN** a proposal with "None." under "New Capabilities" and one capability under "Modified Capabilities"
@@ -209,7 +240,7 @@ The sections of a proposal that the person collapsed or opened SHALL be remember
 - **THEN** its "Impact" is open
 
 ### Requirement: Reading a change's proposal
-A change's proposal SHALL be read only while its Proposal view shows: when it first shows, on Refresh, and again when a read finds that the change's last-modified time, or whether it has a proposal, changed. Until the first answer, the view SHALL show "Reading the proposal…", muted, under the Artifacts row. A read that fails SHALL show "Couldn't read the proposal: <reason>", muted, in its place, or keep the proposal of an earlier answer.
+A change's proposal SHALL be read only while its Proposal view shows: when it first shows, on Refresh, and again when a read finds that the change's last-modified time, or whether it has a proposal, changed. Until the first answer, the view SHALL show "Reading the proposal…", muted, under the Artifacts row.
 
 #### Scenario: Showing the view
 - **GIVEN** a change with a proposal, whose Proposal view never showed
@@ -226,15 +257,28 @@ A change's proposal SHALL be read only while its Proposal view shows: when it fi
 - **WHEN** further reads of the changes finish
 - **THEN** its proposal isn't read again
 
+#### Scenario: A hidden view
+- **GIVEN** a change's Proposal view showed, then the person chose Design
+- **WHEN** the change's `proposal.md` changes
+- **THEN** its proposal isn't read
+
+### Requirement: A proposal that can't be read
+A read of a proposal that fails SHALL show "Couldn't read the proposal: <reason>", muted, in its place, or, while the proposal of an earlier answer shows, "Couldn't read the proposal again: <reason>", muted, over it. While the view shows, the proposal SHALL be read again after each further read of the changes until a read works, which takes the line away.
+
 #### Scenario: A failed read
 - **GIVEN** a change whose `proposal.md` the person's account may not read
 - **WHEN** its Proposal view shows
 - **THEN** it shows "Couldn't read the proposal:" and the reason, muted
 
-#### Scenario: A hidden view
-- **GIVEN** a change's Proposal view showed, then the person chose Design
-- **WHEN** the change's `proposal.md` changes
-- **THEN** its proposal isn't read
+#### Scenario: An edit whose read fails
+- **GIVEN** a change's Proposal view shows
+- **WHEN** an agent edits the proposal, and the read for that edit fails
+- **THEN** the proposal of the earlier answer still shows, under "Couldn't read the proposal again:" and the reason
+
+#### Scenario: Working again
+- **GIVEN** "Couldn't read the proposal again:" shows over a proposal
+- **WHEN** the proposal can be read again
+- **THEN** within a few seconds the edited proposal shows, and the line goes, without a press on Refresh
 
 ### Requirement: A change without a proposal
 The Proposal view of a change that has no `proposal.md` yet SHALL show "No proposal yet.", muted, under the Artifacts row.
@@ -267,6 +311,11 @@ While a change's Proposal view shows a proposal, or a line that says why it can'
 - **GIVEN** the Proposal view of the archived change in the folder `2026-12-20-add-change-views` shows
 - **WHEN** the person presses "Open proposal.md"
 - **THEN** Orca shows `openspec/changes/archive/2026-12-20-add-change-views/proposal.md`
+
+#### Scenario: Another worktree focused meanwhile
+- **GIVEN** two worktrees that both have a change "add-data-worker", the first one's Proposal view showing
+- **WHEN** the person presses "Open proposal.md", and Orca focuses the second worktree before the file opens
+- **THEN** the second worktree's file isn't opened, and its Proposal view shows nothing about the press
 
 #### Scenario: Another artifact
 - **GIVEN** a change's Proposal view shows, its Artifacts row ending with the button

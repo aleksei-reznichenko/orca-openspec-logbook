@@ -3165,6 +3165,44 @@ test("keeps a followed change's Proposal view, its proposal and its collapsed se
   })
 })
 
+test("shows an archived change's own proposal once a page follows its change there, also where it was read before", async () => {
+  await withHeartbeats(async (beat) => {
+    const changes = versioned(activeOf(worker(6)))
+    const archive = versioned(archiveOf(archivedAs(worker(6))))
+    const { view } = await mountCountingOn('archived', {
+      'openspec.changes': changes.answer,
+      'openspec.archive': archive.answer,
+      'openspec.proposal': (input: unknown) => {
+        const { key } = input as { key: string }
+        return { kind: 'proposal', text: key === archivedKey ? '## Archived\n\nText.\n' : '## Active\n\nText.\n' }
+      },
+    })
+    await view.settled()
+    const title = (key: string) => view.find({ testId: `change-page-section-chevron-${key}:1` })?.label
+    await openPage(view, archivedKey)
+    await view.press({ testId: `change-page-artifact-${archivedKey}:artifacts` })
+    beat()
+    await view.settled()
+    assert.equal(title(archivedKey), 'Collapse Archived')
+    await view.press({ testId: 'change-page-back' })
+    await showTab(view, 'active')
+    await openPage(view, 'add-data-worker')
+    await view.press({ testId: 'change-page-artifact-add-data-worker:artifacts' })
+    beat()
+    await view.settled()
+    assert.equal(title('add-data-worker'), 'Collapse Active')
+    changes.give(activeOf())
+    beat(5)
+    await view.settled()
+    assert.equal(pageTitle(view), 'add-data-worker Archived')
+    beat()
+    await view.settled()
+    assert.equal(title(archivedKey), 'Collapse Archived')
+    assert.deepEqual(proposalRequests(view.host), [archivedKey, 'add-data-worker', archivedKey])
+    await done(view)
+  })
+})
+
 test('goes back from a page that followed its change to the Active tab as it was, and reads the archive only while the page shows', async () => {
   await withHeartbeats(async (beat) => {
     const { view, archive, move, next, asked } = await mountOnPage(beat)
