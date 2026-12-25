@@ -26,10 +26,12 @@ import {
   hasTaskTimes,
   isOpen,
   rowAmountText,
+  shownArtifact,
   shownView,
   stripViews,
   taskText,
 } from './details'
+import { proposalViewNodes } from './proposal-view'
 import { isFooterOpen, isPhaseOpen, tokenKindCount } from './spent-view'
 import type { ChangeListState } from './state'
 import { chooseDetails } from './state'
@@ -220,10 +222,11 @@ function sessionsNodes(): number {
  * that seems to do nothing. This adds up what each part of the list draws at most, and leaves 500 for
  * groups and tasks opened after that. It counts a change's row and the divider after its details,
  * drawn here (see `changeList`), and the details, drawn in details.tsx (see `changeDetails`): the
- * goal's line, the progress line and the space by it, the artifact strip with its groups button (`artifactStrip`,
- * `groupsToggle`), and the view the change shows, as `views` has it (see `shownView`): for Tasks, each
+ * goal's line, the progress line and the space by it, the artifact strip with its last button (`artifactStrip`,
+ * `groupsToggle` and the other views' own), and the view the change shows, as `views` has it (see `shownView`): for Tasks, each
  * group's row and each open group's tasks, for Spent, its tree, its phases open as `phaseChoices` has
- * them and its footer's branches as `footerChoices` does (see `spentViewNodes`), and for Artifacts, its Artifacts row and its one line; and the boxes and the line of the guide beside the details
+ * them and its footer's branches as `footerChoices` does (see `spentViewNodes`), and for Artifacts, its Artifacts row and the
+ * artifact shown in it, as `artifacts` has it: its proposal (see `proposalViewNodes`) or one line; and the boxes and the line of the guide beside the details
  * and beside each open group's tasks, drawn in tree.tsx (see `treeNode`); and the lines after the
  * first of each open task whose details show, as `taskDetails` has them, whose full text can run to
  * any number of lines (see `wrappedLines`); and the busy times at the end of the changes' rows, their
@@ -241,6 +244,7 @@ function countThatFit({
   footerChoices,
   taskDetails,
   views,
+  artifacts,
 }: {
   changes: readonly Change[]
   groupChoices: Readonly<Record<string, boolean>>
@@ -248,6 +252,7 @@ function countThatFit({
   footerChoices: Readonly<Record<string, boolean>>
   taskDetails: readonly string[]
   views: Readonly<Record<string, string>>
+  artifacts: Readonly<Record<string, string>>
 }): number {
   // The panel around the rows takes less than 100, and a change's own row 12 with its count, and 3 more
   // with a busy time to show at the end, a box and a text, expanded or not.
@@ -272,18 +277,21 @@ function countThatFit({
     - monthDividerNodes * monthStarts(changes).size
   for (const [index, change] of changes.entries()) {
     // Only the Tasks view draws the groups; the Spent view its tree (see `spentViewNodes`), and the
-    // Artifacts view its row, 4 for its boxes and 7 for each entry, as the strip's (see `artifactsRow`),
-    // then 5 for its line, in a box with the indent before its text (see `mutedLine`).
+    // Artifacts view its row, 4 for its boxes, 7 for each entry, as the strip's (see `artifactsRow`), then its
+    // proposal, with the row's button (see `proposalViewNodes`), or 5 for another artifact's line, in a box with the indent before its text (see `mutedLine`).
     const view = shownView(change, views[changeKey(change)])
     const onTasks = view === 'tasks'
     if (view === 'spent') room -= spentViewNodes(change, phaseChoices, footerChoices)
-    else if (view === 'artifacts') room -= 4 + 7 * artifactViews(change).length + 5
+    else if (view === 'artifacts') {
+      const onProposal = shownArtifact(change, artifacts[changeKey(change)]) === 'proposal'
+      room -= 4 + 7 * artifactViews(change).length + (onProposal ? proposalViewNodes(change) : 5)
+    }
     const groups = onTasks ? shownGroups(change) : []
     const openGroups = groups.filter((group) => isOpen(groupChoices, change, group))
     const openTasks = openGroups.flatMap(({ tasks }) => tasks)
     // 7 for each of the strip's tabs (see `stripViews`: a change without artifacts has none), 15 for each
-    // group and 11 for each task, and 7 for the rest: the boxes around the tabs, and the open and groups
-    // buttons. Then 11 for the progress row with the
+    // group and 11 for each task, and 8 for the rest: the boxes around the tabs, the open and groups
+    // buttons, and the space over the view. Then 11 for the progress row with the
     // change's time and the space by it, which only a change with tasks shows; one without shows "No tasks
     // yet." on Tasks instead, 4. Then the guides, with the dividers that end them: the change's own, and
     // each open group's (see `openBranchNodes`).
@@ -291,7 +299,7 @@ function countThatFit({
     // and the middle's Text and words (see `archivedDayText` and `progressRow`).
     const middleNodes = change.archived && archivedDayText(change) !== undefined ? 5 : 0
     const progressNodes = change.totalTasks > 0 ? 11 + middleNodes : onTasks ? 4 : 0
-    room -= 7 + progressNodes + 7 * stripViews(change).length + 15 * groups.length + 11 * openTasks.length
+    room -= 8 + progressNodes + 7 * stripViews(change).length + 15 * groups.length + 11 * openTasks.length
     // A goal's line, on every view, 4: a box with the indent before its text.
     if (change.goal !== undefined) room -= 4
     // The strips that fill a line, 5 each: the progress row's and each group's, once one of its tasks is checked.
@@ -363,6 +371,7 @@ export function changesToggle({
       footerChoices: read(state.footerChoices),
       taskDetails: read(state.taskDetails),
       views: read(state.views),
+      artifacts: read(state.artifacts),
     })
   )
   const next = fitting.every(shows) ? 'collapse' : !current || shows(current) ? 'all' : 'current'

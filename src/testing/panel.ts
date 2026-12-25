@@ -55,13 +55,21 @@ export async function mountCounting(options: MountOptions = {}): Promise<{ view:
 
 /**
  * The requests for changes, their archive or their time that the panel sent the worker, in order: all but
- * `openspec.mode`, which each panel run sends (see `learnMode`), the About page's (see `aboutRequests`) and the
- * footer's (see `chatRequests`).
+ * `openspec.mode`, which each panel run sends (see `learnMode`), the About page's (see `aboutRequests`), the
+ * footer's (see `chatRequests`) and the proposals' (see `proposalRequests`).
  */
 export function changeRequests(host: MockHost): { name: string; input?: unknown }[] {
+  const others = ['openspec.mode', 'openspec.versions', 'openspec.install', 'openspec.chats', 'openspec.proposal']
   return (host.callsOf('plugin.request') as { name: string; input?: unknown }[]).filter(
-    (call) => !['openspec.mode', 'openspec.versions', 'openspec.install', 'openspec.chats'].includes(call.name)
+    (call) => ![...others, 'openspec.openProposal'].includes(call.name)
   )
+}
+
+/** The keys of the changes whose proposals the panel asked the worker for, in order, or, with `open`, to open. */
+export function proposalRequests(host: MockHost, { open = false }: { open?: boolean } = {}): string[] {
+  return (host.callsOf('plugin.request') as { name: string; input?: unknown }[])
+    .filter((call) => call.name === (open ? 'openspec.openProposal' : 'openspec.proposal'))
+    .map((call) => (call.input as { key: string }).key)
 }
 
 /** How many times the panel asked the worker for the worktree's chats. */
@@ -117,6 +125,28 @@ export async function remount(
 export async function reload(view: TestPanel, changes: Change[], archive: Change[] = []): Promise<void> {
   set(panelData, { changes, archive })
   await view.settled()
+}
+
+/**
+ * Lets reads started by a heartbeat land and the panel draw them: until `ready` holds, for at most 20
+ * turns. It waits for every read to finish, so not for one the test holds back (see `drawn`).
+ */
+export async function landed(view: TestPanel, ready: () => boolean = () => false): Promise<void> {
+  for (let i = 0; i < 20 && !ready(); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await view.settled()
+  }
+}
+
+/**
+ * Lets the heartbeat read the changes again, and the panel draw them, then beats once more, as a
+ * change's time or proposal is read on the beat after a read of the changes finds the change changed.
+ */
+export async function nextRead(view: TestPanel, beat: (count?: number) => void): Promise<void> {
+  beat(6)
+  await landed(view)
+  beat()
+  await landed(view)
 }
 
 export async function done(view: TestPanel) {

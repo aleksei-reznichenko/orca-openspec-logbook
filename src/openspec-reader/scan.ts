@@ -5,13 +5,14 @@
 // call costs a promise and a trip through Node's thread pool: more CPU than the call itself. The worker
 // answers nothing else for the few milliseconds a read takes, and only this plugin's panel asks it.
 import { lstatSync, readdirSync, readFileSync, type Stats } from 'node:fs'
-import type { ArtifactStatus, Change, Task, TaskGroup, TimingAnswer } from '../shared/openspec'
+import type { ArtifactStatus, Change, ProposalAnswer, Task, TaskGroup, TimingAnswer } from '../shared/openspec'
 import {
   archiveTime,
   busyTime,
   costOf,
   isCalendarDate,
   logCost,
+  longestProposal,
   readTimingLog,
   splitArchiveName,
   taskCosts,
@@ -652,20 +653,54 @@ export function readArchive(changesDir: string, memory?: ReaderMemory): { change
 }
 
 /**
- * One change's time split by phase and item (see `timingBreakdown`), priced by the rates table, from the
- * `timing.jsonl` in its folder of `changesDir`: `key` is its folder's name, or `archive/` and its folder's
- * name for an archived change. The name is used only when it is a folder of `changes`, other than
+ * The folder of the change that `key` names in `changesDir`: `key` is its folder's name, or `archive/` and its
+ * folder's name for an archived change. The name is used only when it is a folder of `changes`, other than
  * `archive`, or of `changes/archive`, as `readChanges` and `readArchive` list them, so a key such as
- * `../specs` reads nothing, and no link is followed. `no-log` for any other key, a change without a log,
- * or a log without a timed event.
+ * `../specs` names nothing, and no link is followed. `undefined` for any other key.
  */
-export function readTiming(changesDir: string, key: string): Extract<TimingAnswer, { kind: 'timing' | 'no-log' }> {
+function changeFolder(changesDir: string, key: string): string | undefined {
   const archived = key.startsWith('archive/')
   const dir = archived ? `${changesDir}/archive` : changesDir
   const name = archived ? key.slice('archive/'.length) : key
-  const names = listFolders(dir)
-  if (!names.includes(name) || (!archived && name === 'archive')) return { kind: 'no-log' }
-  const log = readOptional(`${dir}/${name}/timing.jsonl`)
+  if (!listFolders(dir).includes(name) || (!archived && name === 'archive')) return undefined
+  return `${dir}/${name}`
+}
+
+/**
+ * One change's proposal, from the `proposal.md` in its folder (see `changeFolder`). `no-proposal` for a key that
+ * names no change, or a change without that file, or with a link in its place.
+ */
+export function readProposal(
+  changesDir: string,
+  key: string
+): Extract<ProposalAnswer, { kind: 'proposal' | 'too-long' | 'no-proposal' }> {
+  const folder = changeFolder(changesDir, key)
+  const text = folder === undefined ? undefined : readOptional(`${folder}/proposal.md`)
+  if (text === undefined) return { kind: 'no-proposal' }
+  return text.length > longestProposal ? { kind: 'too-long' } : { kind: 'proposal', text }
+}
+
+/** The path of that `proposal.md`, or `undefined` where `readProposal` would find none. It isn't read. */
+export function findProposal(changesDir: string, key: string): string | undefined {
+  const folder = changeFolder(changesDir, key)
+  if (folder === undefined) return undefined
+  const path = `${folder}/proposal.md`
+  try {
+    return lstatSync(path).isFile() ? path : undefined
+  } catch (error) {
+    if (isGone(error)) return undefined
+    throw error
+  }
+}
+
+/**
+ * One change's time split by phase and item (see `timingBreakdown`), priced by the rates table, from the
+ * `timing.jsonl` in its folder (see `changeFolder`). `no-log` for a key that names no change, a change without
+ * a log, or a log without a timed event.
+ */
+export function readTiming(changesDir: string, key: string): Extract<TimingAnswer, { kind: 'timing' | 'no-log' }> {
+  const folder = changeFolder(changesDir, key)
+  const log = folder === undefined ? undefined : readOptional(`${folder}/timing.jsonl`)
   const breakdown = log === undefined ? undefined : timingBreakdown(readTimingLog(log), costOf)
   return breakdown ? { kind: 'timing', breakdown } : { kind: 'no-log' }
 }

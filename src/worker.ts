@@ -4,7 +4,8 @@
 //
 // For the Sessions footer it asks Orca which chats with coding agents the focused worktree has, open and
 // closed: their titles, agents, states, ids and times, never what was said in them. It neither logs nor keeps them.
-// When the person presses a chat's button there, it has Orca show that chat's terminal. That is all it does with
+// When the person presses a chat's button there, it has Orca show that chat's terminal, and when they press the
+// button of a change's proposal, it has Orca open that file in an editor tab. That is all it does with
 // `workspace:write`, which would also let it rename workspaces, hide projects and run Orca's own actions.
 //
 // For the About page (see src/installer/) it also starts Claude Code's and Orca's CLIs and asks GitHub for the
@@ -18,7 +19,16 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type { Machine } from './installer'
 import { installer, programRunner, readVersions } from './installer'
 import type { ReaderMemory, SessionsMemory } from './openspec-reader'
-import { readArchive, readChanges, readerMemory, readSessions, readTiming, sessionsMemory } from './openspec-reader'
+import {
+  findProposal,
+  readArchive,
+  readChanges,
+  readerMemory,
+  readProposal,
+  readSessions,
+  readTiming,
+  sessionsMemory,
+} from './openspec-reader'
 import type {
   ArchiveAnswer,
   Change,
@@ -28,6 +38,7 @@ import type {
   ForWorkspace,
   InstallAnswer,
   ModeAnswer,
+  ProposalAnswer,
   TimingAnswer,
   Unchanged,
   VersionsAnswer,
@@ -105,6 +116,13 @@ const WORKTREES_KEPT = 4
 function listInput(input: unknown): { have?: string; fresh: boolean } {
   const said = typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
   return { ...(typeof said.have === 'string' ? { have: said.have } : {}), fresh: said.fresh === true }
+}
+
+/** The change key in what `request` said, or an error for a request without one. */
+function keyInput(request: string, input: unknown): string {
+  const key = (input as { key?: unknown } | null | undefined)?.key
+  if (typeof key === 'string') return key
+  throw Object.assign(new Error(`${request} needs a change key`), { code: 'invalid_params' })
 }
 
 /** Whether two lists hold the same changes, the very same objects, in the same order. */
@@ -327,14 +345,31 @@ export default function activate(orca: OrcaWorkerApi): void {
       : { kind: 'changes', changes, older, version, workspaceId }
   })
   // A change's key, `<name>` or `archive/<name>`, names a folder only when the reader finds it among the
-  // change folders, so a key from the panel never becomes a path of its own (see `readTiming`).
+  // change folders, so a key from the panel never becomes a path of its own (see `changeFolder`).
   orca.panels.handle('openspec.timing', async (input): Promise<TimingAnswer & ForWorkspace> => {
-    const key = (input as { key?: unknown } | null)?.key
-    if (typeof key !== 'string')
-      throw Object.assign(new Error('openspec.timing needs a change key'), { code: 'invalid_params' })
+    const key = keyInput('openspec.timing', input)
     const { workspaceId, found: openspec } = await findOpenspec('openspec.timing')
     if (typeof openspec !== 'string') return { ...openspec, workspaceId }
     return { ...readTiming(`${openspec}/changes`, key), workspaceId }
+  })
+  orca.panels.handle('openspec.proposal', async (input): Promise<ProposalAnswer & ForWorkspace> => {
+    const key = keyInput('openspec.proposal', input)
+    const { workspaceId, found: openspec } = await findOpenspec('openspec.proposal')
+    if (typeof openspec !== 'string') return { ...openspec, workspaceId }
+    return { ...readProposal(`${openspec}/changes`, key), workspaceId }
+  })
+  // Orca opens a file by its workspace and its path in it, which is made here, of a file found on disk.
+  orca.panels.handle('openspec.openProposal', async (input): Promise<{ opened: true }> => {
+    const key = keyInput('openspec.openProposal', input)
+    const { workspaceId, found: worktree } = await findWorktree('openspec.openProposal')
+    // The person pressed the button of the worktree they saw: the same key may name another change in this one.
+    const { workspaceId: shown } = input as { workspaceId?: unknown }
+    if (shown !== undefined && shown !== workspaceId)
+      throw Object.assign(new Error('Orca no longer shows this worktree'), { code: 'not_found' })
+    const path = typeof worktree === 'string' ? findProposal(`${worktree}/openspec/changes`, key) : undefined
+    if (typeof worktree !== 'string' || workspaceId === null || path === undefined)
+      throw Object.assign(new Error('the change has no proposal.md'), { code: 'not_found' })
+    return orca.host.call('editor.open', { workspaceId, path: path.slice(worktree.length + 1) })
   })
   // Orca's two lists and the logs' sessions, joined here (see `listChats`): the panel can ask for neither the past
   // chats nor the logs. A list that Orca refuses rejects this request alone, so the changes still show.

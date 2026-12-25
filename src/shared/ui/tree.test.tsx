@@ -62,6 +62,54 @@ test('draws a dot in its tone, or muted, a bullet, muted, and a blank mark as no
   assert.deepEqual(await markOf({ kind: 'blank' }), [])
 })
 
+test("draws a bullet larger than the rows' text, in Orca's largest and boldest", async () => {
+  const view = await mount(() => (
+    <Box>{treeNode({ key: 'leaf', lead: { mark: { kind: 'bullet' } }, text: 'Label' })}</Box>
+  ))
+  const looks = view.findAll({ type: 'Text' }).map(({ text, props }) => [text, props.size, props.weight])
+  assert.deepEqual(looks, [
+    ['•', 'md', 'semibold'],
+    ['Label', 'xs', undefined],
+  ])
+  await view.unmount()
+})
+
+test("draws a branch's text a little bolder than a leaf's, open, closed or empty, and its prefix as it was", async () => {
+  const chevron = (open: boolean) => ({ key: 'chevron', open, label: 'Toggle', onToggle: () => undefined })
+  const children = { key: 'children', guideKey: 'guide', rows: () => treeNode({ key: 'leaf', lead, text: 'Leaf' }) }
+  const lead = { mark: { kind: 'blank' } } as const
+  const looks = async (open: boolean, empty = false) => {
+    const branch = { key: 'branch', lead: { chevron: chevron(open) }, prefix: '1.', text: 'Branch' }
+    const view = await mount(() => <Box>{treeNode({ ...branch, children: { ...children, empty } })}</Box>)
+    const texts = view.findAll({ type: 'Text' }).map(({ text, props }) => [text, props.size, props.weight])
+    await view.unmount()
+    return texts
+  }
+  const branch = [
+    ['1.', 'xs', undefined],
+    ['Branch', 'xs', 'medium'],
+  ]
+  assert.deepEqual(await looks(true), [...branch, ['Leaf', 'xs', undefined]])
+  assert.deepEqual(await looks(false), branch)
+  assert.deepEqual(await looks(true, true), branch)
+
+  // On one line with muted text, or wrapping, its own text alone is bolder.
+  const chevronLead = { chevron: chevron(false) }
+  for (const more of [{ inlinePrefix: true, after: 'after' }, { wrap: { key: 'wrap', after: 'after' } }]) {
+    const view = await mount(() => (
+      <Box>{treeNode({ key: 'branch', lead: chevronLead, prefix: '1.', text: 'Branch', ...more })}</Box>
+    ))
+    const drawn = nodes(view).filter(({ type }) => type === 'Text')
+    const texts = drawn.map(({ props }) => [props?.muted ?? false, props?.weight])
+    assert.deepEqual(texts, [
+      [false, 'medium'],
+      [true, 'regular'],
+      [true, 'regular'],
+    ])
+    await view.unmount()
+  }
+})
+
 test('puts a tail right after the text, which is shortened before it, in a box that keeps its width', async () => {
   /** What the row's label draws, with `tail` for its mark or without one. */
   const labelOf = async (tail?: LeafMark, prefix?: string) => {

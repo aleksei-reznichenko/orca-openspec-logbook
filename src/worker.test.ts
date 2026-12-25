@@ -1,6 +1,6 @@
 // Runs src/worker.ts's activate(orca) with the orca object Orca passes, over a mock host whose
 // focused workspace and workspace list each test sets, and folders made for the test.
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { env } from 'node:process'
 import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
@@ -581,6 +581,7 @@ test('names the workspace it read for in every answer, and null when Orca focuse
         await worker.request('openspec.archive', { have: archive.kind === 'changes' ? archive.version : '' }),
         await worker.request('openspec.timing', { key: 'add-scan' }),
         await worker.request('openspec.timing', { key: 'gone' }),
+        await worker.request('openspec.proposal', { key: 'gone' }),
       ]
       return answers.map((answer) => [answer.kind, answer.workspaceId])
     }
@@ -591,11 +592,16 @@ test('names the workspace it read for in every answer, and null when Orca focuse
       ['unchanged', wt],
       ['timing', wt],
       ['no-log', wt],
+      ['no-proposal', wt],
     ])
     // Nowhere to read from, for each reason: every request names what it found focused.
     const nowhere = async (kind: string, workspaceId: string | null) => {
-      for (const request of ['openspec.changes', 'openspec.archive', 'openspec.timing'] as const) {
-        const answer = await worker.request(request, request === 'openspec.timing' ? { key: 'add-scan' } : undefined)
+      for (const request of ['openspec.changes', 'openspec.archive'] as const) {
+        const answer = await worker.request(request)
+        assert.deepEqual([answer.kind, answer.workspaceId], [kind, workspaceId], `${request}: ${kind}`)
+      }
+      for (const request of ['openspec.timing', 'openspec.proposal'] as const) {
+        const answer = await worker.request(request, { key: 'add-scan' })
         assert.deepEqual([answer.kind, answer.workspaceId], [kind, workspaceId], `${request}: ${kind}`)
       }
       assert.deepEqual(await worker.request('openspec.chats'), { kind, workspaceId })
@@ -890,5 +896,76 @@ test("rejects the chats alone when Orca doesn't list them", async () => {
       assert.equal((await worker.request('openspec.changes')).kind, 'changes')
       await worker.deactivate()
     }
+  })
+})
+
+// A change's proposal (panel-data, "Reading one change's proposal"; change-list, "Opening a proposal's file").
+
+/** A worktree with an active and an archived change, each with a proposal, and a file outside the changes. */
+const withProposals = {
+  'openspec/changes/add-scan/proposal.md': '# Proposal\n\n## Why\n\nTo scan.\n',
+  'openspec/changes/archive/2026-12-20-done/proposal.md': '# Done',
+  'openspec/changes/bare/tasks.md': '- [ ] 1.1 Scan\n',
+  'openspec/specs/proposal.md': '# Secret',
+}
+
+test("reads a change's proposal, and has Orca open its file, by the change's key", async () => {
+  await withWorktree(withProposals, async (path) => {
+    const worker = await mountOn(path)
+    assert.deepEqual(await worker.request('openspec.proposal', { key: 'add-scan' }), {
+      kind: 'proposal',
+      text: '# Proposal\n\n## Why\n\nTo scan.\n',
+      workspaceId: wt,
+    })
+    assert.deepEqual(worker.host.callsOf('editor.open'), [], 'reading opens nothing')
+    worker.host.respond('editor.open', { opened: true })
+    for (const key of ['add-scan', 'archive/2026-12-20-done'])
+      assert.deepEqual(await worker.request('openspec.openProposal', { key }), { opened: true })
+    assert.deepEqual(worker.host.callsOf('editor.open'), [
+      { workspaceId: wt, path: 'openspec/changes/add-scan/proposal.md' },
+      { workspaceId: wt, path: 'openspec/changes/archive/2026-12-20-done/proposal.md' },
+    ])
+    // "Another worktree focused meanwhile": the panel names the one it shows, and Orca has to show it still.
+    const shown = { key: 'add-scan', workspaceId: wt }
+    assert.deepEqual(await worker.request('openspec.openProposal', shown), { opened: true })
+    assert.equal(worker.host.callsOf('editor.open').length, 3)
+    for (const workspaceId of ['another', '', null, 7])
+      await assert.rejects(
+        worker.request('openspec.openProposal', { key: 'add-scan', workspaceId } as never),
+        /Orca no longer shows this worktree/
+      )
+    assert.equal(worker.host.callsOf('editor.open').length, 3)
+    // Orca's own reason reaches the panel.
+    worker.host.respond('editor.open', () => {
+      throw hostError('action_failed', 'no window to open it in')
+    })
+    await assert.rejects(worker.request('openspec.openProposal', { key: 'add-scan' }), /no window to open it in/)
+    assert.deepEqual(worker.refusals, [], 'the manifest asks for what it takes')
+    await worker.deactivate()
+  })
+})
+
+test('opens no file for a key that names no change with a proposal', async () => {
+  await withWorktree(withProposals, async (path) => {
+    await symlink(`${path}/openspec/specs/proposal.md`, `${path}/openspec/changes/bare/proposal.md`)
+    const worker = await mountOn(path)
+    worker.host.respond('editor.open', { opened: true })
+    // "A name outside the changes", "A linked proposal"
+    for (const key of ['../specs', 'archive', 'archive/../../specs', 'gone', '', 'bare']) {
+      assert.deepEqual(
+        await worker.request('openspec.proposal', { key }),
+        { kind: 'no-proposal', workspaceId: wt },
+        key
+      )
+      await assert.rejects(worker.request('openspec.openProposal', { key }), /the change has no proposal\.md/)
+    }
+    for (const request of ['openspec.timing', 'openspec.proposal', 'openspec.openProposal'] as const)
+      for (const input of [undefined, null, {}, { key: 7 }, 'add-scan'])
+        await assert.rejects(worker.request(request, input as never), /needs a change key/)
+    // No worktree on this machine: there is no file to open either.
+    worker.host.respond('workspace.list', { workspaces: [row(wt, path, 'ssh:build-box')], truncated: false })
+    await assert.rejects(worker.request('openspec.openProposal', { key: 'add-scan' }), /has no proposal\.md/)
+    assert.deepEqual(worker.host.callsOf('editor.open'), [])
+    await worker.deactivate()
   })
 })

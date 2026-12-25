@@ -17,6 +17,7 @@ import {
   tabStrip,
   treeNode,
 } from '../../shared/ui'
+import { openProposalButton, proposalView, sectionsToggle } from './proposal-view'
 import { phasesToggle, spentView } from './spent-view'
 import type { ChangeListState } from './state'
 import { chooseArtifact, chooseGroupStates, chooseView, nextRowAmount, stepRowAmount, toggleTaskDetails } from './state'
@@ -251,12 +252,15 @@ export function artifactName(id: string): string {
 }
 
 /**
- * `height` px of space, keyed `key`, by the progress line of a change's details: over it, 4px under the
- * change's row or 6px under its goal, whose text has no room of its own under it as a row has, or, for a
- * change without artifacts, 4px under it, over the groups. Orca's Box pads both sides or neither, so a box
- * adds the space on one side alone.
+ * `height` px of space, keyed `key`, between two rows of a change's details:
+ * - by its progress line: over it, 4px under the change's row or 6px under its goal, whose text has no room of its
+ *   own under it as a row has, or, for a change without artifacts, 4px under it, over the groups;
+ * - over the view, so it starts 8px under the last row of tabs: 8px under the Artifacts row, or 4px under the strip,
+ *   whose padding is the rest. On the change's page, the strip is pinned, 8px over the view by its layout.
+ *
+ * Orca's Box pads both sides or neither, so a box adds the space on one side alone.
  */
-function topLineSpace(key: string, height = 4): OrcaNode {
+function space(key: string, height = 4): OrcaNode {
   return <Box key={key} height={height} shrink={false} />
 }
 
@@ -315,9 +319,10 @@ export function groupsToggle({ id, change, state }: { id: string; change: Change
  * Artifacts. The tab of the view the change shows (see `shownView`) is the current one; pressing an enabled
  * tab shows its view, for this change alone, in the list and on its page (see `chooseView`), and
  * pressing a disabled one does nothing. The strip ends with `openButton`, when given, then the button
- * that expands or collapses the change's task groups (see `groupsToggle`) while the Tasks view shows, or
- * its Spent view's phases (see `phasesToggle`) while that one does.
- * Without groups, or in another view, the other buttons keep their places, before the groups button's
+ * that expands or collapses the change's task groups (see `groupsToggle`) while the Tasks view shows,
+ * its Spent view's phases (see `phasesToggle`) while that one does, or its proposal's sections (see
+ * `sectionsToggle`) while its Proposal view does.
+ * With nothing to expand, the other buttons keep their places, before the last button's
  * empty one, and the tabs keep theirs. A change without artifacts gets a strip without tabs, its
  * buttons alone.
  *
@@ -342,16 +347,17 @@ export function artifactStrip({
 }): OrcaNode {
   const key = changeKey(change)
   const view = shownView(change, read(state.views)[key])
-  // The last button steps what the view shows: the Tasks view's groups, or the Spent view's phases.
-  const groups =
-    view === 'tasks'
-      ? groupsToggle({ id, change, state })
-      : view === 'spent'
-        ? phasesToggle({ id, change, state })
-        : null
+  // The last button steps what the view shows: the Tasks view's groups, the Spent view's phases, or the sections of
+  // the Artifacts view's proposal.
+  const toggle = () => {
+    if (view === 'tasks') return groupsToggle({ id, change, state })
+    if (view === 'spent') return phasesToggle({ id, change, state })
+    const onProposal = shownArtifact(change, read(state.artifacts)[key]) === 'proposal'
+    return onProposal ? sectionsToggle({ id, change, state }) : null
+  }
   return tabStrip({
     key: `${id}-artifacts-${key}`,
-    end: [...(openButton === undefined ? [] : [openButton]), groups],
+    end: [...(openButton === undefined ? [] : [openButton]), toggle()],
     inset,
     paddingY,
     tabs: stripViews(change).map((entry) => ({
@@ -370,7 +376,7 @@ export function artifactStrip({
 /**
  * A change's Artifacts row, `inset` in, under its strip while its Artifacts view shows: its artifacts
  * other than tasks (see `artifactViews`), drawn as the strip's tabs are (see `tabStrip`) across the
- * row's width, with no buttons at the end. `artifact`, the one shown
+ * row's width, with `button` at the end, or its place left empty for null, so the entries keep theirs. `artifact`, the one shown
  * (see `shownArtifact`), is the current one; pressing an enabled one shows it, for this change alone,
  * in the list and on its page (see `chooseArtifact`), and pressing a disabled one does nothing.
  *
@@ -381,17 +387,19 @@ function artifactsRow({
   id,
   change,
   artifact,
+  button,
   inset,
 }: {
   id: string
   change: Change
   artifact: string
+  button: OrcaNode
   inset: number
 }): OrcaNode {
   const key = changeKey(change)
   return tabStrip({
     key: `${id}-artifact-row-${key}`,
-    end: [],
+    end: [button],
     inset,
     tabs: artifactViews(change).map((entry) => ({
       rowKey: `${id}-artifact-choice-${key}:${entry.id}`,
@@ -413,15 +421,16 @@ function artifactsRow({
  *   checked, then that share, as "18%", 4px under the change's row, or 6px under its goal. A change without tasks shows none,
  *   as it shows no count;
  * - its planning artifacts, as wide as the line, and after them `openButton`, when given, and a
- *   button that expands or collapses its task groups (see `artifactStrip`), with 4px above and below,
- *   so they sit right on the view they switch. A change without any, such as one on a schema other
+ *   button that expands or collapses its task groups (see `artifactStrip`), 4px under the progress line and 8px
+ *   over the view they switch (see `space`). A change without any, such as one on a schema other
  *   than spec-driven, has no strip, unless there is an open button: then the strip holds its buttons
  *   alone, and without a strip, the line keeps 4px over the groups instead;
  * - then the view chosen in the strip (see `shownView`), Tasks unless the person chose another: for
  *   Spent, the change's time tree (see `spentView`); for Artifacts, its Artifacts row (see
- *   `artifactsRow`), then a muted line for the artifact shown in it (see `shownArtifact`), keyed
- *   `<id>-view-<change>`, such as "Design will show here.", where a group's title would start. Tasks
- *   shows the rest:
+ *   `artifactsRow`), then the artifact shown in it (see `shownArtifact`): the change's proposal (see
+ *   `proposalView`), with the button that opens its file at the row's end (see `openProposalButton`), or, for
+ *   another, a muted line keyed `<id>-view-<change>`, such as "Design will show here.", where a group's title
+ *   would start. Tasks shows the rest:
  * - its task groups, each with a chevron that opens or collapses it, its title (its number muted)
  *   and its count with its small progress line;
  * - under an open group, its tasks, with a guide, a line down from the middle of the group's chevron,
@@ -439,11 +448,13 @@ function artifactsRow({
  * group's title would. The groups' counts end at the right edge, under a change's own count in the
  * list. The rows end with the last task or "No tasks yet.":
  * whoever draws them adds any divider after them, and says so with `closed`, so the last group, while
- * open, leaves out its own divider (see `treeNode`), as the last branch of a Spent view does.
+ * open, leaves out its own divider (see `treeNode`), as the last branch of a Spent view and the last section of a
+ * proposal do.
  *
  * Keys start with `id`, and `<change>` in them is the change's key (see `changeKey`): the strip's own
  * (see `artifactStrip`); `<id>-goal-<change>` for its goal's line; `<id>-progress-<change>` for its progress
- * line's row and `<id>-space-<change>` for the space over it, with a strip, or under it, without one;
+ * line's row and `<id>-space-<change>` for the space over it, with a strip, or under it, without one; `<id>-gap-<change>`
+ * for the space over the view (see `space`);
  * `<id>-group-<change>:<n>`,
  * `<id>-chevron-<change>:<n>` and `<id>-count-<change>:<n>` for its nth shown group, that group's
  * chevron and its count (from 1), and while it is open `<id>-children-<change>:<n>` and
@@ -594,14 +605,14 @@ export function changeDetails({
   // The progress (see `progressRow`), starting with the change's time and cost (see `timeAndCost`), on an
   // archived change with its days in the middle (see `archivedDayText`), and only for
   // a change with tasks, as only those show a count, then the artifacts, of a change that has
-  // some, right on the view they switch. The row has no padding: with a strip, it keeps 4px under the
-  // change's row, or 6px under its goal (see `topLineSpace`), and the strip's own padding under it; without one,
+  // some, over the view they switch. The row has no padding: with a strip, it keeps 4px under the
+  // change's row, or 6px under its goal (see `space`), and the strip's own padding under it; without one,
   // it sits right on them, and keeps 4px over the groups.
   const withStrip = change.artifacts.length > 0 || openButton !== undefined
   const progress =
     change.totalTasks > 0
       ? [
-          ...(withStrip ? [topLineSpace(`${id}-space-${key}`, goal.length > 0 ? 6 : 4)] : []),
+          ...(withStrip ? [space(`${id}-space-${key}`, goal.length > 0 ? 6 : 4)] : []),
           progressRow({
             key: `${id}-progress-${key}`,
             checked: change.completedTasks,
@@ -611,7 +622,7 @@ export function changeDetails({
             start: timeAndCost(change),
             ...(change.archived ? { middle: archivedDayText(change) } : {}),
           }),
-          ...(withStrip ? [] : [topLineSpace(`${id}-space-${key}`)]),
+          ...(withStrip ? [] : [space(`${id}-space-${key}`)]),
         ]
       : []
   const above = head
@@ -622,27 +633,40 @@ export function changeDetails({
       ]
     : []
   // Under them, the view chosen in the strip (see `shownView`): the time tree for Spent (see `spentView`),
-  // the Artifacts row and a muted line for the artifact shown in it, where a group's title would start,
-  // and the groups for Tasks.
+  // the Artifacts row and the artifact shown in it, the proposal (see `proposalView`) or a muted line where a
+  // group's title would start, and the groups for Tasks.
   const view = shownView(change, read(state.views)[key])
+  const gap = `${id}-gap-${key}`
+  const underStrip = head && withStrip ? [space(gap)] : []
   if (view === 'spent') {
     const tasks = new Map(change.taskGroups.flatMap((group) => group.tasks.map((task) => [task.id, task])))
     const taskTitle = (taskId: string) => {
       const task = tasks.get(taskId)
       return task ? taskLine(task) : ''
     }
-    return [...above, ...spentView({ id, change, state, labelStart, taskTitle, closed })]
+    return [...above, ...underStrip, ...spentView({ id, change, state, labelStart, taskTitle, closed })]
   }
   if (view === 'artifacts') {
     const artifact = shownArtifact(change, read(state.artifacts)[key])
+    const onProposal = artifact === 'proposal'
+    const button = onProposal ? openProposalButton(id, change) : null
     return [
       ...above,
-      artifactsRow({ id, change, artifact, inset: labelStart }),
-      mutedLine(`${id}-view-${key}`, groupInset + slot, `${artifactName(artifact)} will show here.`),
+      artifactsRow({ id, change, artifact, button, inset: labelStart }),
+      space(gap, 8),
+      ...(onProposal
+        ? proposalView({ id, change, state, labelStart, closed })
+        : [mutedLine(`${id}-view-${key}`, groupInset + slot, `${artifactName(artifact)} will show here.`)]),
     ]
   }
   const groups = shownGroups(change)
   // "No tasks yet." starts where a group's title would.
-  if (groups.length === 0) return [...above, mutedLine(`${id}-no-tasks-${key}`, groupInset + slot, 'No tasks yet.')]
-  return [...above, ...groups.flatMap((group, index) => groupNode(group, index + 1, index === groups.length - 1))]
+  if (groups.length === 0) {
+    return [...above, ...underStrip, mutedLine(`${id}-no-tasks-${key}`, groupInset + slot, 'No tasks yet.')]
+  }
+  return [
+    ...above,
+    ...underStrip,
+    ...groups.flatMap((group, index) => groupNode(group, index + 1, index === groups.length - 1)),
+  ]
 }

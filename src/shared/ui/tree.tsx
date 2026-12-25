@@ -63,7 +63,7 @@ export function expanderTooltip(open: boolean): string {
 /**
  * What a leaf's mark shows: `done`, for a task, a green dot when true and otherwise a muted circle, `dot`, a dot in
  * that tone or a muted one, with `pulse` the yellow one at either size of its pulse, around the same middle, or a
- * `kind` of mark: `bullet`, a muted bullet (•), for any other leaf, `circle`, the muted circle, or `blank`, no mark
+ * `kind` of mark: `bullet`, a muted bullet (•), for any other leaf, in semibold 16px text, about 5px wide, as in the rows' 12px it is 3px, `circle`, the muted circle, or `blank`, no mark
  * at all, its box left empty so the leaf's text still starts where its siblings' does.
  */
 export type LeafMark =
@@ -91,9 +91,14 @@ export function leafMark(mark: LeafMark): OrcaNode {
       </Text>
     )
   }
-  return mark.kind === 'blank' ? null : (
+  if (mark.kind === 'blank') return null
+  return mark.kind === 'bullet' ? (
+    <Text size="md" weight="semibold" muted>
+      •
+    </Text>
+  ) : (
     <Text size="xs" muted>
-      {mark.kind === 'bullet' ? '•' : '○'}
+      ○
     </Text>
   )
 }
@@ -165,37 +170,41 @@ export function childInset(labelStart: number, lead: 'chevron' | 'mark'): number
  * Text inline, so the prefix and `after` flow with the line: what wraps starts under the prefix, and with
  * no-break spaces around the dot and in `after`, the dot and `after` wrap with the line's last word. With
  * `truncate` the line is shortened at its end. The space, 3.12px in Geist at 12px, is the same whether
- * the line is shortened or wraps.
+ * the line is shortened or wraps. With `medium`, `line` alone is in medium weight, for a branch.
  */
 function inlineLine({
   prefix,
   line,
   truncate = false,
+  medium = false,
   after,
 }: {
   prefix?: string
   line: string
   truncate?: boolean
+  medium?: boolean
   after?: string
 }): OrcaNode {
-  const shortened = truncate ? ({ truncate: true } as const) : {}
+  const looks = { ...(truncate ? { truncate: true } : {}), ...(medium ? { weight: 'medium' as const } : {}) }
+  // The muted parts inside the line would take its weight.
+  const regular = medium ? { weight: 'regular' as const } : {}
   const end =
     after === undefined ? null : (
-      <Text size="xs" muted>
+      <Text size="xs" muted {...regular}>
         {`\u00a0·\u00a0${after.replaceAll(' ', '\u00a0')}`}
       </Text>
     )
   if (prefix === undefined) {
     return (
-      <Text size="xs" {...shortened}>
+      <Text size="xs" {...looks}>
         {line}
         {end}
       </Text>
     )
   }
   return (
-    <Text size="xs" {...shortened}>
-      <Text size="xs" muted>
+    <Text size="xs" {...looks}>
+      <Text size="xs" muted {...regular}>
         {prefix}
       </Text>
       {` ${line}`}
@@ -229,11 +238,13 @@ function wrappedText({
   key,
   prefix,
   text,
+  medium,
   after,
 }: {
   key: string
   prefix?: string
   text: string
+  medium: boolean
   after?: string
 }): OrcaNode {
   const lines = wrappedLines(text)
@@ -243,6 +254,7 @@ function wrappedText({
         inlineLine({
           ...(index === 0 && prefix !== undefined ? { prefix } : {}),
           line,
+          medium,
           ...(index === lines.length - 1 && after !== undefined ? { after } : {}),
         })
       )}
@@ -264,7 +276,8 @@ const snugRise = (slot - 16) / 4
  * The row, keyed `key`, is a row box that holds, from the left:
  * - `inset` px of indent. Left out, the row has no indent box at all; at 0 it has an empty one;
  * - the lead;
- * - the label: `text` in 12px, shortened with an ellipsis when it is too long, after `prefix`, which
+ * - the label: `text` in 12px, a branch's in medium weight, a little bolder than a leaf's, shortened with an ellipsis
+ *   when it is too long, after `prefix`, which
  *   is muted and keeps its width (see `prefixedText`). With `inlinePrefix`, `prefix` and `text` are
  *   one line of text instead, the prefix muted and a space after it (see `inlineLine`), so the space
  *   between them is the same as in a wrapped label, and `after`, when given, ends the line, muted,
@@ -344,8 +357,10 @@ export function treeNode({
     rows: (at: { labelStart: number }) => OrcaNode[]
   }
 }): OrcaNode[] {
+  // A branch's text is a little bolder than a leaf's.
+  const medium = 'chevron' in lead
   const label = wrap
-    ? wrappedText({ key: wrap.key, prefix, text, ...(wrap.after === undefined ? {} : { after: wrap.after }) })
+    ? wrappedText({ key: wrap.key, prefix, text, medium, ...(wrap.after === undefined ? {} : { after: wrap.after }) })
     : inlinePrefix
       ? prefixedText(
           undefined,
@@ -353,12 +368,13 @@ export function treeNode({
             ...(prefix === undefined ? {} : { prefix }),
             line: text,
             truncate: true,
+            medium,
             ...(after === undefined ? {} : { after }),
           })
         )
       : prefixedText(
           prefix,
-          <Text size="xs" truncate>
+          <Text size="xs" {...(medium ? { weight: 'medium' as const } : {})} truncate>
             {text}
           </Text>,
           tail && boxedMark(tail.key, tail.mark)

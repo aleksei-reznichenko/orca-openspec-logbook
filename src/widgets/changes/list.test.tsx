@@ -503,11 +503,12 @@ test("starts a change's details with its goal, whole and muted, where its name s
     return keys.slice(keys.indexOf(`changes-row-${key}`) + 1)
   }
   const line = () => view.findAll({ type: 'Text' }).filter((item) => item.path.includes('/changes-goal-'))
-  assert.deepEqual(under('add-data-worker').slice(0, 5), [
+  assert.deepEqual(under('add-data-worker').slice(0, 6), [
     'changes-goal-add-data-worker',
     'changes-space-add-data-worker',
     'changes-progress-add-data-worker',
     'changes-artifacts-add-data-worker',
+    'changes-gap-add-data-worker',
     'changes-group-add-data-worker:1',
   ])
   assert.deepEqual(
@@ -581,8 +582,8 @@ test('starts the details of a change without artifacts or tasks with its goal to
       .map((item) => item.key?.replace(`-${name}`, '').replace('changes-', ''))
       .slice(0, 3)
   assert.deepEqual(rows('try-research'), ['goal', 'space', 'progress'])
-  assert.deepEqual(rows('try-notes'), ['goal', 'artifacts', 'no-tasks'])
-  assert.deepEqual(rows('try-nothing').slice(0, 2), ['artifacts', 'no-tasks'])
+  assert.deepEqual(rows('try-notes'), ['goal', 'artifacts', 'gap'])
+  assert.deepEqual(rows('try-nothing'), ['artifacts', 'gap', 'no-tasks'])
   await done(view)
 })
 
@@ -679,7 +680,7 @@ test("starts the list right under the dashboard, and a page's groups right under
   )
 
   // In the tree, a change's line keeps 4px under the change's row, and the strip's own 4px padding
-  // under it, so the strip sits right on the first group.
+  // under it, and the strip 8px over the first group: its padding and a space.
   await goBack(view)
   await showDetails(view, 'add-data-worker')
   const rows = treeRows(view, 'changes-rows').map((row) => row.key)
@@ -691,14 +692,52 @@ test("starts the list right under the dashboard, and a page's groups right under
     ],
     ['xs', 'none']
   )
-  assert.deepEqual(rows.slice(at - 2, at + 3), [
+  assert.deepEqual(rows.slice(at - 2, at + 4), [
     'changes-row-add-data-worker',
     'changes-space-add-data-worker',
     'changes-progress-add-data-worker',
     'changes-artifacts-add-data-worker',
+    'changes-gap-add-data-worker',
     'changes-group-add-data-worker:1',
   ])
   assert.equal(node('changes-space-add-data-worker')?.props?.height, 4)
+  await done(view)
+})
+
+test('starts each view 8px under the last row of tabs, in the list and on the page', async () => {
+  const view = await mountWith([{ ...worker(), busyMs: 60_000 }])
+  const node = (key: string) => nodes(view).find((item) => item.key === key)
+  /** The row of tabs over the view with its padding, the space after it, and whether anything else is between. */
+  const over = (id: string, rows: TreeSnapshot[]) => {
+    const at = rows.findIndex(({ key }) => key === `${id}-gap-add-data-worker`)
+    const tabs = rows[at - 1]
+    return [tabs?.key, tabs?.props?.paddingY, rows[at]?.props?.height, rows[at]?.props?.shrink, at < rows.length - 1]
+  }
+  const inList = () => over('changes', treeRows(view, 'changes-children-add-data-worker'))
+  await showDetails(view, 'add-data-worker')
+  // The strip's 4px of padding and 4px more, or 8px under the Artifacts row, which has none.
+  const strip = ['changes-artifacts-add-data-worker', 'xs', 4, false, true]
+  assert.deepEqual(inList(), strip)
+  await view.press({ testId: 'changes-artifact-add-data-worker:spent' })
+  assert.deepEqual(inList(), strip)
+  await view.press({ testId: 'changes-artifact-add-data-worker:artifacts' })
+  for (const artifact of ['proposal', 'specs', 'design']) {
+    await view.press({ testId: `changes-artifact-choice-add-data-worker:${artifact}` })
+    assert.deepEqual(inList(), ['changes-artifact-row-add-data-worker', 'none', 8, false, true], artifact)
+  }
+
+  // On the page, the layout's own 8px is under the pinned strip, so only the Artifacts row has a space after it.
+  await openPage(view, 'add-data-worker')
+  const onPage = () => over('change-page', boxes(boxes(node('change-page-content')?.children)[0]?.children))
+  assert.deepEqual(onPage(), ['change-page-artifact-row-add-data-worker', 'none', 8, false, true])
+  for (const entry of ['tasks', 'spent']) {
+    await view.press({ testId: `change-page-artifact-add-data-worker:${entry}` })
+    assert.equal(node('change-page-gap-add-data-worker'), undefined, entry)
+  }
+  assert.deepEqual(
+    [nodes(view)[0]?.props?.gap, node('change-page-artifacts-add-data-worker')?.props?.paddingY],
+    ['sm', 'none']
+  )
   await done(view)
 })
 
@@ -985,11 +1024,12 @@ test("shows an archived change's details under its row, as an active change's", 
       .filter((rowKey) => rowKey.endsWith(`-${item}`) || rowKey.includes(`-${item}:`))
       .map((rowKey) => rowKey.replace(item, '*'))
   const activeRows = rowsOf('add-data-worker')
-  assert.deepEqual(activeRows.slice(0, 5), [
+  assert.deepEqual(activeRows.slice(0, 6), [
     'changes-row-*',
     'changes-space-*',
     'changes-progress-*',
     'changes-artifacts-*',
+    'changes-gap-*',
     'changes-group-*:1',
   ])
 
@@ -1287,7 +1327,7 @@ test('expands only the first changes that fit in what Orca accepts, and says how
   await done(bareOnTasks.view)
   const bareOnArtifacts = await mountHundred(bare, 'artifacts')
   const bareOnArtifactsCount = await expandFirst(bareOnArtifacts.view, bareOnArtifacts.keys)
-  assert.equal(text(bareOnArtifacts.view, `changes-view-${bareOnArtifacts.keys[0]}`), 'Proposal will show here.')
+  assert.equal(text(bareOnArtifacts.view, `changes-view-${bareOnArtifacts.keys[0]}`), 'No proposal yet.')
   assert.ok(
     bareOnArtifactsCount < bareOnTasksCount,
     `${bareOnArtifactsCount} on Artifacts, ${bareOnTasksCount} on Tasks`
@@ -1564,8 +1604,8 @@ test('draws `openBranchNodes` layout nodes for each open change or group beyond 
   const rows = treeRows(view, key)
   assert.equal(
     rows.length,
-    11,
-    "the space, the progress row, the strip, the three groups, the open group's two tasks, its divider's box and the space after it, and the change's divider's box"
+    12,
+    "the space, the progress row, the strip, the space under it, the three groups, the open group's two tasks, its divider's box and the space after it, and the change's divider's box"
   )
   // All else under the change's row: the boxes and the lines of two guides, the change's and its group's,
   // and the dividers that end them with the spaces after them, the change's after its box.
@@ -1637,6 +1677,7 @@ test('guides, an open change: a line under its details button runs along its det
       'changes-space-add-data-worker',
       'changes-progress-add-data-worker',
       'changes-artifacts-add-data-worker',
+      'changes-gap-add-data-worker',
       'changes-group-add-data-worker:1',
       'changes-group-add-data-worker:2',
       'changes-task-add-data-worker:2:1',
@@ -1710,6 +1751,7 @@ test("guides, several changes open: each change's line runs along its own detail
     `changes-space-${name}`,
     `changes-progress-${name}`,
     `changes-artifacts-${name}`,
+    `changes-gap-${name}`,
     ...[1, 2, 3].flatMap((n) => [
       `changes-group-${name}:${n}`,
       ...(n === open ? [1, 2].map((i) => `changes-task-${name}:${n}:${i}`) : []),
@@ -1732,7 +1774,12 @@ test('guides, a change without tasks: its line runs past its artifact strip and 
   await showDetails(view, 'add-view-switcher')
   assert.deepEqual(guide(view, 'changes', 'add-view-switcher'), [
     12,
-    ['changes-artifacts-add-view-switcher', 'changes-no-tasks-add-view-switcher', 'changes-end-add-view-switcher'],
+    [
+      'changes-artifacts-add-view-switcher',
+      'changes-gap-add-view-switcher',
+      'changes-no-tasks-add-view-switcher',
+      'changes-end-add-view-switcher',
+    ],
   ])
   assert.deepEqual(around(view, 'changes-children-add-view-switcher'), [
     'changes-row-add-view-switcher',

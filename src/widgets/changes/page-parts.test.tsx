@@ -103,12 +103,17 @@ test("shows a change's Artifacts row on its page under the pinned strip, from th
   const view = await mountWith([worker()])
   await openPage(view, key)
   await view.press({ testId: `change-page-artifact-${key}:artifacts` })
+  // Its sample proposal, by section.
   const rows = nodes(view)
     .map((node) => node.key ?? '')
-    .filter((nodeKey) => new RegExp(`^change-page-(artifacts|artifact-row|view|group)-${key}(:\\d|$)`).test(nodeKey))
-  assert.deepEqual(rows, [`change-page-artifacts-${key}`, `change-page-artifact-row-${key}`, `change-page-view-${key}`])
-  assert.equal(text(view, `change-page-view-${key}`), 'Proposal will show here.')
+    .filter((nodeKey) => new RegExp(`^change-page-(artifacts|artifact-row|section|group)-${key}(:\\d|$)`).test(nodeKey))
+  assert.deepEqual(rows, [
+    `change-page-artifacts-${key}`,
+    `change-page-artifact-row-${key}`,
+    ...[1, 2, 3, 4].map((n) => `change-page-section-${key}:${n}`),
+  ])
   assert.equal(startOf(view, `change-page-artifact-row-${key}`), 0, 'from the left edge')
+  assert.equal(startOf(view, `change-page-section-chevron-${key}:1`), 0, "as its proposal's sections")
   const inBody = (testId: string) => view.find({ testId })?.path.includes('/change-page-body/')
   assert.deepEqual(
     [inBody(`change-page-artifact-${key}:artifacts`), inBody(`change-page-artifact-choice-${key}:proposal`)],
