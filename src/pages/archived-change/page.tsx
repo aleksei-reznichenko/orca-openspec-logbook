@@ -26,7 +26,7 @@ import { notFound } from './not-found'
  *   alone (see `spentCell`);
  * - "Archived": the date the change's folder name starts with (see `archiveDate`);
  * - "Tasks": its checked tasks of all of them, as the lists' dashboards count them (see `countCell`): their
- *   number alone once all are checked, else orange, the work stopped part way, then "+" and the number left
+ *   number alone once all are checked, else yellow, the work stopped part way, then "+" and the number left
  *   in red.
  *
  * Its progress, keyed `change-page-progress-<change>` after the change's key (see `changeKey`), is the

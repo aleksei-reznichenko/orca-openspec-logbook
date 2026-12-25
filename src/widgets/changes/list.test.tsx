@@ -139,7 +139,7 @@ test('shows each change as a row with its details button, name and task count, a
     .findAll({ type: 'Text' })
     .filter((item) => item.path.includes('/changes-row-') && ['●', '○'].includes(item.text))
   assert.deepEqual(marks, [], 'no mark')
-  // Each count is 12px text with no border or fill, keeping its width, orange, Orca's warning tone,
+  // Each count is 12px text with no border or fill, keeping its width, yellow, Orca's warning tone,
   // while some tasks are checked and some left, and then green, then a 24px progress line, 8px tall. A
   // change without tasks has no count.
   const plain = ['Box', undefined, undefined, false]
@@ -204,17 +204,20 @@ test('shows each change as a row with its details button, name and task count, a
 // The mark of the chat on a change (see `statusOn`).
 
 /**
- * The mark in the box keyed `key`, on a change's row or in the footer's heading: 'orange', 'out' while that one is, or
- * the color and the width of an image, such as 'blue 9'; null without a box.
+ * The mark in the box keyed `key`, on a change's row or in the footer's heading: 'yellow' or 'gray', for a dot of text,
+ * or 'pulse' and the width of the one that pulses, an image, such as 'pulse 9'; null without a box.
  */
 function markIn(view: TestPanel, key: string): string | null {
   const box = nodes(view).find((node) => node.key === key)
   if (!box) return null
   const [mark] = boxes(box.children)
-  if (!mark) return 'out'
-  if (mark.type === 'Text') return mark.props?.tone === 'warning' && mark.children?.[0] === '●' ? 'orange' : 'another'
+  if (!mark) return 'none'
+  if (mark.type === 'Text') {
+    if (mark.children?.[0] !== '●') return 'another'
+    return mark.props?.tone === 'warning' ? 'yellow' : mark.props?.muted ? 'gray' : 'another'
+  }
   const own = boxes(mark.children)[0]
-  return `${/(\w+)-dot/.exec(String(boxes(own?.children)[0]?.props?.src))?.[1]} ${own?.props?.width}`
+  return boxes(own?.children)[0]?.type === 'Image' ? `pulse ${own?.props?.width}` : 'another'
 }
 
 /** The marks on the rows of the changes keyed `keys`, as `markIn` has them. */
@@ -274,22 +277,30 @@ test("marks the change that an open chat is on with the footer's mark, in step w
       draws()
     }
     marks()
-    for (const width of [7, 9, 7, 9]) {
+    for (let i = 0; i < 4; i++) {
       await beat()
-      assert.deepEqual(marks(), [`blue ${width}`, null, 1], 'one draw a second, as for the footer alone')
+      assert.deepEqual(marks(), ['yellow', null, 0], 'a working chat moves nothing')
     }
     await become('needs-you', 'waiting')
-    for (const look of ['out', 'orange', 'out', 'orange']) {
+    for (const look of ['pulse 6', 'pulse 9', 'pulse 6', 'pulse 9']) {
       await beat()
-      assert.deepEqual(marks(), [look, null, 1])
+      assert.deepEqual(marks(), [look, null, 1], 'one draw a second, as for the footer alone')
     }
+    // Answered, as the dot is small: a still one from then on.
+    await beat()
+    await become('working', 'working')
+    await beat()
+    assert.deepEqual(marks().slice(0, 2), ['yellow', null])
+    await beat(3)
+    assert.deepEqual(marks(), ['yellow', null, 0])
+    await become('needs-you', 'waiting')
     // Collapsed, the footer still says how its chats are doing, and so does the list.
     await view.press({ testId: 'sessions-toggle' })
-    assert.deepEqual(marks().slice(0, 2), ['orange', null])
+    assert.deepEqual(marks().slice(0, 2), ['pulse 9', null])
     await become('idle', 'done')
-    assert.deepEqual(marks(), ['gray 7', null, 0])
+    assert.deepEqual(marks(), ['gray', null, 0])
     await beat(10)
-    assert.deepEqual(marks(), ['gray 7', null, 0], 'nothing moves, and the reads found nothing new')
+    assert.deepEqual(marks(), ['gray', null, 0], 'nothing moves, and the reads found nothing new')
     open = []
     await beat(5)
     assert.deepEqual(marks().slice(0, 2), [null, null], 'closed')
@@ -302,14 +313,14 @@ test('drops the marks as Orca focuses another worktree, until the chats there ar
   const mine = chatsAnswer([openChat('mine', { status: 'needs-you', changes: ['tidy-up'] })])
   let reads = 0
   const { view } = await mountChats(() => (reads++ === 0 ? mine : next.promise), { changes: [todo('tidy-up')] })
-  assert.deepEqual(marksOn(view, 'tidy-up'), ['orange'])
+  assert.deepEqual(marksOn(view, 'tidy-up'), ['pulse 9'])
   const focusing = view.emit('workspace.changed', focus('workspace-other'))
   await drawn()
   // The other worktree has a change of that name too.
   assert.deepEqual([listed(view), marksOn(view, 'tidy-up')], [['tidy-up'], [null]])
   next.resolve(chatsAnswer([openChat('theirs', { changes: ['tidy-up'] })]))
   await focusing
-  assert.deepEqual(marksOn(view, 'tidy-up'), ['gray 7'])
+  assert.deepEqual(marksOn(view, 'tidy-up'), ['gray'])
   await done(view)
 })
 
@@ -325,7 +336,7 @@ test('marks for a chat only the change it logged on last, and none once that one
     [earlierChat('closed', 1, 'tidy-up')]
   )
   const { view } = await mountChats(() => chats, { changes, archive })
-  assert.deepEqual(marksOn(view, 'add-session-footer', 'add-about-page', 'tidy-up'), ['blue 9', null, null])
+  assert.deepEqual(marksOn(view, 'add-session-footer', 'add-about-page', 'tidy-up'), ['yellow', null, null])
   await showTab(view, 'archived')
   assert.deepEqual(listed(view), ['archive/2026-12-24-add-notes'])
   const marked = () => nodes(view).filter(({ key }) => key?.startsWith('changes-dot-'))
@@ -339,9 +350,9 @@ test('marks a change with several chats on it once, by the most urgent one', asy
   ) as [OpenChat, OpenChat, OpenChat]
   // As the worker sorts them: those that need the person, then the working ones, then the idle ones.
   for (const [open, look] of [
-    [[asks, works, rests], 'orange'],
-    [[works, rests], 'blue 9'],
-    [[rests, { ...rests, id: 'another' }], 'gray 7'],
+    [[asks, works, rests], 'pulse 9'],
+    [[works, rests], 'yellow'],
+    [[rests, { ...rests, id: 'another' }], 'gray'],
   ] as const) {
     const { view } = await mountChats(() => chatsAnswer([...open]), { changes: [todo('tidy-up')] })
     assert.deepEqual(marksOn(view, 'tidy-up'), [look])
@@ -356,7 +367,7 @@ test('marks the sample changes that the sample chats are on, and no archived one
   const keys = listed(view)
   assert.deepEqual(
     Object.fromEntries(keys.map((key) => [key, marksOn(view, key)[0]]).filter(([, mark]) => mark !== null)),
-    { 'add-view-switcher': 'orange', 'add-data-worker': 'blue 9' }
+    { 'add-view-switcher': 'pulse 9', 'add-data-worker': 'yellow' }
   )
   await showTab(view, 'archived')
   const archivedKeys = listed(view)
@@ -827,7 +838,7 @@ test('shortens a long archived name with an ellipsis, while its count keeps its 
   await done(view)
 })
 
-test('colours every count in the tree orange while it has tasks both checked and left', async () => {
+test('colours every count in the tree yellow while it has tasks both checked and left', async () => {
   const tasks = () => [group('1. Work', task('1.1', true), task('1.2', true), task('1.3', false))]
   const view = await mountWith(
     [change('add-notes', tasks()), change('not-started', [group('1. Work', task('1.1', false), task('1.2', false))])],
@@ -836,7 +847,7 @@ test('colours every count in the tree orange while it has tasks both checked and
       archived('2026-12-08-finished', [group('1. Work', task('1.1', true))]),
     ]
   )
-  // Under way: orange.
+  // Under way: yellow.
   assert.deepEqual(count(view, 'changes-count-add-notes')[1], ['2/3', 'xs', 'warning'])
   // None checked: the total alone, muted.
   assert.deepEqual(count(view, 'changes-count-not-started')[1], ['2', 'xs', 'muted'])
@@ -1257,7 +1268,7 @@ test('counts the Sessions footer, all of it open, so expanding the first changes
   }
   const none = await expandOver(chatsAnswer([]))
   const most = await expandOver(longest)
-  assert.deepEqual([none.footer, most.footer], [0, 2014], 'the most it can draw but for a failed read')
+  assert.deepEqual([none.footer, most.footer], [0, 2030], 'the most it can draw but for a failed read')
   assert.ok(most.count < none.count, `${most.count} changes with the footer, ${none.count} without`)
 })
 
@@ -1267,7 +1278,7 @@ test('counts the marks of the chats on changes, so expanding the first changes s
   const changes = names.map((name) => ({ ...change(name, [group('1. Work', task('1.1', true))]), artifacts: [] }))
   /** Expands the first of them with a chat on each change of `keys`: how many, and the size of the first row. */
   const expandWith = async (keys: string[]) => {
-    const chats = keys.map((key) => openChat(key, { status: 'working', changes: [key] }))
+    const chats = keys.map((key) => openChat(key, { status: 'needs-you', changes: [key] }))
     const { view } = await mountChats(() => chatsAnswer(chats), { changes })
     const tooltip = () => String(view.find({ testId: 'changes-toggle' })?.props.tooltip)
     const expands = Number(/^Expand first (\d+)$/.exec(tooltip())?.[1])

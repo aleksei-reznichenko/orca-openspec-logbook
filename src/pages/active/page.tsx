@@ -31,7 +31,7 @@ type Listing = 'all' | 'todo' | 'done'
  * - "Tasks": their checked tasks of all their tasks.
  *
  * Both count as a change's row counts its tasks, as in the archived changes' dashboard (see `countCell`):
- * their number alone once every one is done, else orange, then "+" and the number left in red.
+ * their number alone once every one is done, else yellow, then "+" and the number left in red.
  *
  * Unlike a change's dashboard, it has no progress line. An empty list, or one without a logged change,
  * shows a dash for the time spent. It starts half a `slot` in, with

@@ -1,5 +1,5 @@
 import type { OrcaNode } from 'orca'
-import { Box, IconButton, Image, Row, Separator, Text } from 'orca'
+import { Box, env, IconButton, Image, Row, Separator, Text } from 'orca'
 import { indent, slot } from './layout'
 import { prefixedText } from './text'
 
@@ -16,14 +16,14 @@ export const markWidth = 16
 const dotWidth = 10
 
 /**
- * The blue dot and the gray one, images in the plugin. Orca has no blue tone, and lets a plugin name no other color. It
- * has a muted one, but no text as small as the small dot. Each is one file for all its sizes, as Orca loads an image
- * anew when its file changes, and draws a gray block meanwhile.
+ * The yellow dot that pulses, an image in the plugin, by the theme: Orca's warning tone in each of its own two themes,
+ * as an image can't take a tone. Text can, but none is smaller than ●. Each is one file for both sizes, as Orca loads
+ * an image anew when its file changes, and draws a gray block meanwhile.
  */
-const dotImages = { blue: 'src/shared/ui/blue-dot.png', gray: 'src/shared/ui/gray-dot.png' }
+const pulseImages = { dark: 'src/shared/ui/yellow-dot-dark.png', light: 'src/shared/ui/yellow-dot-light.png' }
 
-/** How wide those dots are drawn: as the other dots, or small. */
-const dotImageWidth = { full: 9, small: 7 }
+/** How wide the dot that pulses is drawn: as the other dots, or small. */
+const pulseWidth = { full: 9, small: 6 }
 
 /**
  * The layout nodes an open branch adds to its rows and its children's at most, as Orca counts them
@@ -62,33 +62,31 @@ export function expanderTooltip(open: boolean): string {
 
 /**
  * What a leaf's mark shows: `done`, for a task, a green dot when true and otherwise a muted circle, `dot`, a dot in
- * that tone, a blue one, `small` for a smaller one around the same middle, or a gray one, always that small, or a
+ * that tone or a muted one, with `pulse` the yellow one at either size of its pulse, around the same middle, or a
  * `kind` of mark: `bullet`, a muted bullet (•), for any other leaf, `circle`, the muted circle, or `blank`, no mark
  * at all, its box left empty so the leaf's text still starts where its siblings' does.
  */
 export type LeafMark =
   | { done: boolean }
-  | { dot: 'success' | 'warning' }
-  | { dot: 'gray' }
-  | { dot: 'blue'; small?: boolean }
+  | { dot: 'success' | 'warning' | 'muted' }
+  | { dot: 'warning'; pulse: 'full' | 'small' }
   | { kind: 'bullet' | 'circle' | 'blank' }
 
 /** A leaf's mark, as `LeafMark` describes it; `null` for a blank one. */
 export function leafMark(mark: LeafMark): OrcaNode {
   if ('done' in mark) return leafMark(mark.done ? { dot: 'success' } : { kind: 'circle' })
-  if ('dot' in mark) {
-    if (mark.dot === 'blue' || mark.dot === 'gray') {
-      const small = mark.dot === 'gray' || mark.small
-      return (
-        <Box direction="row" width={dotWidth} justify="center" shrink={false}>
-          <Box width={small ? dotImageWidth.small : dotImageWidth.full} shrink={false}>
-            <Image src={dotImages[mark.dot]} alt="" />
-          </Box>
-        </Box>
-      )
-    }
+  if ('pulse' in mark) {
     return (
-      <Text size="xs" tone={mark.dot}>
+      <Box direction="row" width={dotWidth} justify="center" shrink={false}>
+        <Box width={pulseWidth[mark.pulse]} shrink={false}>
+          <Image src={pulseImages[env.theme.colorScheme]} alt="" />
+        </Box>
+      </Box>
+    )
+  }
+  if ('dot' in mark) {
+    return (
+      <Text size="xs" {...(mark.dot === 'muted' ? { muted: true } : { tone: mark.dot })}>
         ●
       </Text>
     )
@@ -104,8 +102,8 @@ export function leafMark(mark: LeafMark): OrcaNode {
 export const boxedMarkWidth = 12
 
 /**
- * `mark` in the middle of a box keyed `key` that keeps its width, `boxedMarkWidth`, so a dot that shrinks or goes out
- * (see `LeafMark`) moves nothing beside it: for a mark that doesn't start a row.
+ * `mark` in the middle of a box keyed `key` that keeps its width, `boxedMarkWidth`, so a dot that shrinks (see
+ * `LeafMark`) moves nothing beside it: for a mark that doesn't start a row.
  */
 export function boxedMark(key: string, mark: LeafMark): OrcaNode {
   return (

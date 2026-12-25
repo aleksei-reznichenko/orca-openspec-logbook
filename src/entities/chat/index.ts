@@ -1,14 +1,14 @@
 export { footerChoice, isChatOpen, toggleChat, toggleEarlier, toggleFooter } from './choices'
 export type { ChatReadsContext, Chats } from './data'
 export {
-  blink,
   chatReads,
   footerRowCounts,
   forgetChats,
   goError,
   goToChat,
   isChatNews,
-  isMarkLit,
+  isMarkFull,
+  pulse,
   readChats,
   shownChats,
   startChatReads,

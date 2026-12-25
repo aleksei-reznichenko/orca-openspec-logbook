@@ -78,7 +78,7 @@ test('sums up the listed changes under the tabs, active or archived, without a p
       ['2/6', 'warning', 'md'],
       ['+4', 'danger', 'xs'],
     ],
-    'orange on "Todo" too'
+    'yellow on "Todo" too'
   )
   // On "Done", every change and task it lists is: their numbers alone.
   await showTab(view, 'active')
@@ -96,7 +96,7 @@ test('sums up the listed changes under the tabs, active or archived, without a p
   // "Active" counts those done. A change without tasks isn't.
   await showTab(view, 'active')
   assert.equal(dashboard(), 'Spent 1h 26m Changes 2/4 +2 Tasks 6/10 +4')
-  // Orange, Orca's warning tone, while changes or tasks are left, and then how many are: small and red.
+  // Yellow, Orca's warning tone, while changes or tasks are left, and then how many are: small and red.
   assert.deepEqual(counts('changes'), [
     ['2/4', 'warning', 'md'],
     ['+2', 'danger', 'xs'],
@@ -116,7 +116,7 @@ test('sums up the listed changes under the tabs, active or archived, without a p
       .findAll({ type: 'Text' })
       .filter((item) => item.path.includes('/changes-dashboard-tasks/'))
       .map((item) => [item.text, item.props.tone])
-  // With tasks left, their count is orange, Orca's warning tone: the work stopped part way.
+  // With tasks left, their count is yellow, Orca's warning tone: the work stopped part way.
   assert.deepEqual(tasksTones().slice(-2), [
     ['6/8', 'warning'],
     ['+2', 'danger'],
@@ -204,7 +204,7 @@ test("draws the list's dashboard as a change's page draws the change's", async (
   }
   /**
    * The looks of what both dashboards have: the line before the tasks' cell, and that cell with its
-   * heading, but not its value, which the list colours orange while tasks are left.
+   * heading, but not its value, which the list colours yellow while tasks are left.
    */
   const shared = (id: string) => {
     const [type, props, children] = look(node(`${id}-dashboard-tasks`)) as [unknown, unknown, unknown[]]

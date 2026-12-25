@@ -26,33 +26,38 @@ test("draws a leaf's mark: a green dot when done, a muted circle when not", asyn
   assert.deepEqual(await markOf({ done: false }), [{ text: '○', muted: true, tone: undefined }])
 })
 
-test('draws a blue dot, full or small, and a small gray one as images around the same middle, in a box as wide as a dot', async () => {
-  const [blue, gray] = ['src/shared/ui/blue-dot.png', 'src/shared/ui/gray-dot.png']
-  for (const [dot, src, width] of [
-    [{ dot: 'blue' }, blue, 9],
-    [{ dot: 'blue', small: true }, blue, 7],
-    [{ dot: 'gray' }, gray, 7],
+test('draws the dot that pulses, full or small, as one image around the same middle, in the yellow of the theme', async () => {
+  const file = (theme: 'dark' | 'light') => `src/shared/ui/yellow-dot-${theme}.png`
+  for (const [pulse, width] of [
+    ['full', 9],
+    ['small', 6],
   ] as const) {
-    const view = await mount(() => <Box>{treeNode({ key: 'leaf', lead: { mark: dot }, text: 'Label' })}</Box>)
+    const mark = { dot: 'warning', pulse } as const
+    const view = await mount(() => <Box>{treeNode({ key: 'leaf', lead: { mark }, text: 'Label' })}</Box>)
     // The mark's box, as any other's, in it the dot's, and in that the image's.
-    const mark = boxes(nodes(view).find(({ key }) => key === 'leaf')?.children)[0]
-    assert.deepEqual([mark?.props?.width, mark?.props?.height], [16, 24])
-    const place = boxes(mark?.children)[0]
+    const drawn = () => boxes(nodes(view).find(({ key }) => key === 'leaf')?.children)[0]
+    assert.deepEqual([drawn()?.props?.width, drawn()?.props?.height], [16, 24])
+    const place = boxes(drawn()?.children)[0]
     assert.deepEqual(place?.props, { direction: 'row', width: 10, justify: 'center', shrink: false })
-    const own = boxes(place?.children)[0]
-    assert.deepEqual(own?.props, { width, shrink: false })
-    // One file for both sizes of the blue one: Orca would load a second one at every other beat.
-    const images = boxes(own?.children).map(({ type, props }) => [type, props])
-    assert.deepEqual(images, [['Image', { src, alt: '' }]])
+    assert.deepEqual(boxes(place?.children)[0]?.props, { width, shrink: false })
+    // One file for both sizes: Orca would load a second one at every other beat.
+    const images = () =>
+      nodes(view)
+        .filter(({ type }) => type === 'Image')
+        .map(({ props }) => props)
+    assert.deepEqual(images(), [{ src: file('dark'), alt: '' }])
+    await view.emit('theme', { colorScheme: 'light' })
+    assert.deepEqual(images(), [{ src: file('light'), alt: '' }])
     assert.deepEqual([view.errors, view.warnings], [[], []])
     await view.unmount()
   }
   // From the plugin's folder, where the tests run.
-  for (const file of [blue, gray]) assert.match(readFileSync(file, 'utf8'), /^.PNG/, file)
+  for (const theme of ['dark', 'light'] as const) assert.match(readFileSync(file(theme), 'utf8'), /^.PNG/, theme)
 })
 
-test('draws a dot in its tone, a bullet, muted, and a blank mark as nothing', async () => {
+test('draws a dot in its tone, or muted, a bullet, muted, and a blank mark as nothing', async () => {
   assert.deepEqual(await markOf({ dot: 'warning' }), [{ text: '●', muted: undefined, tone: 'warning' }])
+  assert.deepEqual(await markOf({ dot: 'muted' }), [{ text: '●', muted: true, tone: undefined }])
   assert.deepEqual(await markOf({ kind: 'bullet' }), [{ text: '•', muted: true, tone: undefined }])
   assert.deepEqual(await markOf({ kind: 'blank' }), [])
 })
@@ -94,6 +99,6 @@ test('puts a tail right after the text, which is shortened before it, in a box t
     [['Text', { size: 'xs', truncate: true }]]
   )
   // After a prefix, the tail still follows the text.
-  const [before, rest] = boxes((await labelOf({ dot: 'gray' }, '1.'))?.children)
+  const [before, rest] = boxes((await labelOf({ dot: 'muted' }, '1.'))?.children)
   assert.deepEqual([before?.props, boxes(rest?.children).map(({ key }) => key)[1]], [{ shrink: false }, 'tail'])
 })

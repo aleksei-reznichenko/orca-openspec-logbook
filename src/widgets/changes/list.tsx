@@ -15,7 +15,7 @@ import {
   spentTotal,
   timingOf,
 } from '../../entities/change'
-import { footerRowCounts, isMarkLit, statusOn } from '../../entities/chat'
+import { footerRowCounts, isMarkFull, statusOn } from '../../entities/chat'
 import type { Change, ChangesAnswer, ChatStatus } from '../../shared/openspec'
 import type { LeafMark } from '../../shared/ui'
 import { countBadge, mutedLine, openBranchNodes, slot, treeNode, wrappedLineNodes, wrappedLines } from '../../shared/ui'
@@ -180,18 +180,19 @@ export function changeStatus({
 
 /** An open chat's mark, and the one that takes its place at every other beat, if any, by how it is doing. */
 const chatMarks: Readonly<Record<ChatStatus, { mark: LeafMark; offBeat?: LeafMark }>> = {
-  working: { mark: { dot: 'blue' }, offBeat: { dot: 'blue', small: true } },
-  'needs-you': { mark: { dot: 'warning' }, offBeat: { kind: 'blank' } },
-  idle: { mark: { dot: 'gray' } },
+  working: { mark: { dot: 'warning' } },
+  'needs-you': { mark: { dot: 'warning', pulse: 'full' }, offBeat: { dot: 'warning', pulse: 'small' } },
+  idle: { mark: { dot: 'muted' } },
 }
 
 /**
  * The mark of an open chat now, by its `status`, in the Sessions footer and on the row of the change it is on alike:
- * a dot, but at every other beat a smaller one while it works, and none while it needs the person (see `blink`).
+ * a dot, yellow while it works or needs the person and gray while it is idle, but at every other beat a smaller one
+ * while it needs the person (see `pulse`).
  */
 export function chatMark(status: ChatStatus): LeafMark {
   const { mark, offBeat = mark } = chatMarks[status]
-  return isMarkLit() ? mark : offBeat
+  return isMarkFull() ? mark : offBeat
 }
 
 /** How the open chat on `change` is doing (see `statusOn`), or `undefined` without one, as for any archived change. */
@@ -202,10 +203,10 @@ function chatStatusOf(change: Change): ChatStatus | undefined {
 /**
  * What the Sessions footer under the list draws at most, as Orca counts a layout (see `countThatFit`, and
  * `sessions` in src/app/sessions.tsx, which draws it): 73 for its box, divider, space and heading with its six
- * marks, each in a box and at most a blue dot, an image in two boxes of its own (see `leafMark`), and its guide, the
- * row of its earlier chats with their divider and guide, and the two lines about what failed; then 23 for each chat,
- * 24 for each of their changes with its amount, count and button, and 4 for each line that counts some left out. All
- * of it counts as open, its earlier chats too. Without a footer, nothing.
+ * marks, each in a box and at most the dot that pulses, an image in two boxes of its own (see `leafMark`), and its
+ * guide, the row of its earlier chats with their divider and guide, and the two lines about what failed; then 23 for
+ * each chat, 24 for each of their changes with its amount, count and button, and 4 for each line that counts some left
+ * out. All of it counts as open, its earlier chats too. Without a footer, nothing.
  */
 function sessionsNodes(): number {
   const rows = footerRowCounts(read(dataSource) === 'sample')

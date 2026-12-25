@@ -27,7 +27,7 @@ import { changesContent, changesToggle, spentCell } from '../../widgets/changes'
  * - "Tasks": the listed ones' checked tasks of all their tasks.
  *
  * Both count as the active changes' dashboard does (see `countCell`): their number alone once every one
- * is done, else orange, the work stopped part way, then "+" and the number left in red.
+ * is done, else yellow, the work stopped part way, then "+" and the number left in red.
  *
  * Unlike a change's dashboard, it has no progress line. A list without a logged change shows a dash for
  * the time. It starts half a `slot` in, with a line before "Spent" over the middle of the chevrons that start

@@ -543,7 +543,7 @@ function fillOf(view: TestPanel, key: string): unknown {
   return boxes(line?.children)[1]?.props?.border ?? null
 }
 
-test('fills the lines of changes and groups in orange while tasks are left, and in the accent once all are checked', async () => {
+test('fills the lines of changes and groups in yellow while tasks are left, and in the accent once all are checked', async () => {
   const [ticked, left] = [task('1.1', true), task('1.2', false)]
   const groups = [group('1. All', ticked, ticked), group('2. Some', ticked, left), group('3. None', left)]
   const view = await mountWith(

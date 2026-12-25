@@ -106,7 +106,7 @@ test('never checks while the panel is hidden, but on the first heartbeat after i
 
 test('draws nothing on heartbeats with no check due', async () => {
   await withHeartbeats(async (beat) => {
-    // Without a worktree, as the sample chat that needs the person blinks (see `blink`).
+    // Without a worktree, as the sample chat that needs the person pulses (see `pulse`).
     const host = hostOver({ 'openspec.versions': versions('0.5.0'), 'openspec.changes': { kind: 'no-worktree' } })
     const plugin = { ...checked(DAY_MS - 10_000), dataSource: 'worktree' }
     const { view, draws } = await mountCounting({ host, persisted: { plugin } })

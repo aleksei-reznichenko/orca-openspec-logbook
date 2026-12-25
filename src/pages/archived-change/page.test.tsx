@@ -135,7 +135,7 @@ test("shows an archived change's time spent, archive date, number of tasks and p
     await dashboard(`${year}-03-09-try-html-panel`),
     `Spent 2m Archived Mar 9 Tasks 1/3 +2 2m Mar 9 1/3 · 33%`
   )
-  // Its tasks left in orange, Orca's warning tone, as its row's count.
+  // Its tasks left in yellow, Orca's warning tone, as its row's count.
   await openPage(view, `archive/${year}-03-09-try-html-panel`)
   const tasksTone = view
     .findAll({ type: 'Text' })
@@ -152,7 +152,7 @@ test("shows an archived change's time spent, archive date, number of tasks and p
   // A folder named by hand may have a date that isn't one, shown as it is, or none.
   assert.equal(await dashboard(`${year}-13-01-slip-of-the-pen`), `Spent – Archived ${year}-13-01 Tasks 0`)
   assert.equal(await dashboard('old-experiment'), 'Spent – Archived Unknown Tasks 0/1 +1 0/1 · 0%')
-  // None checked: the count stays orange, as the work stopped before it began, and all are left.
+  // None checked: the count stays yellow, as the work stopped before it began, and all are left.
   await openPage(view, 'archive/old-experiment')
   assert.deepEqual(
     view

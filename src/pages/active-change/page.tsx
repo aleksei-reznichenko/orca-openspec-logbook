@@ -25,7 +25,7 @@ import { notFound } from './not-found'
  *   as in the lists' dashboards; while rows show times or costs, the cell is "Busy" or "Cost" and shows that
  *   alone (see `spentCell`);
  * - "Tasks": its checked tasks of all of them, as the lists' dashboards count them (see `countCell`): their
- *   number alone once all are checked, else orange, then "+" and the number left in red;
+ *   number alone once all are checked, else yellow, then "+" and the number left in red;
  * - "Next": the number of the change's first unchecked task, while it has one.
  *
  * Its progress, keyed `change-page-progress-<change>` after the change's key (see `changeKey`), is the
