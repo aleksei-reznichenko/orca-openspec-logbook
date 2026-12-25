@@ -357,6 +357,19 @@ test('reads a `goal:` written by hand, and the keys around it as before', () => 
   assert.equal(goal('goal: First\n# a comment\n  not of the goal\n'), 'First')
 })
 
+test('reads a `goal:` with the special characters that a pasted text can hold', () => {
+  const goal = (text: string) => readMetadata(`schema: spec-driven\n${text}\ncreated: 2026-12-25\n`).goal
+  // The CLI writes a line and a paragraph separator as they are, in the middle of the line.
+  for (const separator of ['\u2028', '\u2029']) {
+    assert.equal(goal(`goal: Paste the brief${separator}and keep it`), 'Paste the brief and keep it')
+    assert.equal(goal(`goal: "Paste: the brief${separator}and keep it"`), 'Paste: the brief and keep it')
+  }
+  // A no-break space isn't white space in YAML, so a `#` after one starts no comment.
+  assert.equal(goal('goal: Close issue\u00a0#12 in the panel'), 'Close issue #12 in the panel')
+  assert.equal(goal('goal: Close issue\u00a0#12 # later'), 'Close issue #12')
+  assert.equal(goal('goal: Close it\n  now\t# later'), 'Close it now')
+})
+
 test('cuts a goal over 300 characters, so that Orca takes the layout', () => {
   const goal = (text: string) => readMetadata(`goal: ${text}\n`).goal
   assert.equal(goal('a'.repeat(300)), 'a'.repeat(300))

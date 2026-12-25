@@ -123,8 +123,11 @@ export type ChangeMetadata = { schema: string; skipSpecs: boolean; created?: str
 /** A `key: value` line at the start of a line, the way the CLI writes `.openspec.yaml`. */
 const METADATA_LINE = /^(schema|skip_specs|created)[ \t]*:(.*)$/
 
-/** The line that starts a change's goal, whose text can go on over the lines after it. */
-const GOAL_LINE = /^goal[ \t]*:(.*)$/
+/**
+ * The line that starts a change's goal, whose text can go on over the lines after it. It can hold the line breaks that
+ * YAML takes for none, U+2028 and U+2029, which `.` doesn't match.
+ */
+const GOAL_LINE = /^goal[ \t]*:([\s\S]*)$/
 
 /**
  * The text of `goal:` among the `lines` of a change's `.openspec.yaml`, on one line, or `undefined` when there
@@ -140,7 +143,8 @@ function readGoal(lines: readonly string[]): string | undefined {
   // The first line that starts at the left edge is the next key, or a comment.
   const end = after.findIndex((line) => /^\S/.test(line))
   const more = end === -1 ? after : after.slice(0, end)
-  const first = (GOAL_LINE.exec(lines[start])?.[1] ?? '').trim()
+  // Only YAML's own white space goes here: a no-break space is text, and a `#` after one starts no comment.
+  const first = (GOAL_LINE.exec(lines[start])?.[1] ?? '').replace(/^[ \t]+|[ \t]+$/g, '')
   const oneLine = (parts: readonly string[]) => parts.join(' ').replace(/\s+/g, ' ').trim()
   // A block's text stands as it is, without quotes, escapes or comments.
   if (/^[|>][-+\d]*(?: |$)/.test(first)) return oneLine(more) || undefined
@@ -149,7 +153,7 @@ function readGoal(lines: readonly string[]): string | undefined {
   if (double) return oneLine([unescaped(double[1])]) || undefined
   const single = /^'((?:[^']|'')*)'(?: #.*)?$/.exec(text)
   if (single) return oneLine([single[1].replaceAll("''", "'")]) || undefined
-  return text.replace(/(?:^| )#.*$/, '') || undefined
+  return oneLine([[first, ...more].join(' ').replace(/(?:^|[ \t])#[\s\S]*$/, '')]) || undefined
 }
 
 /**
