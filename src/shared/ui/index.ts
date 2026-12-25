@@ -1,7 +1,7 @@
 export type { CellAddition, CellInfo, DashboardCell } from './dashboard'
 export { cellAddition, countCell, dashboard, tonedValue } from './dashboard'
 export { indent, slot } from './layout'
-export { countBadge, countLabel, progressPercent, progressRow, shareBadge } from './progress'
+export { countBadge, countLabel, countWords, progressPercent, progressRow, shareBadge } from './progress'
 export type { ProseBlock, ProseItem, ProseSpan } from './prose'
 export { bullet, prose, proseNodes } from './prose'
 export { tabStrip } from './tab-strip'

@@ -15,6 +15,17 @@ export function hasTasksLeft(change: Change): boolean {
   return change.completedTasks < change.totalTasks
 }
 
+/** Which of the active changes a list shows: every one, those with tasks left, or those done. */
+export type ActiveListing = 'all' | 'todo' | 'done'
+
+/**
+ * The active changes that `listing` names, of `changes`: every one for "all", those with tasks left for "todo" (see
+ * `hasTasksLeft`), and those with every task checked for "done" (see `isDone`). A change without tasks is in "all" alone.
+ */
+export function listedActive(changes: readonly Change[], listing: ActiveListing): readonly Change[] {
+  return listing === 'all' ? changes : changes.filter(listing === 'todo' ? hasTasksLeft : isDone)
+}
+
 /**
  * The first incomplete change among `changes`: the first active one with an unchecked task, or
  * undefined when there is none. A change without tasks has none to check, and the work on an

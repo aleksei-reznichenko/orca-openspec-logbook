@@ -1,7 +1,7 @@
 import { Box } from 'orca'
 import { assert, mount, test } from 'orca/testing'
 import { boxes, nodes } from '../../testing'
-import { countBadge, progressPercent, shareBadge } from './progress'
+import { countBadge, countWords, progressPercent, shareBadge } from './progress'
 
 test('fills a progress line to the rounded share, but only an empty count shows none and only a full one all', () => {
   assert.deepEqual([progressPercent(2, 6), progressPercent(4, 6), progressPercent(2, 11)], [33, 67, 18])
@@ -39,6 +39,23 @@ test("fills a tiny share's line a little, a nearly whole one not all, and none f
 
 test("draws the text alone without a share, keeping the line's place empty", async () => {
   assert.deepEqual(await badge({ key: 'b', text: 'with 1.2' }), { text: 'with 1.2', line: undefined })
+})
+
+test('draws an amount in the colors of a count that is done, or of one with tasks left, and else muted beside the accent', async () => {
+  /** The text's tone, or "muted", and the tones of the strips that fill the line. */
+  const colors = async (tone?: 'success' | 'warning') => {
+    const view = await mount(() => <Box>{shareBadge({ key: 'b', text: '24m', share: 0.75, label: 'x', tone })}</Box>)
+    const words = view.find({ type: 'Text' })?.props
+    const strips = nodes(view).filter(({ props }) => props?.border)
+    return [words?.tone ?? (words?.muted ? 'muted' : 'plain'), ...new Set(strips.map(({ props }) => props?.border))]
+  }
+  assert.deepEqual(await colors('success'), ['success', 'accent'])
+  assert.deepEqual(await colors('warning'), ['warning', 'warning'])
+  assert.deepEqual(await colors(), ['muted', 'accent'])
+})
+
+test('writes a count as a row does: both numbers while some are checked, else the total', () => {
+  assert.deepEqual([countWords(2, 11), countWords(0, 4), countWords(16, 16)], ['2/11', '4', '16'])
 })
 
 test("names a count's line by its tasks, as before", async () => {

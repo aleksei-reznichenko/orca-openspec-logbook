@@ -49,7 +49,8 @@ function activeChangeDashboard(change: Change, state: ChangeListState): OrcaNode
       busyMs: change.busyMs,
       cost: change.cost === undefined ? undefined : costText(change.cost),
       infoKey: change.busyMs === undefined ? undefined : 'change-page-spent-info',
-      state,
+      // A page shows its tasks, also while the lists hide theirs.
+      end: { tasks: true, amount: read(state.rowAmount) },
     }),
     { cell: 'tasks', heading: 'Tasks', ...countCell(checked, total) },
     ...(next ? [{ cell: 'next', heading: 'Next', value: next.id }] : []),

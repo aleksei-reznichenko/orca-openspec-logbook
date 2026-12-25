@@ -1142,6 +1142,7 @@ function mountArchive(changes: Change[], older: number): Promise<TestPanel> {
       changes,
       older,
       state,
+      end: { tasks: true, amount: 'none' },
       onOpen: () => {},
       empty: {
         icon: 'package',
@@ -1284,6 +1285,20 @@ test("expands 100 archived changes the size of this repository's at once, withou
     await view.press({ testId: 'changes-spent-info' })
   }
   await done(view)
+  // And with their tasks hidden, a bar for each time or cost in place of the count's line.
+  for (const rowAmount of ['time', 'cost']) {
+    const hidden = await mountArchived(alike(100, full, groups), {
+      persisted: { plugin: { rowTasks: false, rowAmount } },
+    })
+    await hidden.press({ testId: 'changes-toggle' })
+    assert.deepEqual([listed(hidden).length, shownDetails(hidden).length, hidden.errors], [100, 100, []])
+    assert.ok(
+      nodes(hidden).some(({ key }) => key?.startsWith('changes-amount-')),
+      'the bars show'
+    )
+    assert.ok(layoutSize(hidden) <= 4500, `${layoutSize(hidden)} for 100 changes with their tasks hidden`)
+    await done(hidden)
+  }
 })
 
 /** How many elements and texts are drawn, as Orca counts them. */
@@ -1348,6 +1363,24 @@ test('expands only the first changes that fit in what Orca accepts, and says how
     await done(view)
   }
 
+  // With their tasks hidden, changes with a time and no task checked draw a filled bar that no count would have. As many
+  // fit as with their tasks shown, since the person can show and hide them with one press.
+  const unchecked = [group('1. Work', task('1.1', false))]
+  const counts: number[] = []
+  for (const rowTasks of [false, true]) {
+    const persisted = { plugin: { rowTasks, rowAmount: 'time' } }
+    const view = await mountArchived(alike(160, { goal, created: '2026-12-14', busyMs: 60_000 }, unchecked), {
+      persisted,
+    })
+    counts.push(fitting(view, 160))
+    await press(view)
+    assert.deepEqual([shownDetails(view).length, view.errors], [counts[0], []])
+    assert.ok(layoutSize(view) <= 4500, `${layoutSize(view)} for ${counts[0]} changes, tasks shown: ${rowTasks}`)
+    if (!rowTasks) assert.ok(layoutSize(view) > 4000, `${layoutSize(view)} leaves little unused`)
+    await done(view)
+  }
+  assert.equal(counts[0], counts[1])
+
   // What a change's page has open costs nothing in the list: as many fit.
   const many = alike(160, { goal, busyMs: 60_000 })
   const key = `archive/${many[0].name}`
@@ -1376,7 +1409,7 @@ test('counts the Sessions footer, all of it open, so expanding the first changes
     { openCount: 11, earlierCount: 11 }
   )
   /** Expands the first archived changes over a worktree whose chats are `chats`: how many, and the footer's size. */
-  const expandOver = async (chats: ChatsAnswer) => {
+  const expandOver = async (chats: ChatsAnswer, rowTasks = true) => {
     const host = mockHost({
       requests: {
         'openspec.changes': { kind: 'changes', changes: active },
@@ -1384,7 +1417,8 @@ test('counts the Sessions footer, all of it open, so expanding the first changes
         'openspec.chats': chats,
       },
     })
-    const view = await mountPanel({ host, persisted: { plugin: { dataSource: 'worktree', rowAmount: 'time' } } })
+    const plugin = { dataSource: 'worktree', rowAmount: 'time', rowTasks }
+    const view = await mountPanel({ host, persisted: { plugin } })
     // Without a focused worktree, a press on the changes' button is remembered nowhere.
     const context = { workspaceId: 'workspace-main', branch: 'main', displayName: 'main', terminals: [] }
     await view.emit('workspace.changed', { context })
@@ -1404,6 +1438,10 @@ test('counts the Sessions footer, all of it open, so expanding the first changes
   assert.deepEqual([none.footer, most.footer], [0, 2030], 'the most it can draw but for a failed read')
   assert.equal(none.count, 100, 'all of them without a footer')
   assert.ok(most.count > 0 && most.count < 100, `${most.count} changes with the footer`)
+  // With the lists' tasks hidden, the footer's rows draw no more, so as many changes fit above it.
+  const hidden = await expandOver(longest, false)
+  assert.ok(hidden.footer <= most.footer, `${hidden.footer} for the footer with the tasks hidden`)
+  assert.equal(hidden.count, most.count)
 })
 
 test('counts the marks of the chats on changes, so expanding the first changes still fits with ten of them', async () => {

@@ -6,7 +6,7 @@
 import type { CheckScenario } from 'orca/testing'
 import { defineCheck } from 'orca/testing'
 import type { ChatsAnswer, HookState, PluginOrigin, VersionsAnswer } from './shared/openspec'
-import { chatsAnswer, earlierChat, hookAt, openChat, versions, worker } from './testing/fixtures'
+import { archived, chatsAnswer, earlierChat, group, hookAt, openChat, task, versions, worker } from './testing/fixtures'
 
 /**
  * The About page over a worker that found `answer`, with version 0.5.0 of the plugin running. A check can't press
@@ -100,6 +100,35 @@ const expandedRows = ({ page = false }: { page?: boolean } = {}): CheckScenario 
 }
 
 /**
+ * The Archived tab once the person hid the lists' tasks, over busy times: finished changes, the longest first, one that
+ * stopped part way, one without a timing log and one without tasks; and a session on an active change, whose row in the
+ * footer ends in the same way.
+ */
+const hiddenTasks = (): CheckScenario => {
+  const minute = 60_000
+  const work = (checked: number, total: number) => [
+    group('1. Work', ...Array.from({ length: total }, (_, n) => task(`1.${n + 1}`, n < checked))),
+  ]
+  const archive = [
+    { ...archived('2026-12-24-track-the-change-of-each-session', work(24, 24)), busyMs: 379 * minute, cost: 96 },
+    { ...archived('2026-12-23-show-proposals', work(31, 31)), busyMs: 75 * minute, cost: 40 },
+    { ...archived('2026-12-22-stopped-part-way', work(3, 8)), busyMs: 150 * minute, cost: 51 },
+    archived('2026-12-21-without-a-log', work(7, 7)),
+    { ...archived('2026-12-20-without-tasks'), busyMs: 6 * minute, cost: 1.35 },
+  ]
+  return {
+    persisted: { plugin: { dataSource: 'worktree', shownTab: 'archived', rowTasks: false } },
+    requests: {
+      'openspec.mode': { dev: true, version: '0.5.0' },
+      'openspec.versions': versions('0.5.0'),
+      'openspec.changes': { kind: 'changes', changes: [{ ...worker(3), busyMs: 31 * minute, cost: 10 }] },
+      'openspec.archive': { kind: 'changes', changes: archive, older: 0 },
+      'openspec.chats': chatsAnswer([openChat('working', { status: 'working', changes: ['add-data-worker'] })]),
+    },
+  }
+}
+
+/**
  * The Proposal view of the sample change keyed `key`, on its page, whose proposal shows at once. A check has no heartbeat, by which a worktree's proposal is read (see `refreshProposals`).
  */
 const sampleProposal = (key: string): CheckScenario => {
@@ -156,6 +185,7 @@ export default defineCheck({
   changes: { requests: { 'openspec.mode': { dev: true, version: '0.5.0' }, 'openspec.versions': versions('0.5.0') } },
   'changes, sessions on them': markedList,
   'changes, expanded': expandedRows(),
+  'changes, tasks hidden': hiddenTasks(),
   'change page, goal': expandedRows({ page: true }),
   'proposal on a page': sampleProposal('add-data-worker'),
   'proposal with a table': sampleProposal('archive/2026-12-08-note-panel-limits'),
