@@ -85,8 +85,9 @@ export function proposalViewNodes(change: Change): number {
 /**
  * The button that opens the `proposal.md` of `change` in an editor tab of Orca, for the end of its Artifacts row
  * while its Proposal view shows, or null while there is no such file to open: before the first answer, and for a
- * change without a proposal. The sample changes have no files, so theirs is disabled. Its icon isn't the one of the
- * button that opens the change's page, which is right above it in the list.
+ * change without a proposal. The sample changes have no files, so theirs is disabled. Its icon is the one of every
+ * button that opens something, such as the change's page, whose button is right above it in the list: the tooltips,
+ * "Open" and "Open file", tell the two apart.
  *
  * Key: `<id>-open-proposal-<change>`.
  */
@@ -100,7 +101,7 @@ export function openProposalButton(id: string, change: Change): OrcaNode {
   return (
     <IconButton
       key={`${id}-open-proposal-${key}`}
-      icon="file-text"
+      icon="open-external"
       label="Open proposal.md"
       tooltip="Open file"
       size="xs"

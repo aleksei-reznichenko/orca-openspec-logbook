@@ -668,7 +668,7 @@ test("ends the Artifacts row with a button that opens the change's proposal, and
       ['Separator', 'changes-open-proposal-first'],
     ])
     const { label, props } = button(view, 'first') ?? {}
-    assert.deepEqual([label, props?.tooltip, props?.icon], ['Open proposal.md', 'Open file', 'file-text'])
+    assert.deepEqual([label, props?.tooltip, props?.icon], ['Open proposal.md', 'Open file', 'open-external'])
     const before = rowsUnder(view, 'first')
     await view.press({ testId: 'changes-open-proposal-first' })
     assert.deepEqual([proposalRequests(host, { open: true }), rowsUnder(view, 'first')], [['first'], before])
