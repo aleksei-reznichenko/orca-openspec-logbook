@@ -49,7 +49,8 @@ function archivedChangeDashboard(change: Change, state: ChangeListState): OrcaNo
       busyMs: change.busyMs,
       cost: change.cost === undefined ? undefined : costText(change.cost),
       infoKey: change.busyMs === undefined ? undefined : 'change-page-spent-info',
-      state,
+      // A page shows its tasks, also while the lists hide theirs.
+      end: { tasks: true, amount: read(state.rowAmount) },
     }),
     { cell: 'archived', heading: 'Archived', value: archiveDate(splitArchiveName(change.name).date) },
     { cell: 'tasks', heading: 'Tasks', ...countCell(checked, total) },

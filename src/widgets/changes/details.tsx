@@ -9,6 +9,7 @@ import {
   cellAddition,
   childInset,
   countBadge,
+  countCell,
   expanderTooltip,
   mutedLine,
   slot,
@@ -17,8 +18,16 @@ import {
 } from '../../shared/ui'
 import { openProposalButton, proposalView, sectionsToggle } from './proposal-view'
 import { phasesToggle, spentView } from './spent-view'
-import type { ChangeListState } from './state'
-import { chooseArtifact, chooseGroupStates, chooseView, nextRowAmount, stepRowAmount, toggleTaskDetails } from './state'
+import type { ChangeListState, RowEnd } from './state'
+import {
+  chooseArtifact,
+  chooseGroupStates,
+  chooseView,
+  nextRowAmount,
+  stepRowAmount,
+  toggleRowTasks,
+  toggleTaskDetails,
+} from './state'
 
 /**
  * The start of a change's progress row, on its page: its time, without a label (see
@@ -39,20 +48,25 @@ const rowAmountLabels: Readonly<Record<RowAmount, string>> = {
 }
 
 /**
- * The info button after a Spent cell's heading (see `dashboard`), keyed `key`, that steps what rows show at
- * their end (see `stepRowAmount`): busy times, then costs, then nothing. It is named for what its press
- * shows, "Show times", "Show costs" or "Hide costs", and outlined while rows show either.
+ * The info button after a Spent cell's heading (see `dashboard`), keyed `key`, that steps what the rows under it,
+ * which end with `end`, show at their end (see `stepRowAmount`): busy times, then costs, then nothing, but for rows
+ * with their tasks hidden, which go from one of the two to the other. It is named for what its press shows, "Show
+ * times", "Show costs" or "Hide costs", and outlined while rows show either.
  */
-export function spentInfo(key: string, state: ChangeListState): CellInfo {
-  const amount = read(state.rowAmount)
-  return { key, label: rowAmountLabels[nextRowAmount(amount)], onPress: stepRowAmount, on: amount !== 'none' }
+export function spentInfo(key: string, end: RowEnd): CellInfo {
+  return {
+    key,
+    label: rowAmountLabels[nextRowAmount(end)],
+    onPress: () => stepRowAmount(end),
+    on: end.amount !== 'none',
+  }
 }
 
 /** A Spent cell's heading while rows show each amount (see `spentCell`). */
 const spentHeadings: Record<RowAmount, string> = { none: 'Spent', time: 'Busy', cost: 'Cost' }
 
 /**
- * A dashboard's Spent cell, keyed `spent`, as what rows show at their end steps it (see `spentInfo`): while
+ * A dashboard's Spent cell, keyed `spent`, as what the rows under it end with, `end`, steps it (see `spentInfo`): while
  * they show nothing, "Spent" over `time`, or a dash, with `cost`, when there is one, small and green at its
  * right end (see `cellAddition`); while they show busy times, "Busy" over `time` alone; while they show
  * costs, "Cost" over `cost` alone, or a dash. With `infoKey`, its info button, keyed so (see `spentInfo`).
@@ -72,16 +86,16 @@ export function spentCell({
   busyMs,
   cost,
   infoKey,
-  state,
+  end,
 }: {
   time: string | undefined
   busyMs: number | undefined
   cost: string | undefined
   infoKey: string | undefined
-  state: ChangeListState
+  end: RowEnd
 }): DashboardCell {
-  const amount = infoKey === undefined ? 'none' : read(state.rowAmount)
-  const info = infoKey === undefined ? {} : { info: spentInfo(infoKey, state) }
+  const amount = infoKey === undefined ? 'none' : end.amount
+  const info = infoKey === undefined ? {} : { info: spentInfo(infoKey, end) }
   const heading = spentHeadings[amount]
   if (amount === 'time') return { cell: 'spent', heading, value: time ?? '–', ...info }
   if (amount === 'cost') return { cell: 'spent', heading, value: cost ?? '–', ...info }
@@ -89,6 +103,29 @@ export function spentCell({
   const value = hours === undefined ? (time ?? '–') : rounded(hours)
   const wide = cost !== undefined && busyMs !== undefined && Math.round(busyMs / 1000) >= 3600
   return { cell: 'spent', heading, value, wide, ...cellAddition(cost, 'success'), ...info }
+}
+
+/**
+ * A list dashboard's Tasks cell, keyed `tasks`: the `checked` tasks of all `total` that its changes have (see
+ * `countCell`). With `infoKey`, an info button after its heading, keyed so, hides the tasks of the lists' rows, or shows
+ * them again (see `toggleRowTasks`). It is named for what its press does, "Hide tasks" or "Show tasks", and outlined
+ * while the rows, which end with `end`, show them. The list gives none where its Spent cell has no time, as nothing
+ * could take the tasks' place (see `rowEnd`).
+ */
+export function tasksCell({
+  checked,
+  total,
+  infoKey,
+  end,
+}: {
+  checked: number
+  total: number
+  infoKey: string | undefined
+  end: RowEnd
+}): DashboardCell {
+  const label = end.tasks ? 'Hide tasks' : 'Show tasks'
+  const info = infoKey === undefined ? {} : { info: { key: infoKey, label, onPress: toggleRowTasks, on: end.tasks } }
+  return { cell: 'tasks', heading: 'Tasks', ...countCell(checked, total), ...info }
 }
 
 /** A rounded amount, `text`, after a small muted "≈", inline in the cell's own 16px text. */

@@ -1,11 +1,12 @@
 import type { OrcaNode } from 'orca'
 import { read } from 'orca'
+import type { ActiveListing } from '../../entities/change'
 import {
   activeListState,
   busyTotal,
   costTotal,
-  hasTasksLeft,
   isDone,
+  listedActive,
   panelData,
   spentTotal,
   taskCounts,
@@ -13,11 +14,8 @@ import {
 import type { Change } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
 import { countCell, dashboard, slot } from '../../shared/ui'
-import type { ChangeListState } from '../../widgets/changes'
-import { changesContent, changesToggle, spentCell } from '../../widgets/changes'
-
-/** The Active tab's states, as its page is given them (see `activePage`). */
-type Listing = 'all' | 'todo' | 'done'
+import type { ChangeListState, RowEnd } from '../../widgets/changes'
+import { changesContent, changesToggle, rowEnd, spentCell, tasksCell } from '../../widgets/changes'
 
 /**
  * The dashboard of the active changes that the list shows, `listed`, whichever of the tab's states lists
@@ -28,9 +26,10 @@ type Listing = 'all' | 'todo' | 'done'
  *   right end of its value, in green, Orca's success tone (see `costTotal`); while rows show times or costs,
  *   it is "Busy" or "Cost" and shows that alone (see `spentCell`);
  * - "Changes": those with every task checked, which can be archived, of their number;
- * - "Tasks": their checked tasks of all their tasks.
+ * - "Tasks": their checked tasks of all their tasks. Where "Spent" has a time, an info button after its heading, keyed
+ *   `changes-tasks-info`, hides the tasks of the lists' rows and shows them again (see `tasksCell`).
  *
- * Both count as a change's row counts its tasks, as in the archived changes' dashboard (see `countCell`):
+ * The rows end as `end` says (see `rowEnd`), and the two buttons change it. The last two cells count as a change's row counts its tasks, as in the archived changes' dashboard (see `countCell`):
  * their number alone once every one is done, else yellow, "+" and the number left after it.
  *
  * Unlike a change's dashboard, it has no progress line. An empty list, or one without a logged change,
@@ -38,7 +37,7 @@ type Listing = 'all' | 'todo' | 'done'
  * a line before "Spent" over the middle of the chevrons that start the
  * list's rows below it, and the text of its first cell over the rows' names (see `changesContent`).
  */
-function activeDashboard(listed: readonly Change[], state: ChangeListState): OrcaNode {
+function activeDashboard(listed: readonly Change[], end: RowEnd): OrcaNode {
   const spent = spentTotal(listed)
   const { checked, total } = taskCounts(listed)
   const done = listed.filter(isDone).length
@@ -48,10 +47,10 @@ function activeDashboard(listed: readonly Change[], state: ChangeListState): Orc
       busyMs: busyTotal(listed),
       cost: costTotal(listed),
       infoKey: spent === '–' ? undefined : 'changes-spent-info',
-      state,
+      end,
     }),
     { cell: 'changes', heading: 'Changes', ...countCell(done, listed.length) },
-    { cell: 'tasks', heading: 'Tasks', ...countCell(checked, total) },
+    tasksCell({ checked, total, infoKey: spent === '–' ? undefined : 'changes-tasks-info', end }),
   ]
   return dashboard({ id: 'changes', cells, progress: null, tabs: 'above', inset: slot / 2 })
 }
@@ -60,9 +59,8 @@ function activeDashboard(listed: readonly Change[], state: ChangeListState): Orc
  * The Active tab's page, for the tabs layout: the button that expands or collapses the listed
  * changes' details (see `changesToggle`), ending the tabs' row; their dashboard, once a read of the
  * changes works (see `activeDashboard`); and the list of the active changes that `listing` names, or
- * what takes its place (see `changesContent`): every one for "all", those with tasks left for "todo"
- * (see `hasTasksLeft`), and those with every task checked for "done" (see `isDone`). A change without
- * tasks shows on "all" alone. `onOpen` opens a change's page.
+ * what takes its place (see `changesContent`), as the tab's state says (see `listedActive`). `onOpen` opens a
+ * change's page.
  *
  * With nothing to list, an empty state takes the list's place: without active changes, one whose
  * button calls `onShowArchived` to show the archived changes; for "todo" with no task left, or "done"
@@ -76,14 +74,15 @@ export function activePage({
   onShowAll,
 }: {
   state: ChangeListState
-  listing: Listing
+  listing: ActiveListing
   onOpen: (key: string) => void
   onShowArchived: () => void
   onShowAll: () => void
 }): { end: OrcaNode; dashboard: OrcaNode[]; body: OrcaNode } {
   const { changes } = read(panelData)
-  const listed = listing === 'all' ? changes : changes.filter(listing === 'todo' ? hasTasksLeft : isDone)
+  const listed = listedActive(changes, listing)
   const list = activeListState()
+  const end = rowEnd(listed)
   // A pencil stands for changes being worked on, a check mark for work done, and a flag for the finish
   // that no change has reached yet.
   const noChanges = {
@@ -112,12 +111,13 @@ export function activePage({
   } as const
   return {
     end: changesToggle({ id: 'changes', changes: listed, state }),
-    dashboard: list.kind === 'changes' ? [activeDashboard(listed, state)] : [],
+    dashboard: list.kind === 'changes' ? [activeDashboard(listed, end)] : [],
     body: changesContent({
       id: 'changes',
       changes: listed,
       list,
       state,
+      end,
       onOpen,
       reading: 'Reading changes',
       failed: "Couldn't read changes",

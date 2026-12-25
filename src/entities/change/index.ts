@@ -38,6 +38,7 @@ export {
   spentTotal,
   timeFact,
 } from './labels'
+export { largestAmounts } from './largest'
 export type { ChangeMemory, FocusedWorktree, PanelMemory, RowAmount, ScopeMemory, TimeMeasure } from './memory'
 export {
   changeView,
@@ -49,12 +50,22 @@ export {
   rememberedScopes,
   rememberTab,
   rowAmountChoice,
+  rowTasksChoice,
   shownMemory,
   shownPage,
   shownScope,
   showPage,
 } from './memory'
-export { currentChange, currentGroup, hasTasksLeft, isDone, shownGroups, taskCounts } from './progress'
+export type { ActiveListing } from './progress'
+export {
+  currentChange,
+  currentGroup,
+  hasTasksLeft,
+  isDone,
+  listedActive,
+  shownGroups,
+  taskCounts,
+} from './progress'
 export type { ProposalRead } from './proposals'
 export {
   noteProposalView,

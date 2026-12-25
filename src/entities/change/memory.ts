@@ -68,6 +68,13 @@ export type RowAmount = 'time' | 'cost' | 'none'
  */
 export const rowAmountChoice = atom<RowAmount | null>('rowAmount', null, { persist: 'plugin', version: 1 })
 
+/**
+ * Whether the lists' rows show their changes' tasks, chosen with a list's Tasks cell's info button: one choice for
+ * the whole panel, every list and set of changes, kept across panel runs and Orca restarts. They do until the button
+ * is first pressed. A list without a busy time shows them whatever it says (see `rowEnd`).
+ */
+export const rowTasksChoice = atom<boolean>('rowTasks', true, { persist: 'plugin', version: 1 })
+
 /** What the panel remembers: each scope's memory, and the scopes from the one written last on. */
 export type PanelMemory = { scopes: Readonly<Record<string, ScopeMemory>>; recent: readonly string[] }
 

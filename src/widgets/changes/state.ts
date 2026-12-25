@@ -1,7 +1,16 @@
 import type { ReadonlyAtom } from 'orca'
 import { derived, read, set } from 'orca'
 import type { ChangeMemory, RowAmount } from '../../entities/change'
-import { changeView, rememberChange, rememberChanges, rowAmountChoice, shownMemory } from '../../entities/change'
+import {
+  busyTotal,
+  changeView,
+  rememberChange,
+  rememberChanges,
+  rowAmountChoice,
+  rowTasksChoice,
+  shownMemory,
+} from '../../entities/change'
+import type { Change } from '../../shared/openspec'
 
 /**
  * What a change list remembers, read from the person's choices for the changes that show (see
@@ -135,21 +144,50 @@ export function rowAmount(): RowAmount {
   return read(rowAmountChoice) ?? (read(shownMemory).rowTimes ? 'time' : 'none')
 }
 
+/**
+ * What rows end with: whether their tasks show, a count and its progress line, and the amount, before the count while
+ * the tasks show, and in place of the line while they don't (see `changeStatus`).
+ */
+export type RowEnd = { tasks: boolean; amount: RowAmount }
+
+/**
+ * What the rows of a list of `listed` end with, and the Sessions footer's with the Active tab's list. Their tasks show
+ * unless the person hid them (see `rowTasksChoice`), and also then where no change has a busy time, as nothing could
+ * take their place. While they are hidden, rows set to show no amount show their busy times. This is worked out here
+ * and never stored, so showing the tasks again brings back what rows showed before (see `rowAmount`). A change's page
+ * always shows its tasks, so it doesn't ask.
+ */
+export function rowEnd(listed: readonly Change[]): RowEnd {
+  const tasks = read(rowTasksChoice) || busyTotal(listed) === undefined
+  const amount = rowAmount()
+  return { tasks, amount: !tasks && amount === 'none' ? 'time' : amount }
+}
+
+/** Hides the tasks of the lists' rows, or shows them again, from a list's Tasks cell's info button (see `rowTasksChoice`). */
+export function toggleRowTasks(): void {
+  set(rowTasksChoice, !read(rowTasksChoice))
+}
+
 /** The order a Spent cell's info button steps through what rows show (see `stepRowAmount`). */
 const rowAmountOrder: readonly RowAmount[] = ['none', 'time', 'cost']
 
-/** What rows show after `amount`, at the next press of a Spent cell's info button: none, time, cost, then none again. */
-export function nextRowAmount(amount: RowAmount): RowAmount {
-  return rowAmountOrder[(rowAmountOrder.indexOf(amount) + 1) % rowAmountOrder.length] ?? 'none'
+/**
+ * What rows that end with `end` show after its amount, at the next press of a Spent cell's info button: none, time,
+ * cost, then none again, or, while their tasks are hidden, time and cost in turn.
+ */
+export function nextRowAmount({ tasks, amount }: RowEnd): RowAmount {
+  const steps = tasks ? rowAmountOrder : rowAmountOrder.filter((step) => step !== 'none')
+  return steps[(steps.indexOf(amount) + 1) % steps.length] ?? 'none'
 }
 
 /**
  * Steps what the rows show at their end, the changes', their groups' and their tasks', in the lists and on
- * the changes' pages: from nothing to their busy times, then their costs, then nothing again. One choice for
- * the whole panel, from any Spent cell's info button, kept across panel runs and Orca restarts.
+ * the changes' pages: from nothing to their busy times, then their costs, then nothing again, which the button over
+ * rows with their tasks hidden skips (see `nextRowAmount`). One choice for the whole panel, from any Spent cell's info
+ * button, whose rows end with `end`, kept across panel runs and Orca restarts.
  */
-export function stepRowAmount(): void {
-  set(rowAmountChoice, nextRowAmount(rowAmount()))
+export function stepRowAmount(end: RowEnd): void {
+  set(rowAmountChoice, nextRowAmount(end))
 }
 
 /**

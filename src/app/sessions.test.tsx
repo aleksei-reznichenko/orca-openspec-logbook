@@ -330,6 +330,106 @@ test("shows a change's busy time or cost before its count, as its row in the lis
   await done(view)
 })
 
+/**
+ * What the row keyed `key` ends with, after its change's name and the mark of a chat on it: each text as [its words, its
+ * tone or "muted"], and its line as [its accessible name, its percentage, the tone of its fill].
+ */
+const rowEnds = (view: TestPanel, key: string) => {
+  const walk = (item: TreeSnapshot): unknown[][] => {
+    if (item.type === 'IconButton') return []
+    if (item.type === 'Text') {
+      const words = (item.children ?? []).filter((child) => typeof child === 'string').join('')
+      return [[words, item.props?.tone ?? (item.props?.muted ? 'muted' : 'plain')]]
+    }
+    const inside = boxes(item.children)
+    const line = inside.find(({ type }) => type === 'Progress')
+    return line ? [[line.props?.label, line.props?.value, inside.at(-1)?.props?.border]] : inside.flatMap(walk)
+  }
+  const row = node(view, key)
+  const ends = row ? walk(row) : []
+  return ends.slice(ends.findIndex(([, tone]) => tone === 'plain') + 1).filter(([words]) => words !== '●')
+}
+
+/** A group of `total` tasks, the first `checked` of them checked. */
+const tasksOf = (checked: number, total: number) =>
+  group('1. Work', ...Array.from({ length: total }, (_, n) => task(`1.${n + 1}`, n < checked)))
+
+// sessions, "A session's change while tasks are hidden": "Tasks hidden", "Under another view"
+test("ends a chat's change as its row on the Active tab once the lists hide their tasks, under any view", async () => {
+  const footer = { ...change('add-session-footer', [tasksOf(11, 15)]), busyMs: 31 * 60_000 }
+  const longest = { ...change('longest', [tasksOf(3, 3)]), busyMs: 124 * 60_000 }
+  const archivedKey = 'archive/2026-12-24-add-about-page'
+  const view = await mountFooter(chatsAnswer([openChat('a', { changes: ['add-session-footer', archivedKey] })]), {
+    changes: [footer, longest],
+    archive: [{ ...archived('2026-12-24-add-about-page', [tasksOf(1, 1)]), busyMs: 600 * 60_000 }],
+    plugin: { rowAmount: 'time' },
+  })
+  const row = () => rowEnds(view, 'sessions-change-a-add-session-footer')
+  assert.deepEqual(row(), [
+    ['31m ·', 'muted'],
+    ['11/15', 'warning'],
+    ['11 of 15 tasks done', 73, 'warning'],
+  ])
+  await view.press({ testId: 'changes-tasks-info' })
+  const hidden = [
+    ['11/15 ·', 'muted'],
+    ['31m', 'warning'],
+    ['25% of the longest time', 25, 'warning'],
+  ]
+  assert.deepEqual(row(), hidden)
+  assert.deepEqual(rowEnds(view, 'changes-row-add-session-footer'), hidden)
+  // The Archived tab, with a longer time of its own, and a change's page.
+  await showTab(view, 'archived')
+  await view.settled()
+  assert.deepEqual(row(), hidden, 'under the Archived tab')
+  await openPage(view, archivedKey)
+  assert.deepEqual(row(), hidden, "under a change's page")
+  // An archived change ends as it does with the tasks shown.
+  assert.deepEqual(rowEnds(view, `sessions-change-a-${archivedKey}`), [['archived', 'muted']])
+  await done(view)
+})
+
+// "No times on the Active tab"
+test("keeps the count and the progress line of a chat's change while no active change has a busy time", async () => {
+  const view = await mountFooter(chatsAnswer([openChat('a', { changes: ['no-log'] })]), {
+    changes: [change('no-log', [tasksOf(4, 12)])],
+    plugin: { rowTasks: false },
+  })
+  assert.deepEqual(rowEnds(view, 'sessions-change-a-no-log'), [
+    ['4/12', 'warning'],
+    ['4 of 12 tasks done', 33, 'warning'],
+  ])
+  await done(view)
+})
+
+test("ends a change in one way in the footer and in the list on each of the Active tab's states, with the tasks hidden", async () => {
+  // "Todo" lists no change with a busy time, so it keeps its tasks, while "Done" and "Active" hide theirs.
+  const changes = [
+    change('to-do', [tasksOf(1, 4)]),
+    { ...change('finished', [tasksOf(5, 5)]), busyMs: 60 * 60_000 },
+    change('finished-no-log', [tasksOf(2, 2)]),
+    { ...change('no-tasks'), busyMs: 6 * 60_000 },
+  ]
+  const names = changes.map(({ name }) => name)
+  const view = await mountFooter(chatsAnswer([openChat('a', { changes: names })]), {
+    changes,
+    plugin: { rowTasks: false },
+  })
+  const seen: Record<string, string[]> = {}
+  for (const state of ['Todo', 'Done', 'Active']) {
+    assert.equal(text(view, 'tab-active'), state)
+    seen[state] = listed(view)
+    for (const name of listed(view)) {
+      assert.deepEqual(rowEnds(view, `sessions-change-a-${name}`), rowEnds(view, `changes-row-${name}`), name)
+    }
+    if (state === 'Todo') assert.deepEqual(rowEnds(view, 'sessions-change-a-to-do')[0], ['1/4', 'warning'])
+    if (state === 'Active') assert.deepEqual(rowEnds(view, 'sessions-change-a-to-do'), [['1/4', 'muted']])
+    await showTab(view, 'active')
+  }
+  assert.deepEqual(seen, { Todo: ['to-do'], Done: ['finished', 'finished-no-log'], Active: names })
+  await done(view)
+})
+
 test("marks a chat's changes with a muted bullet, whatever the chat's own mark says", async () => {
   const statuses = ['needs-you', 'working', 'idle'] as const
   const changes = ['add-data-worker', 'archive/2026-12-24-add-about-page']

@@ -1,7 +1,7 @@
 # change-list Specification
 
 ## Purpose
-The lists of OpenSpec changes in the panel's Changes view: the active ones on the Active tab and the archived ones on the Archived tab, each under a dashboard that sums it up. They show each change's progress at a glance and, on request, its goal and its days, and lead to its page for all the rest (see `change-page`).
+The lists of OpenSpec changes in the panel's Changes view: the active ones on the Active tab and the archived ones on the Archived tab, each under a dashboard that sums it up. They show each change's progress at a glance, or what it took next to the others, and, on request, its goal and its days, and lead to its page for all the rest (see `change-page`).
 
 ## Requirements
 

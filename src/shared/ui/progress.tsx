@@ -24,29 +24,35 @@ function lineFill(checked: number, total: number): LineFill {
  * The 12px text of a count of `checked` of `total` tasks (see `countLabel`): green, Orca's success tone,
  * once every task is checked, so a finished change or group stands out from the rest; yellow, its
  * warning tone, while some are checked and some left, as work under way or stopped part way; and
- * before any is checked only the total, muted, as "4" for none of 4: nothing is under way yet, and the
+ * before any is checked only the total, muted (see `countWords`): nothing is under way yet, and the
  * empty line beside it says so.
  */
 function countText(checked: number, total: number): OrcaNode {
+  const words = countWords(checked, total)
   if (checked === total) {
     return (
       <Text size="xs" tone="success">
-        {`${total}`}
+        {words}
       </Text>
     )
   }
   if (checked === 0) {
     return (
       <Text size="xs" muted>
-        {`${total}`}
+        {words}
       </Text>
     )
   }
   return (
     <Text size="xs" tone="warning">
-      {countLabel(checked, total)}
+      {words}
     </Text>
   )
+}
+
+/** A row's count of `checked` of `total` tasks in words: as `countLabel`, but only the total before any is checked, as "4" for none of 4. */
+export function countWords(checked: number, total: number): string {
+  return checked === 0 ? `${total}` : countLabel(checked, total)
 }
 
 /** A count in words: `<checked>/<total>`, or only `<total>` when the two are equal (16/16 shows "16"). */
@@ -132,27 +138,43 @@ function tasksLabel(checked: number, total: number): string {
  * fraction of 1, by the rule of a count's line (see `progressPercent`), and named `label` for screen
  * readers. Without a `share`, the text alone, and the line's place left empty, so the text still ends
  * where the others do.
+ *
+ * With a `tone`, the amount has a count's colors (see `countText` and `lineFill`): for `success`, green text and a
+ * line in the accent, as a count with every task checked, and for `warning`, both yellow, as one with tasks left.
  */
 export function shareBadge({
   key,
   text,
   share,
   label = '',
+  tone,
 }: {
   key: string
   text: string
   share?: number
   label?: string
+  tone?: 'success' | 'warning'
 }): OrcaNode {
   return (
     <Box key={key} direction="row" align="center" gap="sm" shrink={false}>
-      <Text size="xs" muted>
-        {text}
-      </Text>
+      {tone === undefined ? (
+        <Text size="xs" muted>
+          {text}
+        </Text>
+      ) : (
+        <Text size="xs" tone={tone}>
+          {text}
+        </Text>
+      )}
       {share === undefined ? (
         <Box width={slot} shrink={false} />
       ) : (
-        progressLine({ percent: progressPercent(share, 1), label, size: { width: slot } })
+        progressLine({
+          percent: progressPercent(share, 1),
+          label,
+          size: { width: slot },
+          fill: tone === 'warning' ? 'warning' : 'accent',
+        })
       )}
     </Box>
   )
