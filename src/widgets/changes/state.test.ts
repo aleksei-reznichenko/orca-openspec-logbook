@@ -10,7 +10,7 @@ function reset(): void {
   set(focusedWorktree, undefined)
 }
 
-// change-list, "Artifacts row": "The last choice comes back"
+// change-page, "Artifacts row": "The last choice comes back"
 test("keeps the artifact chosen in a change's Artifacts row while another view shows, so Artifacts shows it again", () => {
   reset()
   const state = changeListState()
@@ -26,7 +26,7 @@ test("keeps the artifact chosen in a change's Artifacts row while another view s
   assert.equal(read(state.artifacts)['update-readme'], undefined, 'another change has none')
 })
 
-// change-list, "Remembered view": "A view saved before the Artifacts entry"
+// change-page, "Remembered view": "A view saved before the Artifacts entry"
 test('reads views saved before the strip had two levels as it shows them now, and keeps them through a press', () => {
   reset()
   rememberChange('add-data-worker', () => ({ view: 'design' }))

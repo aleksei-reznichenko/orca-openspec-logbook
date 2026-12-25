@@ -36,7 +36,7 @@ export function phaseName(phase: TimingPhase): string {
  * Whether a phase is open: as the person last left it (see `choosePhase`), by its name, otherwise only
  * while it is the phase that started last.
  */
-export function isPhaseOpen({
+function isPhaseOpen({
   choices,
   key,
   breakdown,
@@ -167,7 +167,7 @@ export function phasesToggle({ id, change, state }: { id: string; change: Change
 export type FooterBranch = 'models' | 'tokens' | 'wall'
 
 /** Whether a branch of the footer of the change keyed `key` is open: only once the person opened it. */
-export function isFooterOpen(choices: Readonly<Record<string, boolean>>, key: string, branch: FooterBranch): boolean {
+function isFooterOpen(choices: Readonly<Record<string, boolean>>, key: string, branch: FooterBranch): boolean {
   return choices[`${key}\n${branch}`] === true
 }
 
@@ -232,9 +232,6 @@ const tokenKinds: Readonly<Record<string, (row: TimingUse) => Pick<TimingUse, 'i
     Input: (row) => ({ in: row.in ?? 0 }),
   }
 
-/** The most leaves "Tokens" shows: one for each kind of token. */
-export const tokenKindCount = Object.keys(tokenKinds).length
-
 /**
  * What the change's tokens cost by kind (see `tokenKinds`), the most first: a leaf's count comes after its
  * name, as "Cache reads · 53M", and its amount is its cost, whatever rows show, as by their number the
@@ -295,13 +292,12 @@ function wallPart({ ms, wallMs, phases }: TimingBreakdown): FooterPart {
 
 /**
  * The end of a change's Spent view, under its phases, about the change as a whole: a divider across the
- * view, from the guide beside it in the list, or the page's left edge, to the right edge, then its branches,
+ * view, from the page's left edge to the right edge, then its branches,
  * "Models" (see `modelsPart`) and "Tokens" (see `tokensPart`), both left out for a log that records no
- * requests, and "Wall time" (see `wallPart`). Each is drawn as a phase is, its chevron `inset` in, collapsed
+ * requests, and "Wall time" (see `wallPart`). Each is drawn as a phase is, collapsed
  * until the person opens it, and its leaves as items, with a bullet: a leaf ends with its amount and a line
  * filled to its share, named "<share>% of the <of>" for screen readers, or, with `shareOnly`, with the share
- * alone, as "69%", and with nothing when its amount isn't known. With `closed`, the last branch ends with no
- * divider, as whoever draws the view ends it with one (see `changeDetails`).
+ * alone, as "69%", and with nothing when its amount isn't known.
  *
  * Keys: `<id>-footer-divider-<change>` and `<id>-footer-space-<change>` for the divider and the space after
  * it (see `endDivider`); for each branch, by its id, `<id>-<branch>-<change>`, `<id>-<branch>-chevron-<change>`
@@ -313,21 +309,17 @@ function wallPart({ ms, wallMs, phases }: TimingBreakdown): FooterPart {
 function spentFooter({
   id,
   key,
-  inset,
   choices,
   breakdown,
   measure,
   shareOnly,
-  closed,
 }: {
   id: string
   key: string
-  inset: number
   choices: Readonly<Record<string, boolean>>
   breakdown: TimingBreakdown
   measure: TimeMeasure
   shareOnly: boolean
-  closed: boolean
 }): OrcaNode[] {
   const partNode = ({ branch, name, after, amount, of, leaves }: FooterPart): OrcaNode[] => {
     const keyOf = (part: string) => `${id}-${branch}-${part}-${key}`
@@ -354,7 +346,6 @@ function spentFooter({
     }
     return treeNode({
       key: `${id}-${branch}-${key}`,
-      inset,
       inlinePrefix: true,
       lead: {
         chevron: {
@@ -370,8 +361,7 @@ function spentFooter({
       children: {
         key: keyOf('children'),
         guideKey: keyOf('guide'),
-        // The last branch's divider would stand right on the one that ends the details: that one alone.
-        ...(closed && branch === 'wall' ? {} : { end: { key: keyOf('end'), spaceKey: keyOf('end-space') } }),
+        end: { key: keyOf('end'), spaceKey: keyOf('end-space') },
         empty: leaves.length === 0,
         rows: (at) => leaves.flatMap((leaf, i) => leafNode(leaf, i + 1, childInset(at.labelStart, 'mark'))),
       },
@@ -391,8 +381,7 @@ function spentFooter({
 
 /**
  * The rows of a change's Spent view, under its artifact strip: what its time breakdown holds (see
- * `timingOf`), noted as shown so it is read (see `noteSpentView`). `labelStart` is where the change's
- * details start, as for `changeDetails`; `taskTitle` gives a task's first line by its id, '' for none.
+ * `timingOf`), noted as shown so it is read (see `noteSpentView`). `taskTitle` gives a task's first line by its id, '' for none.
  *
  * - Until the first answer, "Reading the time…", and after a read that failed with none before it,
  *   "Couldn't read the time: <reason>", muted, keyed `<id>-time-reading-<change>` and
@@ -412,7 +401,7 @@ function spentFooter({
  *   while rows show an amount at their end; while they show nothing, each phase and item shows only its
  *   share of the busy time, as "24%", with its line (see `amountBadge`).
  * - Last, a footer about the change as a whole, under a divider across the view: its models, its tokens and
- *   its wall time, a branch each (see `spentFooter`, which `closed` is for).
+ *   its wall time, a branch each (see `spentFooter`).
  *
  * Phases start as the groups do and items as the tasks, so the view lines up with the Tasks view.
  */
@@ -420,29 +409,23 @@ export function spentView({
   id,
   change,
   state,
-  labelStart,
   taskTitle,
-  closed,
 }: {
   id: string
   change: Change
   state: ChangeListState
-  labelStart: number
   taskTitle: (taskId: string) => string
-  closed: boolean
 }): OrcaNode[] {
   const key = changeKey(change)
   noteSpentView(key, change.busyMs)
-  const phaseInset = childInset(labelStart, 'chevron')
-  const lineInset = phaseInset + slot
   const data = timingOf(key)
   const answer = data?.answer
   if (!answer) {
     return data?.error
-      ? [mutedLine(`${id}-time-error-${key}`, lineInset, `Couldn't read the time: ${data.error}`)]
-      : [mutedLine(`${id}-time-reading-${key}`, lineInset, 'Reading the time…')]
+      ? [mutedLine(`${id}-time-error-${key}`, slot, `Couldn't read the time: ${data.error}`)]
+      : [mutedLine(`${id}-time-reading-${key}`, slot, 'Reading the time…')]
   }
-  if (answer.kind !== 'timing') return [mutedLine(`${id}-time-none-${key}`, lineInset, 'No timing log.')]
+  if (answer.kind !== 'timing') return [mutedLine(`${id}-time-none-${key}`, slot, 'No timing log.')]
   const { breakdown } = answer
   const rowAmount = read(state.rowAmount)
   const measure = shownMeasure(breakdown, rowAmount)
@@ -470,7 +453,6 @@ export function spentView({
     const name = phaseName(phase)
     return treeNode({
       key: `${id}-phase-${key}:${n}`,
-      inset: phaseInset,
       lead: {
         chevron: {
           key: `${id}-phase-chevron-${key}:${n}`,
@@ -503,12 +485,10 @@ export function spentView({
     ...spentFooter({
       id,
       key,
-      inset: phaseInset,
       choices: read(state.footerChoices),
       breakdown,
       measure,
       shareOnly,
-      closed,
     }),
   ]
 }

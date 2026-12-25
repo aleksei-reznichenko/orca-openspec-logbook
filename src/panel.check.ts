@@ -59,14 +59,26 @@ const markedList: CheckScenario = {
 }
 
 /**
- * Active changes with and without a goal, both with their details shown: a goal of 80 characters, as long as agents
- * are told to write one at most, which takes several lines. With `page`, the page of the change with that goal.
+ * Active changes with their details shown, one for each thing those can say: a goal and a day, a goal of 80
+ * characters, as long as agents are told to write one at most, which takes several lines, a day alone, a goal over
+ * "No tasks yet.", that line alone, and neither a goal nor a day. Every task is checked, as the Active tab opens on
+ * "Todo", without the changes that have no tasks, while one is left. With `page`, the page of the one with the long
+ * goal, under way.
  */
-const goals = ({ page = false }: { page?: boolean } = {}): CheckScenario => {
+const expandedRows = ({ page = false }: { page?: boolean } = {}): CheckScenario => {
   const goal = 'Read the changes of the focused worktree in the worker, and keep them up to date'
-  const shown = { details: true }
+  const created = '2026-12-14'
+  const noTasks = { completedTasks: 0, totalTasks: 0, taskGroups: [] }
+  const changes = [
+    { ...worker(page ? 3 : 6), created, goal },
+    { ...worker(6), name: 'a-short-goal', created, goal: 'Show the time a change took' },
+    { ...worker(6), name: 'without-a-goal', created },
+    { ...worker(0), name: 'a-goal-without-tasks', goal: 'Try notes', ...noTasks },
+    { ...worker(0), name: 'without-tasks', ...noTasks },
+    { ...worker(6), name: 'nothing-to-say' },
+  ]
   const scope = {
-    changes: { 'add-data-worker': shown, 'change-without-a-goal': shown },
+    changes: Object.fromEntries(changes.map(({ name }) => [name, { details: true }])),
     ...(page ? { page: 'add-data-worker' } : {}),
   }
   const context = { workspaceId: 'workspace-main', branch: 'main', displayName: 'main', terminals: [] }
@@ -81,26 +93,19 @@ const goals = ({ page = false }: { page?: boolean } = {}): CheckScenario => {
     requests: {
       'openspec.mode': { dev: true, version: '0.5.0' },
       'openspec.versions': versions('0.5.0'),
-      'openspec.changes': {
-        kind: 'changes',
-        changes: [
-          { ...worker(3), created: '2026-12-14', goal },
-          { ...worker(1), name: 'change-without-a-goal' },
-        ],
-      },
+      'openspec.changes': { kind: 'changes', changes },
       'openspec.chats': chatsAnswer([]),
     },
   }
 }
 
 /**
- * The Proposal view of the sample change keyed `key`, whose proposal shows at once, in the list or, with `page`, on the
- * change's page. A check has no heartbeat, by which a worktree's proposal is read (see `refreshProposals`).
+ * The Proposal view of the sample change keyed `key`, on its page, whose proposal shows at once. A check has no heartbeat, by which a worktree's proposal is read (see `refreshProposals`).
  */
-const sampleProposal = (key: string, { page = false }: { page?: boolean } = {}): CheckScenario => {
-  const changes = { [key]: { details: true, view: 'artifacts', artifact: 'proposal' } }
+const sampleProposal = (key: string): CheckScenario => {
+  const changes = { [key]: { view: 'artifacts', artifact: 'proposal' } }
   const tab = key.startsWith('archive/') ? 'archived' : 'active'
-  const scope = { changes, tab, ...(page ? { page: key } : {}) }
+  const scope = { changes, tab, page: key }
   return {
     persisted: { plugin: { memory: { scopes: { sample: scope }, recent: ['sample'] } } },
     requests: { 'openspec.mode': { dev: true, version: '0.5.0' }, 'openspec.versions': versions('0.5.0') },
@@ -113,7 +118,9 @@ const unreadProposal: CheckScenario = {
     plugin: {
       dataSource: 'worktree',
       memory: {
-        scopes: { 'worktree:workspace-main': { changes: { 'add-data-worker': { details: true, view: 'artifacts' } } } },
+        scopes: {
+          'worktree:workspace-main': { changes: { 'add-data-worker': { view: 'artifacts' } }, page: 'add-data-worker' },
+        },
         recent: ['worktree:workspace-main'],
       },
     },
@@ -148,11 +155,10 @@ const longest = chatsAnswer(
 export default defineCheck({
   changes: { requests: { 'openspec.mode': { dev: true, version: '0.5.0' }, 'openspec.versions': versions('0.5.0') } },
   'changes, sessions on them': markedList,
-  'changes, goals': goals(),
-  'change page, goal': goals({ page: true }),
-  'proposal in the list': sampleProposal('add-data-worker'),
-  'proposal on a page': sampleProposal('add-data-worker', { page: true }),
-  'proposal with a table': sampleProposal('archive/2026-12-08-note-panel-limits', { page: true }),
+  'changes, expanded': expandedRows(),
+  'change page, goal': expandedRows({ page: true }),
+  'proposal on a page': sampleProposal('add-data-worker'),
+  'proposal with a table': sampleProposal('archive/2026-12-08-note-panel-limits'),
   'proposal not read yet': unreadProposal,
   'sessions, earlier chats shown': footer({ open: true, earlier: true }),
   'sessions, collapsed': footer({ open: false, earlier: false }),

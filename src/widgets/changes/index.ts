@@ -1,4 +1,4 @@
-export { hasTaskTimes, spentCell, timeAndCost } from './details'
+export { spentCell, timeAndCost } from './details'
 export { changeStatus, changesContent, changesToggle, chatMark } from './list'
 export { changePageArtifacts, changePageContent, changePageReading, changePageTitle } from './page-parts'
 export type { ChangeListState } from './state'

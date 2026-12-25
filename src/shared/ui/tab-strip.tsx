@@ -1,6 +1,6 @@
-import type { BoxProps, OrcaNode } from 'orca'
+import type { OrcaNode } from 'orca'
 import { Box, List, ListItem, Separator, Text } from 'orca'
-import { indent, slot } from './layout'
+import { slot } from './layout'
 
 /** A tab of a strip: the keys of its list row and of the box around it, its name, and its press. */
 export type StripTab = {
@@ -18,7 +18,7 @@ function endWidth(buttons: number): number {
 }
 
 /**
- * A strip of tabs, `inset` in, with `paddingY` above and below: a pressable list row each, all on one
+ * A strip of tabs: a pressable list row each, all on one
  * row, each as wide as its name needs plus an equal share of the room left, and its name centred in
  * it. (With equal tabs, a narrow panel would cut "Proposal" while "Tasks" has room to spare.) Once
  * the names don't fit, the longer ones are shortened first, with an ellipsis: a name no longer than
@@ -43,20 +43,15 @@ export function tabStrip({
   key,
   tabs,
   end,
-  inset = 0,
-  paddingY = 'none',
 }: {
   key: string
   tabs: readonly StripTab[]
   end: readonly OrcaNode[]
-  inset?: number
-  paddingY?: BoxProps['paddingY']
 }): OrcaNode {
   const averageLength = tabs.reduce((sum, { name }) => sum + name.length, 0) / tabs.length
   const keepsWidth = { shrink: false, maxWidth: `${Math.floor(100 / tabs.length)}%` } as const
   return (
-    <Box key={key} direction="row" gap="none" paddingY={paddingY}>
-      {indent(inset)}
+    <Box key={key} direction="row" gap="none">
       <Box grow width={0} direction="row" align="center" gap="xs">
         {tabs.map(({ rowKey, slotKey, name, current, disabled = false, onPress }) => (
           <Box key={slotKey} grow minWidth={0} {...(name.length > averageLength ? {} : keepsWidth)}>

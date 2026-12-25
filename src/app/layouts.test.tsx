@@ -85,14 +85,14 @@ test("draws the tabs as it draws a change's artifacts, right under the header", 
     return look({ ...tab, props })
   }
   /**
-   * A strip of tabs: its layout and that of what it holds, its indent, its row and its buttons' box but
+   * A strip of tabs: its layout and that of what it holds, its row and its buttons' box but
    * for its width, which depends on how many buttons there are, then that width, then each tab's look.
    */
   const strip = (key: string) => {
-    const [indent, row, end] = boxes(node(key)?.children)
+    const [row, end] = boxes(node(key)?.children)
     const { width, ...endLayout } = end?.props ?? {}
     return {
-      layout: [node(key)?.props, indent?.props, row?.props, endLayout],
+      layout: [node(key)?.props, row?.props, endLayout],
       endWidth: width,
       tabs: boxes(row?.children).map(tabLook),
     }
@@ -100,7 +100,7 @@ test("draws the tabs as it draws a change's artifacts, right under the header", 
   const own = strip('tabs')
   // The longest name, Archived, is shortened first, until the others take more than a third of the row.
   assert.deepEqual(
-    boxes(boxes(node('tabs')?.children)[1]?.children).map((tab) => [tab.props?.shrink, tab.props?.maxWidth]),
+    boxes(boxes(node('tabs')?.children)[0]?.children).map((tab) => [tab.props?.shrink, tab.props?.maxWidth]),
     [
       [false, '33%'],
       [undefined, undefined],
@@ -117,7 +117,7 @@ test("draws the tabs as it draws a change's artifacts, right under the header", 
   assert.notDeepEqual(own.tabs[0], own.tabs[1])
   // Between the last tab and the buttons, a vertical divider as tall as the tabs, 4px from each.
   // Orca's vertical Separator needs its row to have a height.
-  const end = boxes(node('change-page-artifacts-add-data-worker')?.children)[2]
+  const end = boxes(node('change-page-artifacts-add-data-worker')?.children)[1]
   assert.deepEqual(
     [end?.props?.direction, end?.props?.justify, end?.props?.gap, end?.props?.height],
     ['row', 'end', 'xs', 24]

@@ -134,21 +134,17 @@ test('the sample changes show each kind of time: a busy time, a rough span, unde
   )
 })
 
-test("one archived sample change was archived on the day after its folder's date, which its row and page show", () => {
+test("one archived sample change was archived on the day after its folder's date, which its page shows", () => {
   // The year is left out only in 2026, so the days are compared without it.
   const withoutYear = (text: string | undefined) => text?.replaceAll(', 2026', '')
   assert.deepEqual(
-    sampleArchivedChanges.map((change) => [
-      change.name,
-      withoutYear(archivedDayText(change)),
-      withoutYear(archivedDayText(change, { withTime: true })),
-    ]),
+    sampleArchivedChanges.map((change) => [change.name, withoutYear(archivedDayText(change))]),
     [
-      ['2026-12-11-pin-header-and-scroll-body', 'Dec 11', 'Dec 11, 14:00'],
-      ['2026-12-10-show-archive-dates', 'Dec 10', 'Dec 10, 14:00'],
-      ['2026-12-09-try-html-panel', 'Dec 9 → Dec 10', 'Dec 9 → Dec 10, 14:00'],
+      ['2026-12-11-pin-header-and-scroll-body', 'Dec 11, 14:00'],
+      ['2026-12-10-show-archive-dates', 'Dec 10, 14:00'],
+      ['2026-12-09-try-html-panel', 'Dec 9 → Dec 10, 14:00'],
       // No tasks, so no progress row shows this.
-      ['2026-12-08-note-panel-limits', 'Dec 8', 'Dec 8, 14:00'],
+      ['2026-12-08-note-panel-limits', 'Dec 8, 14:00'],
     ]
   )
 })

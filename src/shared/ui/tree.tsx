@@ -217,16 +217,10 @@ function inlineLine({
  * The lines a wrapped label draws for `text` (see `treeNode`'s `wrap`): its lines, blank ones left
  * out, and at least one, empty for a text with none, so a prefix still has a line to start.
  */
-export function wrappedLines(text: string): string[] {
+function wrappedLines(text: string): string[] {
   const lines = text.split('\n').filter((line) => line.trim() !== '')
   return lines.length > 0 ? lines : ['']
 }
-
-/**
- * The layout nodes each line of a wrapped label adds after its first, as Orca counts them against the
- * 5,000 it accepts: the line's Text and its text. Its first line costs what a one-line label does.
- */
-export const wrappedLineNodes = 2
 
 /**
  * `text` whole, in a column keyed `key` that takes the room its row has left: each of its lines in an

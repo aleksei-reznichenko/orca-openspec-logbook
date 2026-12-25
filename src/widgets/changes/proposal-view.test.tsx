@@ -18,9 +18,12 @@ import {
   mountCounting,
   nextRead,
   nodes,
+  onPages,
   openPage,
+  pressArtifact,
+  pressEntry,
   proposalRequests,
-  showDetails,
+  showAll,
   showTab,
   startOf,
   stripEnd,
@@ -100,12 +103,15 @@ const oneChange = (proposal?: Found): Worktree => ({
   proposals: proposal === undefined ? {} : { first: proposal },
 })
 
-/** Shows the Proposal view of the change keyed `key` in the list, its details shown first, and lets its proposal land. */
+/** Shows the Proposal view of the change keyed `key` on its page, opened first, and lets its proposal land. */
 async function showProposal(view: TestPanel, key: string, beat: Beat) {
-  await showDetails(view, key)
-  await view.press({ testId: `changes-artifact-${key}:artifacts` })
+  if (!view.find({ testId: `change-page-artifacts-${key}` })) {
+    if (view.find({ testId: 'change-page-back' })) await goBack(view)
+    await openPage(view, key)
+  }
+  await pressEntry(view, key, 'artifacts')
   beat()
-  await landed(view, () => text(view, `changes-view-${key}`) !== 'Reading the proposal…')
+  await landed(view, () => text(view, `change-page-view-${key}`) !== 'Reading the proposal…')
 }
 
 /** Mounts a worktree whose one change has the proposal `proposal`, and shows it. */
@@ -116,11 +122,11 @@ async function mountShown(proposal: Found, beat: Beat) {
   return { ...panel, worktree }
 }
 
-const button = (view: TestPanel, key: string, id = 'changes') => view.find({ testId: `${id}-open-proposal-${key}` })
-const chevron = (view: TestPanel, key: string, n: number, id = 'changes') =>
-  view.find({ testId: `${id}-section-chevron-${key}:${n}` })
-const pressSection = (view: TestPanel, key: string, n: number, id = 'changes') =>
-  view.press({ testId: `${id}-section-chevron-${key}:${n}` })
+const button = (view: TestPanel, key: string) => view.find({ testId: `change-page-open-proposal-${key}` })
+const chevron = (view: TestPanel, key: string, n: number) =>
+  view.find({ testId: `change-page-section-chevron-${key}:${n}` })
+const pressSection = (view: TestPanel, key: string, n: number) =>
+  view.press({ testId: `change-page-section-chevron-${key}:${n}` })
 
 /** The words of a node, those of its parts side by side joined by a space, with a bullet, an image, as •. */
 const words = (node: TreeSnapshot | string): string => {
@@ -132,7 +138,7 @@ const words = (node: TreeSnapshot | string): string => {
 }
 
 /** Every row under the Artifacts row of the change keyed `key`, in order, in words: its sections and their text. */
-const rowsUnder = (view: TestPanel, key: string, id = 'changes') => {
+const rowsUnder = (view: TestPanel, key: string, id = 'change-page') => {
   const row = new RegExp(
     `^${id}-(section|section-text|capability|view|proposal-intro|proposal-none|proposal-whole|proposal-open-error|proposal-error)-${key}(:|$)`
   )
@@ -142,9 +148,9 @@ const rowsUnder = (view: TestPanel, key: string, id = 'changes') => {
 }
 
 /** The sections' names of the change keyed `key` whose chevron is "Collapse …", so those that are open. */
-const openSections = (view: TestPanel, key: string, id = 'changes') =>
+const openSections = (view: TestPanel, key: string) =>
   [1, 2, 3, 4, 5].flatMap((n) => {
-    const [, name] = /^Collapse (.+)$/.exec(chevron(view, key, n, id)?.label ?? '') ?? []
+    const [, name] = /^Collapse (.+)$/.exec(chevron(view, key, n)?.label ?? '') ?? []
     return name === undefined ? [] : [name]
   })
 
@@ -184,7 +190,7 @@ the proposal belongs.
 - \`src/worker.ts\`
 `
 
-// change-list, "Proposal view"
+// change-page, "Proposal view"
 
 test("shows a proposal's sections as open rows with their text, in the file's order", async () => {
   await withProposals(async (beat) => {
@@ -211,19 +217,19 @@ test("shows a proposal's sections as open rows with their text, in the file's or
     assert.deepEqual(openSections(view, 'first'), ['Why', 'What Changes', 'Capabilities', 'Impact'])
     assert.deepEqual(proposalRequests(host), ['first'])
     // Drawn as the task groups are: the chevron where a group's is, the guide under its middle, and the divider
-    // that ends an open group, but the last one's, which the divider that ends the details stands for.
-    const inset = startOf(view, 'changes-section-chevron-first:1')
-    const [line, rows] = guide(view, 'changes-section', 'first:1') ?? []
+    // that ends an open group, the last one's too, as nothing follows it on the page.
+    const inset = startOf(view, 'change-page-section-chevron-first:1')
+    const [line, rows] = guide(view, 'change-page-section', 'first:1') ?? []
     assert.equal(line, inset + 12)
-    assert.deepEqual(rows, ['changes-section-text-first:1:1', 'changes-section-end-first:1'])
+    assert.deepEqual(rows, ['change-page-section-text-first:1:1', 'change-page-section-end-first:1'])
     assert.equal(
-      startOf(view, 'changes-section-text-first:1:1'),
+      startOf(view, 'change-page-section-text-first:1:1'),
       inset + 24,
       "the text starts where the section's name does"
     )
-    assert.equal(view.find({ testId: 'changes-section-end-first:4' }), null)
-    await view.press({ testId: 'changes-artifact-first:tasks' })
-    assert.equal(startOf(view, 'changes-group-first:1'), inset)
+    assert.ok(nodes(view).some(({ key }) => key === 'change-page-section-end-first:4'))
+    await pressEntry(view, 'first', 'tasks')
+    assert.equal(startOf(view, 'change-page-group-first:1'), inset)
   })
 })
 
@@ -231,7 +237,7 @@ test('shows what comes before the sections above them, and a proposal without se
   await withProposals(async (beat) => {
     const { view, worktree } = await mountShown('# Proposal\n\nFirst.\n\nSecond.\n', beat)
     assert.deepEqual(rowsUnder(view, 'first'), ['First.', 'Second.'])
-    assert.equal(startOf(view, 'changes-proposal-intro-first:1'), startOf(view, 'changes-artifact-row-first'))
+    assert.equal(startOf(view, 'change-page-proposal-intro-first:1'), startOf(view, 'change-page-artifact-row-first'))
     const show = async (proposal: string) => {
       worktree.proposals.first = proposal
       await view.press({ type: 'IconButton', label: 'Refresh' })
@@ -257,21 +263,19 @@ test('shows what comes before the sections above them, and a proposal without se
   })
 })
 
-test('starts the sections at the left edge of the page, sharing the open ones with the list', async () => {
+test('starts the sections at the left edge of the page, and keeps those collapsed when it closes and opens again', async () => {
   await withProposals(async (beat) => {
     const { view } = await mountShown(spec, beat)
-    await pressSection(view, 'first', 4)
-    await openPage(view, 'first')
-    assert.deepEqual(openSections(view, 'first', 'change-page'), ['Why', 'What Changes', 'Capabilities'])
     assert.equal(startOf(view, 'change-page-section-chevron-first:1'), 0)
     assert.equal(startOf(view, 'change-page-artifact-row-first'), 0)
-    await pressSection(view, 'first', 1, 'change-page')
+    await pressSection(view, 'first', 4)
     await goBack(view)
-    assert.deepEqual(openSections(view, 'first'), ['What Changes', 'Capabilities'])
+    await openPage(view, 'first')
+    assert.deepEqual(openSections(view, 'first'), ['Why', 'What Changes', 'Capabilities'])
   })
 })
 
-// change-list, "Item count of a proposal's section"
+// change-page, "Item count of a proposal's section"
 
 test("counts the items of a section's lists, also in a list that Orca draws, and mutes the count", async () => {
   await withProposals(async (beat) => {
@@ -279,18 +283,20 @@ test("counts the items of a section's lists, also in a list that Orca draws, and
       '## Why\n\nText.\n\n## What Changes\n\n- a\n  - b\n  - c\n- d\n\nThen:\n\n1. e\n2. f\n\n## Impact\n\n| a |\n| - |\n| b |\n',
       beat
     )
-    const counts = [1, 2, 3].map((n) => text(view, `changes-section-count-first:${n}`))
+    const counts = [1, 2, 3].map((n) => text(view, `change-page-section-count-first:${n}`))
     assert.deepEqual(counts, [undefined, '4', undefined])
     assert.ok(isMuted(view, '4'))
   })
 })
 
-// change-list, "Capabilities in a proposal" and "Kinds of capability a proposal has none of"
+// change-page, "Capabilities in a proposal" and "Kinds of capability a proposal has none of"
 
 test('shows a row for each capability, its kind in a badge that keeps its width, and what is said of it in normal text', async () => {
   await withProposals(async (beat) => {
     const { view } = await mountShown(spec, beat)
-    const badges = view.findAll({ type: 'Badge' }).filter((item) => item.path.includes('/changes-capability-first:3'))
+    const badges = view
+      .findAll({ type: 'Badge' })
+      .filter((item) => item.path.includes('/change-page-capability-first:3'))
     assert.deepEqual(
       badges.map(({ text: kind, props }) => [kind, props.tone]),
       [
@@ -299,13 +305,13 @@ test('shows a row for each capability, its kind in a badge that keeps its width,
         ['Modified', undefined],
       ]
     )
-    const row = nodes(view).find((node) => node.key === 'changes-capability-first:3:1')
+    const row = nodes(view).find((node) => node.key === 'change-page-capability-first:3:1')
     const [indent, , name, badge] = boxes(row?.children)
     // Its bullet stands where those of a list do, and what is said of it starts under its name, nested items further in.
-    const bulletStart = startOf(view, 'changes-section-text-first:2:1:1')
-    assert.equal(startOf(view, 'changes-capability-first:3:1'), bulletStart)
-    assert.equal(startOf(view, 'changes-capability-first:3:1:1'), bulletStart + 16)
-    assert.equal(startOf(view, 'changes-capability-first:3:3:1:1'), bulletStart + 15)
+    const bulletStart = startOf(view, 'change-page-section-text-first:2:1:1')
+    assert.equal(startOf(view, 'change-page-capability-first:3:1'), bulletStart)
+    assert.equal(startOf(view, 'change-page-capability-first:3:1:1'), bulletStart + 16)
+    assert.equal(startOf(view, 'change-page-capability-first:3:3:1:1'), bulletStart + 15)
     assert.equal(indent?.props?.shrink, false)
     assert.deepEqual([name?.props, badge?.props?.shrink], [{ grow: true, width: 0 }, false])
     assert.equal(boxes(name?.children)[0]?.props?.truncate, true)
@@ -335,7 +341,7 @@ test('shows a reason for having no capability as text, and "None." once with nei
   })
 })
 
-// change-list, "Opening and closing a proposal's sections" and "Remembered section choices"
+// change-page, "Opening and closing a proposal's sections" and "Remembered section choices"
 
 test('keeps the sections the person collapsed over an edit, a hidden panel and a restart, for that change alone', async () => {
   await withProposals(async (beat) => {
@@ -345,14 +351,16 @@ test('keeps the sections the person collapsed over an edit, a hidden panel and a
       proposals: { first: spec, second: spec },
     }
     const { view } = await mountOn(worktree)
-    for (const key of ['first', 'second']) await showProposal(view, key, beat)
+    await showProposal(view, 'first', beat)
     assert.equal(chevron(view, 'first', 1)?.props.tooltip, 'Collapse')
     await pressSection(view, 'first', 1)
     assert.deepEqual(
       [chevron(view, 'first', 1)?.label, chevron(view, 'first', 1)?.props.tooltip],
       ['Expand Why', 'Expand']
     )
+    await showProposal(view, 'second', beat)
     assert.deepEqual(openSections(view, 'second'), ['Why', 'What Changes', 'Capabilities', 'Impact'])
+    await showProposal(view, 'first', beat)
     assert.ok(!rowsUnder(view, 'first').includes('The panel shows a line where the proposal belongs.'))
 
     // "The proposal changes": the new item shows, and "Why" stays collapsed.
@@ -370,14 +378,17 @@ test('keeps the sections the person collapsed over an edit, a hidden panel and a
     beat()
     await landed(again, () => chevron(again, 'first', 1) !== null)
     assert.deepEqual(openSections(again, 'first'), ['What Changes', 'Capabilities', 'Impact'])
+    await showProposal(again, 'second', beat)
     assert.deepEqual(openSections(again, 'second'), ['Why', 'What Changes', 'Capabilities', 'Impact'])
+    await showProposal(again, 'first', beat)
 
     // Opened again, it stays open.
     await pressSection(again, 'first', 1)
     assert.ok(openSections(again, 'first').includes('Why'))
     await pressSection(again, 'first', 1)
 
-    // "A change removed and added again".
+    // "A change removed and added again", its page closed, as an open one keeps its change's choices.
+    await goBack(again)
     const { changes } = worktree
     worktree.changes = [change('second')]
     await nextRead(again, beat)
@@ -388,26 +399,26 @@ test('keeps the sections the person collapsed over an edit, a hidden panel and a
   })
 })
 
-// change-list, "Sections button"
-test("collapses every section from the strip's last button, then opens them all, in the list and on the page", async () => {
+// change-page, "Sections button"
+test("collapses every section from the strip's last button, then opens them all", async () => {
   await withProposals(async (beat) => {
     const worktree = oneChange(`${spec}\n## Later\n`)
     const { view } = await mountOn(worktree)
-    const toggle = (id = 'changes') => {
-      const found = view.find({ testId: `${id}-sections-first` })
+    const toggle = () => {
+      const found = view.find({ testId: 'change-page-sections-first' })
       return found && [found.props.icon, found.label, found.props.tooltip]
     }
-    const press = (id = 'changes') => view.press({ testId: `${id}-sections-first` })
+    const press = () => view.press({ testId: 'change-page-sections-first' })
     const collapse = ['collapse', 'Collapse all sections', 'Collapse all']
     const expand = ['expand', 'Expand all sections', 'Expand all']
     const all = ['Why', 'What Changes', 'Capabilities', 'Impact']
-    await showDetails(view, 'first')
-    assert.deepEqual([toggle(), Boolean(view.find({ testId: 'changes-groups-first' }))], [null, true])
-    await view.press({ testId: 'changes-artifact-first:artifacts' })
+    await openPage(view, 'first')
+    assert.deepEqual([toggle(), Boolean(view.find({ testId: 'change-page-groups-first' }))], [null, true])
+    await pressEntry(view, 'first', 'artifacts')
     assert.equal(toggle(), null, 'not read yet')
     beat()
     await landed(view, () => chevron(view, 'first', 1) !== null)
-    assert.equal(view.find({ testId: 'changes-groups-first' }), null, 'the groups button gives way')
+    assert.equal(view.find({ testId: 'change-page-groups-first' }), null, 'the groups button gives way')
 
     // Every section starts open; the empty "Later", which can't open, doesn't count.
     assert.deepEqual(
@@ -421,20 +432,20 @@ test("collapses every section from the strip's last button, then opens them all,
       rowsUnder(view, 'first').map((row) => row.replace(/ \d+$/, '')),
       [...all, 'Later']
     )
-    // The page shares the choice, and the button follows the chevrons: with some open, it opens the rest.
-    await view.press({ testId: 'changes-open-first' })
-    assert.deepEqual([openSections(view, 'first', 'change-page'), toggle('change-page')], [[], expand])
-    await pressSection(view, 'first', 2, 'change-page')
-    assert.deepEqual(toggle('change-page'), expand)
-    await press('change-page')
-    assert.deepEqual([openSections(view, 'first', 'change-page'), toggle('change-page')], [all, collapse])
-    await view.press({ testId: 'change-page-back' })
+    // "Page closed and opened".
+    await goBack(view)
+    await openPage(view, 'first')
+    assert.deepEqual([openSections(view, 'first'), toggle()], [[], expand])
+    // The button follows the chevrons: with some open, it opens the rest.
+    await pressSection(view, 'first', 2)
+    assert.deepEqual(toggle(), expand)
+    await press()
     assert.deepEqual([openSections(view, 'first'), toggle()], [all, collapse])
     await pressSection(view, 'first', 1)
     assert.deepEqual(toggle(), expand)
 
     // "Another artifact".
-    await view.press({ testId: 'changes-artifact-choice-first:design' })
+    await pressArtifact(view, 'first', 'design')
     assert.equal(toggle(), null)
   })
 })
@@ -452,8 +463,7 @@ test('shows no sections button where no section can be opened', async () => {
       const { view } = await mountOn(oneChange(proposal))
       await showProposal(view, 'first', beat)
       assert.ok(rowsUnder(view, 'first').length > 0)
-      assert.equal(view.find({ testId: 'changes-sections-first' }), null)
-      assert.ok(view.find({ testId: 'changes-open-first' }), "the page's button stays")
+      assert.equal(view.find({ testId: 'change-page-sections-first' }), null)
     })
   }
 })
@@ -466,17 +476,17 @@ test('tells sections of the same name apart', async () => {
   })
 })
 
-// change-list, "Reading a change's proposal"
+// change-page, "Reading a change's proposal"
 
 test('reads a proposal once its view shows, with "Reading the proposal…" until it lands', async () => {
   await withProposals(async (beat) => {
     const later = deferred<string>()
     const { view, host } = await mountOn(oneChange(() => later.promise))
-    await showDetails(view, 'first')
+    await openPage(view, 'first')
     beat(2)
     await landed(view)
     assert.deepEqual(proposalRequests(host), [], 'not while its Tasks view shows')
-    await view.press({ testId: 'changes-artifact-first:artifacts' })
+    await pressEntry(view, 'first', 'artifacts')
     assert.deepEqual(rowsUnder(view, 'first'), ['Reading the proposal…'])
     beat(2)
     await drawn()
@@ -486,10 +496,10 @@ test('reads a proposal once its view shows, with "Reading the proposal…" until
       'asked once'
     )
     assert.ok(isMuted(view, 'Reading the proposal…'))
-    const start = startOf(view, 'changes-view-first')
+    const start = startOf(view, 'change-page-view-first')
     later.resolve(spec)
     await landed(view, () => chevron(view, 'first', 1) !== null)
-    assert.equal(start, startOf(view, 'changes-section-chevron-first:1') + 24, "where a section's name starts")
+    assert.equal(start, startOf(view, 'change-page-section-chevron-first:1') + 24, "where a section's name starts")
   })
 })
 
@@ -526,7 +536,7 @@ test('reads a proposal again when its change was modified, drawing nothing for t
     await landed(view)
     assert.equal(rowsUnder(view, 'first')[1], 'The panel shows nothing where the proposal belongs.')
     // "A hidden view".
-    await view.press({ testId: 'changes-artifact-choice-first:design' })
+    await pressArtifact(view, 'first', 'design')
     modify('03')
     await nextRead(view, beat)
     assert.equal(proposalRequests(host).length, 3)
@@ -556,7 +566,10 @@ test('says why a read failed, or keeps what an earlier read found, and reads aga
     const again = `Couldn't read the proposal again: ${denied}`
     assert.deepEqual([rowsUnder(view, 'first').slice(0, 2), proposalRequests(host).length], [[again, 'Why'], 3])
     assert.ok(isMuted(view, again))
-    assert.equal(startOf(view, 'changes-proposal-error-first'), startOf(view, 'changes-section-chevron-first:1') + 24)
+    assert.equal(
+      startOf(view, 'change-page-proposal-error-first'),
+      startOf(view, 'change-page-section-chevron-first:1') + 24
+    )
   })
 })
 
@@ -595,7 +608,7 @@ test('reads a proposal again by itself after a read that failed, once in each re
   })
 })
 
-// change-list, "A change without a proposal", and panel-data, "Length of a proposal"
+// change-page, "A change without a proposal", and panel-data, "Length of a proposal"
 
 test('says that a change has no proposal yet, until one is written, or that it is too long', async () => {
   await withProposals(async (beat) => {
@@ -649,7 +662,7 @@ test("shows another worktree's own proposal once Orca focuses it, and drops an a
   })
 })
 
-// change-list, "Opening a proposal's file"
+// change-page, "Opening a proposal's file"
 
 test("ends the Artifacts row with a button that opens the change's proposal, and keeps its place empty elsewhere", async () => {
   await withProposals(async (beat) => {
@@ -657,20 +670,20 @@ test("ends the Artifacts row with a button that opens the change's proposal, and
     const worktree = { ...oneChange(spec), archive: [archived(folder)] }
     worktree.proposals[`archive/${folder}`] = spec
     const { view, host } = await mountOn(worktree)
-    await showDetails(view, 'first')
-    await view.press({ testId: 'changes-artifact-first:artifacts' })
-    assert.deepEqual(stripEnd(view, 'changes-artifact-row-first'), [33, false, []], 'its place while it is read')
+    await openPage(view, 'first')
+    await pressEntry(view, 'first', 'artifacts')
+    assert.deepEqual(stripEnd(view, 'change-page-artifact-row-first'), [33, false, []], 'its place while it is read')
     beat()
     await landed(view)
-    assert.deepEqual(stripEnd(view, 'changes-artifact-row-first'), [
+    assert.deepEqual(stripEnd(view, 'change-page-artifact-row-first'), [
       33,
       false,
-      ['Separator', 'changes-open-proposal-first'],
+      ['Separator', 'change-page-open-proposal-first'],
     ])
     const { label, props } = button(view, 'first') ?? {}
     assert.deepEqual([label, props?.tooltip, props?.icon], ['Open proposal.md', 'Open file', 'open-external'])
     const before = rowsUnder(view, 'first')
-    await view.press({ testId: 'changes-open-proposal-first' })
+    await view.press({ testId: 'change-page-open-proposal-first' })
     assert.deepEqual([proposalRequests(host, { open: true }), rowsUnder(view, 'first')], [['first'], before])
     // It names the worktree that shows, for the worker to refuse another (see "Another worktree focused meanwhile").
     const requests = host.callsOf('plugin.request') as { name: string; input?: unknown }[]
@@ -679,12 +692,13 @@ test("ends the Artifacts row with a button that opens the change's proposal, and
       workspaceId: 'workspace-main',
     })
     // "Another artifact".
-    await view.press({ testId: 'changes-artifact-choice-first:design' })
-    assert.deepEqual(stripEnd(view, 'changes-artifact-row-first'), [33, false, []])
+    await pressArtifact(view, 'first', 'design')
+    assert.deepEqual(stripEnd(view, 'change-page-artifact-row-first'), [33, false, []])
     // "An archived change".
+    await goBack(view)
     await showTab(view, 'archived')
     await showProposal(view, `archive/${folder}`, beat)
-    await view.press({ testId: `changes-open-proposal-archive/${folder}` })
+    await view.press({ testId: `change-page-open-proposal-archive/${folder}` })
     assert.deepEqual(proposalRequests(host, { open: true }), ['first', `archive/${folder}`])
   })
 })
@@ -692,27 +706,32 @@ test("ends the Artifacts row with a button that opens the change's proposal, and
 test("shows a sample change's own proposal at once, its button disabled, asking the worker for nothing", async () => {
   await withProposals(async (beat) => {
     const { view, host } = await mountOn(oneChange(), {})
-    for (const { name } of sampleChanges) {
-      await view.press({ testId: 'tab-active' })
-      if (!view.find({ testId: `changes-row-${name}` })) continue
-      await showDetails(view, name)
-      await view.press({ testId: `changes-artifact-${name}:artifacts` })
-      assert.ok(rowsUnder(view, name).length > 4, name)
-      assert.equal(button(view, name)?.props.disabled, true)
-    }
+    await showAll(view)
+    await onPages(
+      view,
+      sampleChanges.map(({ name }) => name),
+      async (name) => {
+        await pressEntry(view, name, 'artifacts')
+        assert.ok(rowsUnder(view, name).length > 4, name)
+        assert.equal(button(view, name)?.props.disabled, true)
+      }
+    )
     await showTab(view, 'archived')
-    for (const { name } of sampleArchivedChanges) {
-      await showDetails(view, `archive/${name}`)
-      await view.press({ testId: `changes-artifact-archive/${name}:artifacts` })
-      assert.ok(rowsUnder(view, `archive/${name}`).length > 4, name)
-    }
+    await onPages(
+      view,
+      sampleArchivedChanges.map(({ name }) => `archive/${name}`),
+      async (key) => {
+        await pressEntry(view, key, 'artifacts')
+        assert.ok(rowsUnder(view, key).length > 4, key)
+      }
+    )
     beat(2)
     await landed(view)
     assert.deepEqual([changeRequests(host), proposalRequests(host)], [[], []])
   })
 })
 
-// change-list, "A proposal's file that can't be opened"
+// change-page, "A proposal's file that can't be opened"
 
 test("says under the Artifacts row why a file couldn't be opened, until the next press or until the view is left", async () => {
   await withProposals(async (beat) => {
@@ -720,7 +739,7 @@ test("says under the Artifacts row why a file couldn't be opened, until the next
     const reason = 'the change has no proposal.md'
     const line = `Couldn't open the proposal: ${reason}`
     worktree.refuses = reason
-    await view.press({ testId: 'changes-open-proposal-first' })
+    await view.press({ testId: 'change-page-open-proposal-first' })
     assert.deepEqual(rowsUnder(view, 'first').slice(0, 2), [line, 'Why'])
     assert.ok(isMuted(view, line))
     beat(2)
@@ -728,15 +747,15 @@ test("says under the Artifacts row why a file couldn't be opened, until the next
     assert.equal(rowsUnder(view, 'first')[0], line, 'while the view shows')
     // "Pressed again".
     worktree.refuses = undefined
-    await view.press({ testId: 'changes-open-proposal-first' })
+    await view.press({ testId: 'change-page-open-proposal-first' })
     assert.equal(rowsUnder(view, 'first')[0], 'Why')
     // Left for another artifact, then shown again.
     worktree.refuses = reason
-    await view.press({ testId: 'changes-open-proposal-first' })
-    await view.press({ testId: 'changes-artifact-choice-first:design' })
+    await view.press({ testId: 'change-page-open-proposal-first' })
+    await pressArtifact(view, 'first', 'design')
     beat()
     await landed(view)
-    await view.press({ testId: 'changes-artifact-choice-first:proposal' })
+    await pressArtifact(view, 'first', 'proposal')
     assert.equal(rowsUnder(view, 'first')[0], 'Why')
   })
 })
@@ -754,7 +773,7 @@ test('shows no failure of a press made in another worktree', async () => {
     const press = async () => {
       const later = deferred<unknown>()
       worktree.opens = () => later.promise
-      const pressed = view.press({ testId: 'changes-open-proposal-first' })
+      const pressed = view.press({ testId: 'change-page-open-proposal-first' })
       await drawn()
       return async () => {
         later.reject(hostError('action_failed', 'no window'))
@@ -788,67 +807,15 @@ test('draws a proposal whole whose links would each take a long address, as it i
   })
 })
 
-// change-list, "A proposal of many parts"
-
-/** How many elements and texts are drawn, as Orca counts them. */
-const layoutSize = (view: TestPanel) =>
-  nodes(view).reduce(
-    (sum, node) => sum + 1 + (node.children ?? []).filter((child) => typeof child === 'string').length,
-    0
-  )
+// change-page, "A proposal of many parts"
 
 test("draws a proposal of too many parts whole, as Orca's Markdown", async () => {
   await withProposals(async (beat) => {
     const items = Array.from({ length: 2000 }, (_, n) => `- Item ${n + 1}`).join('\n')
     const { view } = await mountShown(`# Proposal\n\n## Why\n\nText.\n\n## What Changes\n\n${items}\n`, beat)
     assert.deepEqual(rowsUnder(view, 'first'), [`<md>## Why\n\nText.\n\n## What Changes\n\n${items}</md>`])
-    assert.equal(startOf(view, 'changes-proposal-whole-first:1'), startOf(view, 'changes-artifact-row-first'))
-    await view.press({ testId: 'changes-artifact-first:tasks' })
-    assert.ok(view.find({ testId: 'changes-group-first:1' }), 'the panel goes on updating')
-  })
-})
-
-test('expands only as many changes on their Proposal view as fit, before and after their proposals land', async () => {
-  await withProposals(async (beat) => {
-    const hundred = Array.from({ length: 100 }, (_, n) => archived(`2026-12-17-change-${String(n).padStart(3, '0')}`))
-    const keys = hundred.map(({ name }) => `archive/${name}`)
-    // As many parts as a proposal drawn in rows can have.
-    const items = Array.from({ length: 46 }, (_, n) => `- **Item ${n}** is \`one\``).join('\n')
-    const worktree: Worktree = {
-      changes: [],
-      archive: hundred,
-      proposals: Object.fromEntries(keys.map((key) => [key, `## What Changes\n\n${items}\n`])),
-    }
-    const memory = {
-      scopes: {
-        'worktree:workspace-main': {
-          changes: Object.fromEntries(keys.map((key) => [key, { details: false, view: 'artifacts' }])),
-          tab: 'archived',
-        },
-      },
-      recent: ['worktree:workspace-main'],
-    }
-    const { view, host } = await mountOn(worktree, { plugin: { dataSource: 'worktree', lastTab: 'archived', memory } })
-    await landed(view)
-    /** Presses the button that expands the first changes, and gives how many it said it would. */
-    const expandFirst = async () => {
-      const tooltip = String(view.find({ testId: 'changes-toggle' })?.props.tooltip)
-      await view.press({ testId: 'changes-toggle' })
-      return Number(/^Expand first (\d+)$/.exec(tooltip)?.[1])
-    }
-    const unread = await expandFirst()
-    assert.ok(unread >= 3, `${unread} fit`)
-    beat()
-    await landed(view)
-    assert.equal(proposalRequests(host).length, unread)
-    assert.equal(rowsUnder(view, keys[unread - 1]).length, 47, 'in rows')
-    assert.ok(layoutSize(view) <= 4500, `${layoutSize(view)} for ${unread} changes`)
-    // And once they are read: as many fit as their proposals leave room for.
-    await view.press({ testId: 'changes-toggle' })
-    const known = await expandFirst()
-    beat()
-    await landed(view)
-    assert.ok(known >= unread, `${known} fit once ${unread} are read`)
-    assert.ok(layoutSize(view) <= 4500 && layoutSize(view) > 2500, `${layoutSize(view)} for ${known} changes`)
+    assert.equal(startOf(view, 'change-page-proposal-whole-first:1'), startOf(view, 'change-page-artifact-row-first'))
+    await pressEntry(view, 'first', 'tasks')
+    assert.ok(view.find({ testId: 'change-page-group-first:1' }), 'the panel goes on updating')
   })
 })

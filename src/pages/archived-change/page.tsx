@@ -26,13 +26,12 @@ import { notFound } from './not-found'
  *   alone (see `spentCell`);
  * - "Archived": the date the change's folder name starts with (see `archiveDate`);
  * - "Tasks": its checked tasks of all of them, as the lists' dashboards count them (see `countCell`): their
- *   number alone once all are checked, else yellow, the work stopped part way, then "+" and the number left
- *   in red.
+ *   number alone once all are checked, else yellow, the work stopped part way, "+" and the number
+ *   left after it.
  *
  * Its progress, keyed `change-page-progress-<change>` after the change's key (see `changeKey`), is the
  * change's: under the line, its time and cost at the start (see `timeAndCost`), the days it was archived on
- * with its archive time in the middle (see `archivedDayText`), and its tasks' count at the end, as its row in
- * the list shows them. A change without tasks shows none.
+ * with its archive time in the middle (see `archivedDayText`), and its tasks' count at the end. A change without tasks shows none.
  *
  * Its cells start half a `slot` in, as the lists' do: a line before "Spent" under the middle of the
  * title row's back button and over the middle of the chevrons that start the groups' rows, and the
@@ -62,7 +61,7 @@ function archivedChangeDashboard(change: Change, state: ChangeListState): OrcaNo
           checked,
           total,
           start: timeAndCost(change),
-          middle: archivedDayText(change, { withTime: true }),
+          middle: archivedDayText(change),
         }
       : null
   return dashboard({ id: 'change-page', cells, progress, tabs: 'below', inset: slot / 2 })

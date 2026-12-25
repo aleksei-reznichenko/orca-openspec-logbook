@@ -31,6 +31,7 @@ import {
   detailsShown,
   done,
   drawn,
+  goBack,
   mountCounting,
   mountPanel,
   openGallery,
@@ -38,9 +39,11 @@ import {
   openPage,
   pageTitle,
   pressAbout,
+  pressArtifact,
   pressChevron,
   pressDataSwitch,
   pressDetails,
+  pressEntry,
   proposalRequests,
   rootKeys,
   sampleTodo,
@@ -119,8 +122,8 @@ test('pins the header, with the title row in it, and the tabs and the dashboard 
   )
   assert.equal(view.find({ testId: 'active-body' })?.props.scroll, 'y')
   // The header's first row holds the sample changes' title, in the room its icon buttons leave, and the buttons,
-  // which keep their size at the end of that line. Right under it come the facts, as wide as the panel, with no
-  // indent, as the title starts at the panel's left edge.
+  // which keep their size at the end of that line. Right under it come the facts, with no indent, as the
+  // title starts at the panel's left edge, up to the middle of the last button.
   const header = chain.at(-1)
   assert.deepEqual([header?.type, header?.props?.align, header?.props?.gap], ['Row', 'start', 'sm'])
   assert.deepEqual(
@@ -135,7 +138,11 @@ test('pins the header, with the title row in it, and the tabs and the dashboard 
   assert.deepEqual([whole?.key, whole?.props?.direction, whole?.props?.gap], ['header', 'column', 'none'])
   assert.deepEqual(keys(whole), ['header-line', 'worktree-title-under'])
   const [facts, ...others] = boxes(boxes(whole?.children)[1]?.children)
-  assert.deepEqual([facts?.props?.grow, facts?.props?.width, others.length], [true, 0, 0])
+  assert.deepEqual([facts?.props?.grow, facts?.props?.width], [true, 0])
+  assert.deepEqual(
+    others.map((box) => [box.props?.width, box.props?.shrink]),
+    [[12, false]]
+  )
   assert.equal(
     view.findAll({ type: 'Separator' }).filter((line) => line.path.includes('/header/')).length,
     0,
@@ -227,10 +234,9 @@ test('shows loaded changes as rows', async () => {
   assert.equal(view.find({ type: 'EmptyState' }), null, 'no empty state once there are rows')
   assert.equal(view.find({ testId: 'changes-row-write-notes' })?.text, 'write-notes 2/8')
   // The first incomplete change shows its details from the start; its details button hides them.
-  // Without artifacts, its details start with its progress row.
-  assert.ok(view.find({ testId: 'changes-progress-write-notes' }), 'its details show')
+  assert.ok(view.find({ testId: 'changes-no-goal-write-notes' }), 'its details show')
   await view.press({ testId: 'changes-details-write-notes' })
-  assert.equal(view.find({ testId: 'changes-progress-write-notes' }), null, 'a pressed details button hides them')
+  assert.equal(view.find({ testId: 'changes-no-goal-write-notes' }), null, 'a pressed details button hides them')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -330,7 +336,8 @@ test('names the focused worktree in the header while its changes show, above the
   // changes are active, and when they were last synced. The archive isn't read yet: no count.
   const [line] = boxes(row?.children)
   const under = chainTo(view.tree(), (element) => element.key === 'worktree-title-under')?.at(-1)
-  const [description] = boxes(under?.children)
+  const [description, end] = boxes(under?.children)
+  assert.deepEqual([end?.props?.width, end?.props?.shrink], [12, false], 'up to the middle of the (i) button')
   assert.deepEqual(
     [line?.props?.direction, line?.props?.gap, boxes(line?.children).map((child) => child.key ?? child.type)],
     ['row', 'sm', ['Box', 'worktree-title-badge']]
@@ -977,8 +984,10 @@ test('drops an answer for the worktree Orca focused before the panel learned of 
   const view = await mountOnWorktree(() => answer)
   await view.emit('workspace.changed', workspace('show-actual-changes'))
   await view.settled()
+  await openPage(view, 'add-data-worker')
   await pressChevron(view, 'add-data-worker', 2)
   assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'collapsed in "show-actual-changes"')
+  await goBack(view)
 
   const theirs = answer
   answer = { ...changesAnswer('add-main-only'), workspaceId: idOf('main') }
@@ -991,6 +1000,7 @@ test('drops an answer for the worktree Orca focused before the panel learned of 
   answer = theirs
   await view.emit('workspace.changed', workspace('show-actual-changes'))
   await view.settled()
+  await openPage(view, 'add-data-worker')
   assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'still collapsed')
   assert.deepEqual(view.errors, [])
   await view.unmount()
@@ -1090,16 +1100,19 @@ test("keeps each worktree's choices apart, by its id, and the sample changes' ap
   const view = await mountOnWorktree({ kind: 'changes', changes: [worker()] })
   await view.emit('workspace.changed', workspace('main'))
   await view.settled()
+  await openPage(view, 'add-data-worker')
   assert.deepEqual(openGroups(view, 'add-data-worker'), [2])
   await pressChevron(view, 'add-data-worker', 2)
   assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'collapsed in "main"')
 
   await view.emit('workspace.changed', workspace('show-actual-changes'))
   await view.settled()
+  await openPage(view, 'add-data-worker')
   assert.deepEqual(openGroups(view, 'add-data-worker'), [2], 'open in the other, as the current group')
   await view.emit('workspace.changed', workspace('main'))
   await view.settled()
-  assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'collapsed again in "main"')
+  assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'collapsed again in "main", whose page shows again')
+  await goBack(view)
 
   // The sample changes' choices are their own: hiding the sample "add-data-worker"'s details leaves the
   // worktree's change of that name, its current change, showing them.
@@ -1110,6 +1123,7 @@ test("keeps each worktree's choices apart, by its id, and the sample changes' ap
   await pressDataSwitch(view)
   await view.settled()
   assert.equal(detailsShown(view, 'add-data-worker'), true, "the worktree's")
+  await openPage(view, 'add-data-worker')
   assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'with its group as the person left it')
   assert.deepEqual(view.errors, [])
   await view.unmount()
@@ -1120,19 +1134,21 @@ test("keeps each worktree's view of a change apart", async () => {
   const view = await mountOnWorktree({ kind: 'changes', changes: [worker()] })
   await view.emit('workspace.changed', workspace('main'))
   await view.settled()
-  await view.press({ testId: 'changes-artifact-add-data-worker:artifacts' })
-  await view.press({ testId: 'changes-artifact-choice-add-data-worker:design' })
-  assert.equal(text(view, 'changes-view-add-data-worker'), 'Design will show here.')
+  await openPage(view, 'add-data-worker')
+  await pressEntry(view, 'add-data-worker', 'artifacts')
+  await pressArtifact(view, 'add-data-worker', 'design')
+  assert.equal(text(view, 'change-page-view-add-data-worker'), 'Design will show here.')
   await view.emit('workspace.changed', workspace('show-actual-changes'))
   await view.settled()
+  await openPage(view, 'add-data-worker')
   assert.deepEqual(
-    [text(view, 'changes-view-add-data-worker'), openGroups(view, 'add-data-worker')],
+    [text(view, 'change-page-view-add-data-worker'), openGroups(view, 'add-data-worker')],
     [undefined, [2]],
     'Tasks in the other'
   )
   await view.emit('workspace.changed', workspace('main'))
   await view.settled()
-  assert.equal(text(view, 'changes-view-add-data-worker'), 'Design will show here.', 'Design again in "main"')
+  assert.equal(text(view, 'change-page-view-add-data-worker'), 'Design will show here.', 'Design again in "main"')
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -2384,12 +2400,15 @@ test('forgets the choices about a change that went away while its page showed on
     // So it follows the current group when it comes back.
     changes.give({ kind: 'changes', changes: [worker()] })
     await read()
+    await openPage(view, 'add-data-worker')
     assert.deepEqual(openGroups(view, 'add-data-worker'), [2])
+    await goBack(view)
 
     // The same for an archived change, by the reads of the archive.
     const key = 'archive/2026-12-17-tidy-up'
     await showTab(view, 'archived')
     await view.settled()
+    await pressDetails(view, key)
     await openPage(view, key)
     assert.deepEqual(remembered(), [key])
     archive.give(archiveAnswer(['2026-12-16-other']))
@@ -2526,12 +2545,16 @@ const refresh = (view: TestPanel) => view.press({ role: 'button', label: 'Refres
 test('forgets the choices about a change a read no longer finds, so it follows the current group when it comes back', async () => {
   const answers: { changes: ChangesAnswer | string } = { changes: { kind: 'changes', changes: [worker()] } }
   const view = await mountOnMain(answers)
+  await openPage(view, 'add-data-worker')
   await pressChevron(view, 'add-data-worker', 2)
   assert.deepEqual(openGroups(view, 'add-data-worker'), [])
+  // The open page keeps its change's choices: the person goes back first.
+  await goBack(view)
   answers.changes = changesAnswer('show-actual-changes')
   await refresh(view)
   answers.changes = { kind: 'changes', changes: [worker()] }
   await refresh(view)
+  await openPage(view, 'add-data-worker')
   assert.deepEqual(openGroups(view, 'add-data-worker'), [2], 'the current group, open')
   assert.deepEqual(view.errors, [])
   await view.unmount()
@@ -2541,14 +2564,17 @@ test("forgets a change's view with its other choices, so it shows Tasks when it 
   // "A change removed and added again", in "Remembered view".
   const answers: { changes: ChangesAnswer | string } = { changes: { kind: 'changes', changes: [worker()] } }
   const view = await mountOnMain(answers)
-  await view.press({ testId: 'changes-artifact-add-data-worker:artifacts' })
-  await view.press({ testId: 'changes-artifact-choice-add-data-worker:design' })
-  assert.equal(text(view, 'changes-view-add-data-worker'), 'Design will show here.')
+  await openPage(view, 'add-data-worker')
+  await pressEntry(view, 'add-data-worker', 'artifacts')
+  await pressArtifact(view, 'add-data-worker', 'design')
+  assert.equal(text(view, 'change-page-view-add-data-worker'), 'Design will show here.')
+  await goBack(view)
   answers.changes = changesAnswer('show-actual-changes')
   await refresh(view)
   answers.changes = { kind: 'changes', changes: [worker()] }
   await refresh(view)
-  assert.equal(text(view, 'changes-view-add-data-worker'), undefined)
+  await openPage(view, 'add-data-worker')
+  assert.equal(text(view, 'change-page-view-add-data-worker'), undefined)
   assert.deepEqual(openGroups(view, 'add-data-worker'), [2], 'its groups, as Tasks shows them')
   assert.deepEqual(view.errors, [])
   await view.unmount()
@@ -2557,13 +2583,17 @@ test("forgets a change's view with its other choices, so it shows Tasks when it 
 test('forgets nothing on a failed read, or on one that finds nowhere to read from', async () => {
   const answers: { changes: ChangesAnswer | string } = { changes: { kind: 'changes', changes: [worker()] } }
   const view = await mountOnMain(answers)
+  await openPage(view, 'add-data-worker')
   await pressChevron(view, 'add-data-worker', 2)
+  await goBack(view)
   for (const missing of ["Couldn't read openspec/changes", { kind: 'no-openspec' } as const]) {
     answers.changes = missing
     await refresh(view)
     answers.changes = { kind: 'changes', changes: [worker()] }
     await refresh(view)
+    await openPage(view, 'add-data-worker')
     assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'still collapsed')
+    await goBack(view)
   }
   assert.deepEqual(view.errors, [])
   await view.unmount()
@@ -2573,8 +2603,8 @@ test("forgets an archived change's choices by the archive's reads alone", async 
   const key = 'archive/2026-12-17-tidy-up'
   const answers = { changes: changesAnswer('show-actual-changes'), archive: archiveAnswer(['2026-12-17-tidy-up']) }
   const view = await mountOnMain(answers)
-  /** Whether the archived change's details show: its strip, under its row. */
-  const shown = () => view.find({ testId: `changes-artifacts-${key}` }) !== null
+  /** Whether the archived change's details show under its row. */
+  const shown = () => detailsShown(view, key)
   await showTab(view, 'archived')
   await view.settled()
   await pressDetails(view, key)
@@ -2607,7 +2637,6 @@ test("keeps the choices about the change whose page shows, through a read that d
   answers.changes = { kind: 'changes', changes: [worker()] }
   await refresh(view)
   assert.equal(view.find({ testId: 'change-page-gone' }), null, 'back')
-  await view.press({ testId: 'change-page-back' })
   assert.deepEqual(openGroups(view, 'add-data-worker'), [], 'its group as the person left it')
   assert.deepEqual(view.errors, [])
   await view.unmount()

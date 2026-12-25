@@ -19,16 +19,6 @@ export function changeTimeText(change: Change, today = new Date()): string | und
   return time ? changeTimeLabel(time) : undefined
 }
 
-/**
- * The days of an archived change as the middle of its progress row shows them: the date its folder's name
- * starts with, as `archiveDate` writes it, "Dec 17", or "Dec 19 → Dec 20" where its archive time falls on
- * another day (see `archiveDays`), with that time after a comma for `withTime`, as a change's page asks:
- * "Dec 19, 13:57" or "Dec 19 → Dec 20, 00:03", and the day and time alone for a folder without a date. `undefined` for a folder without a date, unless `withTime` and it has an archive time.
- */
-export function archivedDayText(change: Change, { withTime = false }: { withTime?: boolean } = {}): string | undefined {
-  return archiveDayText(archiveDays(change), withTime)
-}
-
 /** Two digits, as the hours and minutes of "00:03". */
 const twoDigits = (value: number): string => String(value).padStart(2, '0')
 
@@ -52,12 +42,14 @@ function archiveDays(change: Change): ArchiveDays {
 }
 
 /**
- * An archived change's days in words, for the start of its progress row: the folder's date, then an
- * arrow and the archive time's day where it is another, then, `withTime`, a comma and the time. A
- * folder without a date gives nothing, or, `withTime`, the archive time's day and time alone.
+ * The days of an archived change in words, as the middle of its page's progress row shows them: the date its
+ * folder's name starts with, as `archiveDate` writes it, with its archive time after a comma, "Dec 19, 13:57", or
+ * "Dec 19 → Dec 20, 00:03" where that time falls on another day (see `archiveDays`). Without an archive time it is
+ * the date alone, and for a folder without a date, the archive time's day and time, or `undefined` without one.
  */
-function archiveDayText({ folder, day, other, time }: ArchiveDays, withTime: boolean): string | undefined {
-  const timed = withTime && day !== undefined && time !== undefined
+export function archivedDayText(change: Change): string | undefined {
+  const { folder, day, other, time } = archiveDays(change)
+  const timed = day !== undefined && time !== undefined
   if (folder === undefined) return timed ? `${archiveDate(day)}, ${time}` : undefined
   const days = other === undefined ? archiveDate(folder) : `${archiveDate(folder)} → ${archiveDate(other)}`
   return timed ? `${days}, ${time}` : days
@@ -93,27 +85,29 @@ function daysBetween(from: string, to: string): number | undefined {
 }
 
 /**
- * What a change's page says of it under its name, what its dashboard doesn't, for `factsLine`: the day
- * it was created, from its `created:` date, as `archiveDate` writes one ("created Dec 14"); for an
- * archived change how many days it stayed open, from its `created:` date to the date its folder's name
- * starts with ("archived after 3 days", "archived the same day"); then how many of its planning
- * artifacts are done ("3/4 artifacts"). The facts it has no data for are left out.
+ * A change's days for `factsLine`, as the lists and its page say them after its goal: the day it was created, from
+ * its `created:` date, as `archiveDate` writes one ("created Dec 14"), and for an archived change how many days it
+ * stayed open, from that date to the one its folder's name starts with ("archived after 3 days", "archived the same
+ * day"). The ones it has no data for are left out.
+ */
+export function changeDays(change: Change): string[] {
+  if (!change.created) return []
+  const created = `created ${archiveDate(change.created)}`
+  const archivedOn = change.archived ? splitArchiveName(change.name).date : undefined
+  const days = archivedOn ? daysBetween(change.created, archivedOn) : undefined
+  if (days === undefined || days < 0) return [created]
+  return [created, days === 0 ? 'archived the same day' : `archived after ${days} day${days === 1 ? '' : 's'}`]
+}
+
+/**
+ * What a change's page says of it under its name, what its dashboard doesn't, for `factsLine`: its days (see
+ * `changeDays`), then how many of its planning artifacts are done ("3/4 artifacts"), for one that has any.
  */
 export function changeFacts(change: Change): string[] {
-  const facts: string[] = []
-  if (change.created) facts.push(`created ${archiveDate(change.created)}`)
-  if (change.archived) {
-    const archivedOn = splitArchiveName(change.name).date
-    const days = change.created && archivedOn ? daysBetween(change.created, archivedOn) : undefined
-    if (days !== undefined && days >= 0) {
-      facts.push(days === 0 ? 'archived the same day' : `archived after ${days} day${days === 1 ? '' : 's'}`)
-    }
-  }
-  if (change.artifacts.length > 0) {
-    const done = change.artifacts.filter(({ status }) => status === 'done').length
-    facts.push(`${done}/${change.artifacts.length} artifacts`)
-  }
-  return facts
+  const { artifacts } = change
+  if (artifacts.length === 0) return changeDays(change)
+  const done = artifacts.filter(({ status }) => status === 'done').length
+  return [...changeDays(change), `${done}/${artifacts.length} artifacts`]
 }
 
 /**

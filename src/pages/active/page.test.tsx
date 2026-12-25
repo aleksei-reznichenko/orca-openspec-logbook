@@ -7,6 +7,7 @@ import {
   archived,
   boxes,
   change,
+  changeRow,
   detailsShown,
   done,
   emptyState,
@@ -76,7 +77,7 @@ test('sums up the listed changes under the tabs, active or archived, without a p
     counts('tasks'),
     [
       ['2/6', 'warning', 'md'],
-      ['+4', 'danger', 'xs'],
+      ['+4', 'warning', 'xs'],
     ],
     'yellow on "Todo" too'
   )
@@ -96,14 +97,14 @@ test('sums up the listed changes under the tabs, active or archived, without a p
   // "Active" counts those done. A change without tasks isn't.
   await showTab(view, 'active')
   assert.equal(dashboard(), 'Spent 1h 26m Changes 2/4 +2 Tasks 6/10 +4')
-  // Yellow, Orca's warning tone, while changes or tasks are left, and then how many are: small and red.
+  // Yellow, Orca's warning tone, while changes or tasks are left, and then how many are, small, in the same yellow.
   assert.deepEqual(counts('changes'), [
     ['2/4', 'warning', 'md'],
-    ['+2', 'danger', 'xs'],
+    ['+2', 'warning', 'xs'],
   ])
   assert.deepEqual(counts('tasks'), [
     ['6/10', 'warning', 'md'],
-    ['+4', 'danger', 'xs'],
+    ['+4', 'warning', 'xs'],
   ])
   // The archive's time spent: the logged busy times added up, the others left out. Its changes and tasks
   // count as the active ones do: one of the four has every task checked.
@@ -119,7 +120,7 @@ test('sums up the listed changes under the tabs, active or archived, without a p
   // With tasks left, their count is yellow, Orca's warning tone: the work stopped part way.
   assert.deepEqual(tasksTones().slice(-2), [
     ['6/8', 'warning'],
-    ['+2', 'danger'],
+    ['+2', 'warning'],
   ])
   // With every task done, their number alone, as in a change's row.
   await reload(view, active.slice(1), [finished])
@@ -250,7 +251,7 @@ test("draws the list's dashboard as a change's page draws the change's", async (
   // The list's starts 12px in, with a line before its first cell too, over the middle of the buttons
   // whose chevrons start the rows under it. Its first cell's text then starts 24px in, 12px, the 1px
   // line and 11px, where the rows' names start, right after those buttons.
-  assert.deepEqual(start(node('changes-row-add-data-worker')), atEdge)
+  assert.deepEqual(start(changeRow(view, 'add-data-worker')), atEdge)
   // On "Todo", as on the Archived tab, three cells.
   assert.deepEqual(cells('changes'), [12, ...lined(['Spent', 'Changes', 'Tasks'])])
   await showTab(view, 'archived')

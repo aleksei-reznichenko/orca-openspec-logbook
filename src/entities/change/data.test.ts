@@ -52,7 +52,7 @@ async function mountTiming(answer: (input: { key: string }) => TimingAnswer | Pr
   return { view, asked }
 }
 
-// change-list, "Reading a change's time"
+// change-page, "Reading a change's time"
 
 test("lands only the newest read's answer for a change", async () => {
   const first = deferred<TimingAnswer>()

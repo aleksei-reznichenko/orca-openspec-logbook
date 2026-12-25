@@ -1,19 +1,12 @@
 import type { OrcaNode } from 'orca'
 import { Box, IconButton, read, Spinner } from 'orca'
-import {
-  changeFacts,
-  dataSource,
-  factsLine,
-  readChangeKey,
-  samplesLoadedAt,
-  syncedAt,
-  timeFact,
-} from '../../entities/change'
+import { changeFacts, dataSource, readChangeKey, samplesLoadedAt, syncedAt, timeFact } from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import type { PageTitle } from '../../shared/ui'
-import { badgedTitle, slot, underTitle } from '../../shared/ui'
+import { badgedTitle, slot } from '../../shared/ui'
 import { artifactStrip, changeDetails, groupsToggle } from './details'
 import type { ChangeListState } from './state'
+import { goalAndFacts } from './summary'
 
 /**
  * What a change's page shows in place of its details while the first read of the worktree's changes,
@@ -102,20 +95,14 @@ export function changePageTitle({
     </Box>
   )
   const under = change
-    ? underTitle({
-        id,
-        inset: slot,
-        subtitle: change.goal,
-        description: factsLine([...changeFacts(change), synced(archived)], { start: change.goal === undefined }),
-      })
+    ? goalAndFacts({ id, change, inset: slot, facts: [...changeFacts(change), synced(archived)] })
     : null
   return { line, under }
 }
 
 /**
- * A change's artifacts, pinned under its page's dashboard, right above the body: the strip the list
- * shows under the change's row (see `artifactStrip`), from the left edge and with no padding. A change
- * without artifacts, such as one on a schema other than spec-driven, has none to pin: it draws
+ * A change's artifact strip, pinned under its page's dashboard, right above the body (see `artifactStrip`). A
+ * change without artifacts, such as one on a schema other than spec-driven, has none to pin: it draws
  * nothing, and the page leaves it out.
  */
 export function changePageArtifacts({
@@ -127,19 +114,14 @@ export function changePageArtifacts({
   change: Change
   state: ChangeListState
 }): OrcaNode {
-  return change.artifacts.length > 0 ? artifactStrip({ id, change, state, inset: 0, paddingY: 'none' }) : null
+  return change.artifacts.length > 0 ? artifactStrip({ id, change, state }) : null
 }
 
 /**
- * The content of that page, under the change's artifacts: its details as the Changes view shows them
- * under the change's row (see `changeDetails`), drawn from the same `state`, so a group opened or a
- * task's details shown on one shows the same way on the other. Unlike the list, the details start
- * at the left edge, without the list's indent under the change's name, leave out the progress line and
- * the artifacts, pinned above (see `changePageArtifacts`), so they start
- * with the task groups, and end with the last task or "No tasks yet.", not a divider.
+ * The content of that page, under the change's artifact strip: the view chosen in it (see `changeDetails`), ending
+ * with its last row, such as the last task or "No tasks yet.".
  *
- * Keys: `<id>-content` for the content, and the details' own keys,
- * as `changeDetails` gives them with `id`.
+ * Keys: `<id>-content` for the content, and the details' own keys, as `changeDetails` gives them with `id`.
  */
 export function changePageContent({
   id,
@@ -152,7 +134,7 @@ export function changePageContent({
 }): OrcaNode {
   return (
     <Box key={`${id}-content`} gap="xs">
-      <Box gap="none">{changeDetails({ id, change, state, labelStart: 0, head: false })}</Box>
+      <Box gap="none">{changeDetails({ id, change, state })}</Box>
     </Box>
   )
 }
