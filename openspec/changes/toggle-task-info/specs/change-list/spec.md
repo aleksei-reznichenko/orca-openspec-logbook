@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Tasks button in a list's dashboard
-While a list dashboard's "Spent" has a time, an info button SHALL follow the "Tasks" heading. Each press SHALL hide the tasks of the lists' rows, or show them again (see "Rows while tasks are hidden"). Its accessible name and tooltip SHALL say what the next press does, "Hide tasks" or "Show tasks", and it SHALL look pressed while tasks show. The cell's own numbers SHALL be the same either way.
+An info button SHALL follow the "Tasks" heading in a list's dashboard, but for a list that keeps its tasks (see "Lists that keep their tasks"). Each press SHALL hide the tasks of the lists' rows, or show them again (see "Rows while tasks are hidden"). Its accessible name and tooltip SHALL say what the next press does, "Hide tasks" or "Show tasks", and it SHALL look pressed while tasks show. The cell's own numbers SHALL be the same either way.
 
 #### Scenario: Hiding tasks
 - **GIVEN** the Archived tab shows "4h 26m" under "Spent" and "6/8" and "+2" under "Tasks", and its rows show their tasks
@@ -122,13 +122,25 @@ While tasks are hidden and rows are set to show neither times nor costs, the lis
 - **THEN** a change's row that cost $4.20, with 2 of its 4 tasks checked, ends with "$4 · 2/4"
 
 ### Requirement: Lists that keep their tasks
-A list without a busy time, whose "Spent" shows "–", SHALL show its rows' tasks as "Change rows" says, even while the person has them hidden, and no button SHALL follow its "Tasks" heading, as there is nothing to show in their place.
+A list SHALL keep its tasks while none of its changes has what its rows would show in their place: a cost while rows show costs, else a busy time that doesn't round to 0 seconds. Its rows SHALL then show their tasks as "Change rows" says, even while the person has them hidden, and no button SHALL follow its "Tasks" heading. While the person has them hidden, its "Spent" button, if it has one, SHALL still step between busy times and costs alone.
 
 #### Scenario: No log in a list
 - **GIVEN** the person hid the tasks on the Archived tab, and no active change has a timing log
 - **WHEN** the person shows the Active tab
 - **THEN** its rows show their counts and progress lines, in their colors
 - **AND** no button follows "Tasks"
+
+#### Scenario: A log without time yet
+- **GIVEN** the person hid the tasks, and a session just started on the only active change, whose log holds no working time yet
+- **WHEN** the Active tab is shown, with "0m" under "Spent"
+- **THEN** the change's row shows its count and progress line, and no button follows "Tasks"
+- **AND** once the log holds 40 seconds, the row's tasks are hidden and it ends with "1m" and a bar
+
+#### Scenario: No cost in a list
+- **GIVEN** the person hid the tasks, rows show costs, and the active changes have busy times but no cost
+- **WHEN** the Active tab is shown, with "–" under "Cost"
+- **THEN** its rows show their counts and progress lines, in their colors, and no button follows "Tasks"
+- **AND** the button after "Cost" is named "Show times", and its press hides the rows' tasks and shows their busy times
 
 #### Scenario: Back on a list with times
 - **GIVEN** the Active tab shows its rows' tasks for want of a time, though the person hid them

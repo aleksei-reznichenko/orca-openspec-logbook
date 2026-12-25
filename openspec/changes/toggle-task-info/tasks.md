@@ -36,6 +36,11 @@
 - [x] 5.2 Replace `images/panel.png` with a picture that shows the new button, in the form of the old one, and check its description in `README.md`. Verify by looking at it that each callout points at something that shows.
 - [x] 5.3 Run `pnpm run typecheck`, `pnpm run lint`, `pnpm test`, `pnpm run check`, `pnpm run validate` and `openspec validate toggle-task-info --strict`. Verify that all pass.
 
+## 6. Fixes from the code review
+
+- [x] 6.1 Have a list keep its tasks, with no "Tasks" button, while none of its changes has the time or cost that its rows would show, and have its "Spent" button still skip nothing while the person has the tasks hidden (design: "What a list's rows show is worked out, not stored"): `canHideTasks()` and `kept` in `src/widgets/changes/state.ts`, used by the two list pages. Verify with tests in `state.test.ts` and for the scenarios "A log without time yet", "No cost in a list" and sessions' "No costs on the Active tab", which fail without the fix.
+- [x] 6.2 Update `CLAUDE.md` and the comments that say when a list keeps its tasks, and run every check of 5.3 again. Verify that all pass.
+
 ## Workflow follow-up
 
 - Archive the change with the `openspec-archive-change` skill once it's verified.

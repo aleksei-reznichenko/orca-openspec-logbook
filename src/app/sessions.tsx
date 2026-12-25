@@ -61,7 +61,7 @@ const agoText = (at: number): OrcaNode => (
 /**
  * What the rows of the changes under the chats end with: what those of the Active tab do, in the state it is on, also
  * while another view shows (see `rowEnd`). So a change ends in one way in both places, even where that tab's list keeps
- * its tasks, though the person hid them, as none of the changes it lists has a busy time.
+ * its tasks, though the person hid them, as nothing could take their place (see `canHideTasks`).
  */
 const activeRowEnd = derived(() => rowEnd(listedActive(read(panelData).changes, read(activeView))))
 

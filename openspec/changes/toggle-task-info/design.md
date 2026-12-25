@@ -33,10 +33,13 @@ Alternative: more values of `RowAmount`, such as `time-alone`. The change pages 
 
 `rowEnd(listed)` in `state.ts` returns `{ tasks, amount }` for a list of changes:
 
-- `tasks` is the choice, or `true` where `busyTotal(listed)` is `undefined`, which is when "Spent" shows "–";
-- `amount` is `rowAmount()`, but `time` in place of `none` while `tasks` is `false`.
+- `tasks` is the choice, or `true` where `canHideTasks(listed)` says that no listed change has the amount its row would show: a cost while rows show costs, else a busy time. It asks `rowAmountText()`, which writes the rows' amounts, so a list hides its tasks only for something that shows;
+- `amount` is `rowAmount()`, but `time` in place of `none` while `tasks` is `false`;
+- `kept` is set where the tasks show against the choice.
 
-The pages of the two lists call it once and hand the result to `changesContent()`, `spentCell()` and the new `tasksCell()`. A change's page hands `spentCell()` `{ tasks: true, amount: rowAmount() }`, so its button keeps three steps. `nextRowAmount()` takes the same object and skips `none` while tasks are hidden.
+`busyTotal(listed)` alone, whether a change has a log, isn't enough. A new log holds lines of 0 ms until the first tool or stop, and a log whose requests the rates can't price has a time and no cost. In both cases the rows would lose their progress lines for nothing.
+
+The pages of the two lists call it once and hand the result to `changesContent()`, `spentCell()` and the new `tasksCell()`. A change's page hands `spentCell()` `{ tasks: true, amount: rowAmount() }`, so its button keeps three steps. `nextRowAmount()` takes the same object and skips `none` while tasks are hidden, and while they are `kept`: a press there from costs to `none` would be named "Hide costs" and show times. `canHideTasks()` also says whether the "Tasks" button shows.
 
 So hiding tasks writes one boolean, and showing them again finds the stored `none` as it was. A press of a "Spent" button does write, and what it chose stays.
 

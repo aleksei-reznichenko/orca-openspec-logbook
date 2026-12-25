@@ -2,11 +2,11 @@ import type { ReadonlyAtom } from 'orca'
 import { derived, read, set } from 'orca'
 import type { ChangeMemory, RowAmount } from '../../entities/change'
 import {
-  busyTotal,
   changeView,
   rememberChange,
   rememberChanges,
   rowAmountChoice,
+  rowAmountText,
   rowTasksChoice,
   shownMemory,
 } from '../../entities/change'
@@ -146,21 +146,38 @@ export function rowAmount(): RowAmount {
 
 /**
  * What rows end with: whether their tasks show, a count and its progress line, and the amount, before the count while
- * the tasks show, and in place of the line while they don't (see `changeStatus`).
+ * the tasks show, and in place of the line while they don't (see `changeStatus`). `kept` says that the tasks show though
+ * the person hid them, as nothing could take their place (see `rowEnd`).
  */
-export type RowEnd = { tasks: boolean; amount: RowAmount }
+export type RowEnd = { tasks: boolean; amount: RowAmount; kept?: true }
+
+/** The amount that rows show in place of their tasks: what they show beside them, or busy times where that is nothing. */
+function amountAlone(): Exclude<RowAmount, 'none'> {
+  const amount = rowAmount()
+  return amount === 'none' ? 'time' : amount
+}
+
+/**
+ * Whether a list of `listed` can hide its tasks: only once some change's row would have an amount in their place, a cost
+ * while rows show costs, else a busy time. A log has neither while its lines hold no time yet, as when its session has
+ * just started, and no cost where the rates price none of its requests. The Tasks cell has its button only then.
+ */
+export function canHideTasks(listed: readonly Change[]): boolean {
+  const amount = amountAlone()
+  return listed.some((change) => rowAmountText(amount, [change]) !== undefined)
+}
 
 /**
  * What the rows of a list of `listed` end with, and the Sessions footer's with the Active tab's list. Their tasks show
- * unless the person hid them (see `rowTasksChoice`), and also then where no change has a busy time, as nothing could
- * take their place. While they are hidden, rows set to show no amount show their busy times. This is worked out here
- * and never stored, so showing the tasks again brings back what rows showed before (see `rowAmount`). A change's page
- * always shows its tasks, so it doesn't ask.
+ * unless the person hid them (see `rowTasksChoice`), and also then where nothing could take their place (see
+ * `canHideTasks`), which `kept` says. While they are hidden, rows set to show no amount show their busy times. This is
+ * worked out here and never stored, so showing the tasks again brings back what rows showed before (see `rowAmount`). A
+ * change's page always shows its tasks, so it doesn't ask.
  */
 export function rowEnd(listed: readonly Change[]): RowEnd {
-  const tasks = read(rowTasksChoice) || busyTotal(listed) === undefined
-  const amount = rowAmount()
-  return { tasks, amount: !tasks && amount === 'none' ? 'time' : amount }
+  if (read(rowTasksChoice)) return { tasks: true, amount: rowAmount() }
+  if (!canHideTasks(listed)) return { tasks: true, amount: rowAmount(), kept: true }
+  return { tasks: false, amount: amountAlone() }
 }
 
 /** Hides the tasks of the lists' rows, or shows them again, from a list's Tasks cell's info button (see `rowTasksChoice`). */
@@ -173,10 +190,11 @@ const rowAmountOrder: readonly RowAmount[] = ['none', 'time', 'cost']
 
 /**
  * What rows that end with `end` show after its amount, at the next press of a Spent cell's info button: none, time,
- * cost, then none again, or, while their tasks are hidden, time and cost in turn.
+ * cost, then none again, or, while the person has their tasks hidden, time and cost in turn, also where the list keeps
+ * them: none would show times there, in place of the tasks.
  */
-export function nextRowAmount({ tasks, amount }: RowEnd): RowAmount {
-  const steps = tasks ? rowAmountOrder : rowAmountOrder.filter((step) => step !== 'none')
+export function nextRowAmount({ tasks, amount, kept }: RowEnd): RowAmount {
+  const steps = tasks && !kept ? rowAmountOrder : rowAmountOrder.filter((step) => step !== 'none')
   return steps[(steps.indexOf(amount) + 1) % steps.length] ?? 'none'
 }
 

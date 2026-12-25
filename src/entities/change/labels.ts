@@ -1,5 +1,6 @@
 import type { Change } from '../../shared/openspec'
 import { costText, isCalendarDate, minuteDuration, splitArchiveName } from '../../shared/openspec'
+import type { RowAmount } from './memory'
 import type { ChangeTime } from './time'
 import { changeTime, localDate } from './time'
 
@@ -126,6 +127,32 @@ export function busyTotal(changes: readonly Change[]): number | undefined {
 export function spentTotal(changes: readonly Change[]): string {
   const total = busyTotal(changes)
   return total === undefined ? '–' : minuteDuration(total)
+}
+
+/**
+ * What to show at the end of a row while rows show `amount` (see `ChangeListState.rowAmount`): of `items`,
+ * a change, a group's tasks or a task, their busy times added up (see `rowTime`), or their costs added up
+ * (see `costText`); `undefined` for `none`, or when none of them has one.
+ */
+export function rowAmountText(
+  amount: RowAmount,
+  items: readonly { busyMs?: number; cost?: number }[]
+): string | undefined {
+  if (amount === 'time') return rowTime(items.map((item) => item.busyMs))
+  if (amount === 'none') return undefined
+  const costs = items.flatMap(({ cost }) => (cost === undefined ? [] : [cost]))
+  return costs.length === 0 ? undefined : costText(costs.reduce((sum, dollars) => sum + dollars, 0))
+}
+
+/**
+ * A busy time to show at the end of a row, in whole minutes (see `minuteDuration`): of the busy times in
+ * `times`, those given added up, or `undefined` when none is, or they round to no time at all.
+ */
+function rowTime(times: readonly (number | undefined)[]): string | undefined {
+  const timed = times.flatMap((ms) => (ms === undefined ? [] : [ms]))
+  if (timed.length === 0) return undefined
+  const text = minuteDuration(timed.reduce((sum, ms) => sum + ms, 0))
+  return text === '0m' ? undefined : text
 }
 
 /**

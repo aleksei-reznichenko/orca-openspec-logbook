@@ -1,9 +1,9 @@
 import type { OrcaNode } from 'orca'
 import { Box, IconButton, read, Text } from 'orca'
 import type { RowAmount } from '../../entities/change'
-import { changeKey, changeTimeText, currentGroup, shownGroups } from '../../entities/change'
+import { changeKey, changeTimeText, currentGroup, rowAmountText, shownGroups } from '../../entities/change'
 import type { Change, Task, TaskGroup } from '../../shared/openspec'
-import { costText, minuteDuration, roundedHours } from '../../shared/openspec'
+import { costText, roundedHours } from '../../shared/openspec'
 import type { CellInfo, DashboardCell } from '../../shared/ui'
 import {
   cellAddition,
@@ -109,8 +109,8 @@ export function spentCell({
  * A list dashboard's Tasks cell, keyed `tasks`: the `checked` tasks of all `total` that its changes have (see
  * `countCell`). With `infoKey`, an info button after its heading, keyed so, hides the tasks of the lists' rows, or shows
  * them again (see `toggleRowTasks`). It is named for what its press does, "Hide tasks" or "Show tasks", and outlined
- * while the rows, which end with `end`, show them. The list gives none where its Spent cell has no time, as nothing
- * could take the tasks' place (see `rowEnd`).
+ * while the rows, which end with `end`, show them. The list gives none where nothing could take the tasks' place (see
+ * `canHideTasks`).
  */
 export function tasksCell({
   checked,
@@ -138,32 +138,6 @@ function rounded(text: string): OrcaNode {
       {text}
     </Text>
   )
-}
-
-/**
- * What to show at the end of a row while rows show `amount` (see `ChangeListState.rowAmount`): of `items`,
- * a change, a group's tasks or a task, their busy times added up (see `rowTime`), or their costs added up
- * (see `costText`); `undefined` for `none`, or when none of them has one.
- */
-export function rowAmountText(
-  amount: RowAmount,
-  items: readonly { busyMs?: number; cost?: number }[]
-): string | undefined {
-  if (amount === 'time') return rowTime(items.map((item) => item.busyMs))
-  if (amount === 'none') return undefined
-  const costs = items.flatMap(({ cost }) => (cost === undefined ? [] : [cost]))
-  return costs.length === 0 ? undefined : costText(costs.reduce((sum, dollars) => sum + dollars, 0))
-}
-
-/**
- * A busy time to show at the end of a row, in whole minutes (see `minuteDuration`): of the busy times in
- * `times`, those given added up, or `undefined` when none is, or they round to no time at all.
- */
-export function rowTime(times: readonly (number | undefined)[]): string | undefined {
-  const timed = times.flatMap((ms) => (ms === undefined ? [] : [ms]))
-  if (timed.length === 0) return undefined
-  const text = minuteDuration(timed.reduce((sum, ms) => sum + ms, 0))
-  return text === '0m' ? undefined : text
 }
 
 /**

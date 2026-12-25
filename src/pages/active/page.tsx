@@ -15,7 +15,7 @@ import type { Change } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
 import { countCell, dashboard, slot } from '../../shared/ui'
 import type { ChangeListState, RowEnd } from '../../widgets/changes'
-import { changesContent, changesToggle, rowEnd, spentCell, tasksCell } from '../../widgets/changes'
+import { canHideTasks, changesContent, changesToggle, rowEnd, spentCell, tasksCell } from '../../widgets/changes'
 
 /**
  * The dashboard of the active changes that the list shows, `listed`, whichever of the tab's states lists
@@ -26,11 +26,13 @@ import { changesContent, changesToggle, rowEnd, spentCell, tasksCell } from '../
  *   right end of its value, in green, Orca's success tone (see `costTotal`); while rows show times or costs,
  *   it is "Busy" or "Cost" and shows that alone (see `spentCell`);
  * - "Changes": those with every task checked, which can be archived, of their number;
- * - "Tasks": their checked tasks of all their tasks. Where "Spent" has a time, an info button after its heading, keyed
- *   `changes-tasks-info`, hides the tasks of the lists' rows and shows them again (see `tasksCell`).
+ * - "Tasks": their checked tasks of all their tasks. Where a row has an amount to show in their place (see
+ *   `canHideTasks`), an info button after its heading, keyed `changes-tasks-info`, hides the tasks of the lists' rows
+ *   and shows them again (see `tasksCell`).
  *
- * The rows end as `end` says (see `rowEnd`), and the two buttons change it. The last two cells count as a change's row counts its tasks, as in the archived changes' dashboard (see `countCell`):
- * their number alone once every one is done, else yellow, "+" and the number left after it.
+ * The rows end as `end` says (see `rowEnd`), and the two buttons change it. The last two cells count as a change's row
+ * counts its tasks, as in the archived changes' dashboard (see `countCell`): their number alone once every one is done,
+ * else yellow, "+" and the number left after it.
  *
  * Unlike a change's dashboard, it has no progress line. An empty list, or one without a logged change,
  * shows a dash for the time spent. It starts half a `slot` in, with
@@ -50,7 +52,7 @@ function activeDashboard(listed: readonly Change[], end: RowEnd): OrcaNode {
       end,
     }),
     { cell: 'changes', heading: 'Changes', ...countCell(done, listed.length) },
-    tasksCell({ checked, total, infoKey: spent === '–' ? undefined : 'changes-tasks-info', end }),
+    tasksCell({ checked, total, infoKey: canHideTasks(listed) ? 'changes-tasks-info' : undefined, end }),
   ]
   return dashboard({ id: 'changes', cells, progress: null, tabs: 'above', inset: slot / 2 })
 }

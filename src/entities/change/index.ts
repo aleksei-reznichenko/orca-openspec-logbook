@@ -35,6 +35,7 @@ export {
   changeTimeText,
   costTotal,
   factsLine,
+  rowAmountText,
   spentTotal,
   timeFact,
 } from './labels'

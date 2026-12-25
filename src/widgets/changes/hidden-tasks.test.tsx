@@ -16,6 +16,7 @@ import {
   mountWith,
   nodes,
   openPage,
+  reload,
   remount,
   showAll,
   showTab,
@@ -110,8 +111,8 @@ test('ends a row without the time or the cost with its muted count alone, and on
   assert.deepEqual(rowEndOf(view, 'nothing'), [])
   assert.deepEqual(rowEndOf(view, 'no-time'), [['4', 'muted']])
   await done(view)
-  // Over costs, a change with a time that can't be priced has none.
-  const costs = await mountHidden(changes, 'cost')
+  // Over costs, a change with a time that can't be priced has none, next to one that has a cost.
+  const costs = await mountHidden([...changes, { ...change('priced'), busyMs: minute, cost: 2 }], 'cost')
   assert.deepEqual(rowEndOf(costs, 'logged'), [['1/2', 'muted']])
   await done(costs)
 })
@@ -287,6 +288,50 @@ test('keeps the tasks of a list without a busy time, with no button, and hides t
   assert.deepEqual([button(view, 'tasks'), button(view, 'spent')], [null, null])
   await showTab(view, 'archived')
   assert.deepEqual([button(view, 'tasks'), text(view, `changes-row-archive/${name}`)], [show, 'paid 2/4 · 3m'])
+  await done(view)
+})
+
+// "Lists that keep their tasks": "A log without time yet"
+test('keeps the tasks of a list whose log holds no time yet, and hides them once it does', async () => {
+  const started = (busyMs: number): Change => ({ ...change('started', [tasks(1, 2)]), busyMs })
+  const view = await mountWith([started(0)], [], hidden())
+  assert.deepEqual(rowEndOf(view, 'started'), [
+    ['1/2', 'warning'],
+    ['1 of 2 tasks done', 50, 'warning'],
+  ])
+  assert.deepEqual([cellText(view, 'spent'), button(view, 'tasks')], ['Spent 0m', null])
+  await reload(view, [started(40_000)])
+  assert.deepEqual(rowEndOf(view, 'started'), [
+    ['1/2 ·', 'muted'],
+    ['1m', 'warning'],
+    ['100% of the longest time', 100, 'warning'],
+  ])
+  assert.deepEqual([cellText(view, 'spent'), button(view, 'tasks')], ['Busy 1m', show])
+  await done(view)
+})
+
+// "Lists that keep their tasks": "No cost in a list"
+test('keeps the tasks of a list without a cost while rows show costs, and hides them again over times', async () => {
+  const unpriced = { ...change('unpriced', [tasks(1, 2)]), busyMs: 185_000 }
+  const finished = { ...change('finished', [tasks(3, 3)]), busyMs: 60_000 }
+  const view = await mountWith([unpriced, finished], [], {
+    persisted: { plugin: { rowTasks: false, rowAmount: 'cost' } },
+  })
+  const kept = [
+    ['1/2', 'warning'],
+    ['1 of 2 tasks done', 50, 'warning'],
+  ]
+  await showAll(view)
+  assert.deepEqual(rowEndOf(view, 'unpriced'), kept)
+  assert.deepEqual(rowEndOf(view, 'finished')[0], ['3', 'success'])
+  assert.deepEqual([cellText(view, 'spent'), button(view, 'tasks')], ['Cost –', null])
+  assert.equal(button(view, 'spent')?.[0], 'Show times')
+  await press(view, 'spent')
+  assert.deepEqual([cellText(view, 'spent'), text(view, 'changes-row-unpriced')], ['Busy 4m', 'unpriced 1/2 · 3m'])
+  assert.deepEqual([button(view, 'tasks'), button(view, 'spent')?.[0]], [show, 'Show costs'])
+  // And back: the button is named for what its press shows, though no change has a cost.
+  await press(view, 'spent')
+  assert.deepEqual(rowEndOf(view, 'unpriced'), kept)
   await done(view)
 })
 

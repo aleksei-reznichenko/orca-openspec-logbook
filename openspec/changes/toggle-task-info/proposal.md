@@ -11,7 +11,7 @@ In the lists, a row's color and bar always tell how many of a change's tasks are
 - While it is off, each row turns this around: the task count comes first, muted, then the busy time or the cost that "Spent" is set to, with a bar of its own. Both are in the count's colors, green once every task is checked and yellow otherwise.
 - A full bar stands for the largest time or cost: of all active changes on the Active tab, whichever of Active, Todo and Done it is on, and of the listed archived ones on the Archived tab.
 - While it is off and "Spent" is set to nothing, rows show busy times, and the "Spent" button steps between times and costs alone. Turning tasks back on brings back what rows showed before, unless the person stepped "Spent" meanwhile.
-- A row without a time or a cost then shows its muted count alone. A list with no time at all, whose "Spent" shows "–", has no "Tasks" button and keeps its counts and progress lines.
+- A row without a time or a cost then shows its muted count alone. A list where no change has the time or cost that its rows would show has no "Tasks" button and keeps its counts and progress lines.
 - The change rows in the Sessions footer follow the Active tab's, as they do today.
 - The choice is one for the whole panel, remembered when the panel is hidden and after Orca restarts.
 

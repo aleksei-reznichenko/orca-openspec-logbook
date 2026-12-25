@@ -11,6 +11,7 @@ import {
   isUnread,
   largestAmounts,
   readChangeKey,
+  rowAmountText,
   spentTotal,
 } from '../../entities/change'
 import { footerRowCounts, isMarkFull, statusOn } from '../../entities/chat'
@@ -26,7 +27,6 @@ import {
   slot,
   treeNode,
 } from '../../shared/ui'
-import { rowAmountText } from './details'
 import type { ChangeListState, RowEnd } from './state'
 import { chooseDetails } from './state'
 import { changeSummary, hasGoalOrDays } from './summary'

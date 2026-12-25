@@ -402,6 +402,21 @@ test("keeps the count and the progress line of a chat's change while no active c
   await done(view)
 })
 
+// "No costs on the Active tab"
+test("keeps the count and the progress line of a chat's change while rows show costs and no active change has one", async () => {
+  const view = await mountFooter(chatsAnswer([openChat('a', { changes: ['unpriced'] })]), {
+    changes: [{ ...change('unpriced', [tasksOf(4, 12)]), busyMs: 60_000 }],
+    plugin: { rowTasks: false, rowAmount: 'cost' },
+  })
+  const kept = [
+    ['4/12', 'warning'],
+    ['4 of 12 tasks done', 33, 'warning'],
+  ]
+  assert.deepEqual(rowEnds(view, 'sessions-change-a-unpriced'), kept)
+  assert.deepEqual(rowEnds(view, 'changes-row-unpriced'), kept)
+  await done(view)
+})
+
 test("ends a change in one way in the footer and in the list on each of the Active tab's states, with the tasks hidden", async () => {
   // "Todo" lists no change with a busy time, so it keeps its tasks, while "Done" and "Active" hide theirs.
   const changes = [

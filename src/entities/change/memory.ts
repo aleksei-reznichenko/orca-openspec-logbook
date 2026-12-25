@@ -71,7 +71,7 @@ export const rowAmountChoice = atom<RowAmount | null>('rowAmount', null, { persi
 /**
  * Whether the lists' rows show their changes' tasks, chosen with a list's Tasks cell's info button: one choice for
  * the whole panel, every list and set of changes, kept across panel runs and Orca restarts. They do until the button
- * is first pressed. A list without a busy time shows them whatever it says (see `rowEnd`).
+ * is first pressed. A list with nothing to show in their place shows them whatever it says (see `rowEnd`).
  */
 export const rowTasksChoice = atom<boolean>('rowTasks', true, { persist: 'plugin', version: 1 })
 
