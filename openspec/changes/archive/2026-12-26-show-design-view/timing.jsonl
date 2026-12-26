@@ -72,3 +72,4 @@
 {"t":"2026-12-26T11:24:08.576Z","s":"0780e49a","e":"prompt","ms":0}
 {"t":"2026-12-26T11:24:22.226Z","s":"0780e49a","e":"phase","phase":"archive","skill":"openspec-archive-change","ms":10663,"use":[{"model":"claude-opus-5-6","effort":"xhigh","req":1,"in":4,"out":1101,"think":654,"read":345515,"w1h":502}]}
 {"t":"2026-12-26T11:24:33.577Z","s":"0780e49a","e":"phase","phase":"archive","skill":"openspec-sync-specs","ms":11478,"use":[{"model":"claude-opus-5-6","effort":"xhigh","req":1,"in":4,"out":995,"think":331,"read":346017,"w1h":10298}]}
+{"t":"2026-12-26T11:25:53.616Z","s":"0780e49a","e":"archived","as":"2026-12-26-show-design-view","ms":43380,"use":[{"model":"claude-opus-5-6","effort":"xhigh","req":4,"in":10,"out":4486,"think":1153,"read":899362,"w1h":123910}]}
