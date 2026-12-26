@@ -74,8 +74,52 @@ While the tabs show, the header SHALL start with a title row, above the tabs: th
 - **THEN** there is no title row, and the header shows its buttons alone, where they are beside a title
 - **AND** the tabs come right under the header
 
+### Requirement: Note under the workspace's name
+While the tabs show over the worktree's changes, the header SHALL show the focused workspace's note (see `panel-data`) under its name and badge, in full color and in smaller text than the name, and the facts, muted, right after it in the same paragraph, apart by " · ". The note SHALL go on to further lines where it doesn't fit on one. A workspace without a note SHALL show its facts right under its name, and nothing in the note's place.
+
+#### Scenario: A workspace with a note
+- **GIVEN** Orca focuses the workspace "OSLB-6", whose note is "Payment retries"
+- **WHEN** the Active tab shows
+- **THEN** the header shows "OSLB-6" and a "Workspace" badge, under them "Payment retries", in full color, and on the same line " · " and the facts, muted
+
+#### Scenario: Each tab
+- **GIVEN** the focused workspace has a note
+- **WHEN** the person selects Active, Archived and Specs in turn
+- **THEN** the note shows under the workspace's name over each of them
+
+#### Scenario: A note longer than a line
+- **GIVEN** a panel 280px wide and a workspace whose note has 80 characters
+- **WHEN** the Active tab shows
+- **THEN** the whole note shows on several lines
+- **AND** the name, its badge and the header's buttons stay on the first line
+
+#### Scenario: A workspace without a note
+- **GIVEN** the Notes field of the focused workspace is empty
+- **WHEN** the Active tab shows
+- **THEN** its facts show right under its name, starting with a capital, with no empty line between them
+
+#### Scenario: Nowhere to read changes from
+- **GIVEN** the focused workspace has a note and no `openspec` folder
+- **WHEN** the Active tab shows
+- **THEN** the note shows under the workspace's name, over the tab's empty state
+
+#### Scenario: A change's page
+- **GIVEN** the focused workspace has a note
+- **WHEN** the person opens a change's page
+- **THEN** the note doesn't show there, and the change's goal and facts show as for any workspace
+
+#### Scenario: The sample changes
+- **GIVEN** the focused workspace has a note
+- **WHEN** the sample changes show
+- **THEN** the title row reads "OpenSpec Logbook" with its facts under it, and the note doesn't show
+
+#### Scenario: Scrolling the list
+- **GIVEN** the focused workspace has a note, and the list is longer than the panel is tall
+- **WHEN** the person scrolls the list
+- **THEN** the note stays in place with the header
+
 ### Requirement: Facts under the title row
-Under the title row's name and badge, the panel SHALL show a muted line of facts, apart by " · ": the focused worktree's branch where the title shows another name, how many changes are active once read, how many are archived once the archive is read, then when the changes were last synced, or the sample changes loaded (see `panel-data`). A fact the panel doesn't know yet SHALL be left out; with none, there SHALL be no line.
+Under the title row's name and badge, after a note if any, the panel SHALL show muted facts, apart by " · ": the focused worktree's branch where the title shows another name, how many changes are active once read, how many are archived once the archive is read, then when the changes were last synced, or the sample changes loaded (see `panel-data`). A fact the panel doesn't know yet SHALL be left out; with none, none SHALL show.
 
 #### Scenario: A worktree whose archive hasn't been read
 - **GIVEN** Orca focuses the worktree "open-change-view", on the branch "aleksei/open-change-view", with 2 active changes
@@ -98,8 +142,13 @@ Under the title row's name and badge, the panel SHALL show a muted line of facts
 - **WHEN** the Active tab shows
 - **THEN** the line under the title reads "5 active · 4 archived · loaded 11:53", with no branch
 
+#### Scenario: After a note
+- **GIVEN** the focused worktree "OSLB-6", on the branch "aleksei/OSLB-6", has the note "Payment retries" and 2 active changes, last synced at 14:32
+- **WHEN** the Active tab shows
+- **THEN** the text under the title reads, with no capital after the note, "Payment retries · branch aleksei/OSLB-6 · 2 active · synced 14:32"
+
 ### Requirement: Width of the lines under a title
-What the header shows under a title, the facts under the title row above the tabs, and a change's goal and facts (see `change-page`), SHALL start where the title's text starts and go on, under the header's buttons too, as far as the middle of the last one, half its width before the panel's right edge. It SHALL wrap where it doesn't fit.
+What the header shows under a title, the workspace's note and the facts under the title row above the tabs, and a change's goal and facts (see `change-page`), SHALL start where the title's text starts and go on, under the header's buttons too, as far as the middle of the last one, half its width before the panel's right edge. It SHALL wrap where it doesn't fit.
 
 #### Scenario: Facts of a worktree
 - **GIVEN** a panel 280px wide and a worktree whose facts don't fit on one line
@@ -111,6 +160,11 @@ What the header shows under a title, the facts under the title row above the tab
 - **GIVEN** the page of a change with a goal
 - **WHEN** the page shows
 - **THEN** the goal and the facts start under the change's name, not under the back button, and go on to under the middle of the header's last button
+
+#### Scenario: A workspace's note
+- **GIVEN** a panel 280px wide and a workspace whose note has 80 characters
+- **WHEN** the Active tab shows
+- **THEN** the note and the facts take several lines from the panel's left edge, each up to the middle of the header's last button at most
 
 ### Requirement: Refresh progress
 Pressing Refresh SHALL reload the panel's content and, until that reload finishes, show a busy indicator in place of the Refresh button.
@@ -188,7 +242,7 @@ While the focused worktree's changes show and there is nowhere to read them from
 - **THEN** the tab's empty state reads "Changes in remote worktrees can't be read yet."
 
 ### Requirement: Requested access
-The plugin SHALL ask Orca for four capabilities: reading the person's projects and workspaces, their agents' status and the list of their past sessions, and changing workspaces, which it SHALL use only to show a session (see `sessions`). It SHALL run its own code in a separate process to read the `openspec` folder of the worktree focused in Orca, and for the About page (see `about-page`). That code SHALL change no file itself, and SHALL read no file outside that folder but the plugin's own.
+The plugin SHALL ask Orca for four capabilities: reading the person's projects and workspaces, their agents' status and the list of their past sessions, and changing workspaces, which it SHALL use only to show a session (see `sessions`). It SHALL run its own code in a separate process to read the focused worktree's `openspec` folder and note, and for the About page (see `about-page`). That code SHALL change no file itself, and SHALL read no file outside that folder but the plugin's own.
 
 #### Scenario: Approving the plugin
 - **WHEN** Orca asks the person to approve the plugin
@@ -206,6 +260,12 @@ The plugin SHALL ask Orca for four capabilities: reading the person's projects a
 - **WHEN** the plugin checks which versions are installed and which release is the latest
 - **THEN** the plugin and the timing hook stay as they are
 - **AND** no file in the worktree changes
+
+#### Scenario: Reading the note
+- **GIVEN** the focused workspace has a note (see `panel-data`)
+- **WHEN** the panel reads it
+- **THEN** the note stays as it is in Orca, and no file in the worktree changes
+- **AND** the approval that Orca asks for lists no capability for it
 
 ### Requirement: Views
 The panel SHALL show three tabs, Active, Archived and Specs, in that order, as a row right under the header, and SHALL show the selected tab's content below that row, from its top. Active lists the active changes and Archived the archived ones, never both; the two together are the Changes view. While a change's page shows, the tabs and the selected tab's content SHALL be hidden, and closing the page SHALL show them again with the same tab selected.
