@@ -41,12 +41,22 @@ export function artifacts({
 export function change(
   name: string,
   groups: TaskGroup[] = [],
-  states = artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' })
+  states = artifacts({
+    proposal: 'done',
+    specs: 'done',
+    design: 'done',
+    tasks: 'done',
+  })
 ): Change {
   const tasks = groups.flatMap((item) => item.tasks)
   const completedTasks = tasks.filter((item) => item.done).length
   const totalTasks = tasks.length
-  const status = totalTasks === 0 ? 'no-tasks' : completedTasks === totalTasks ? 'complete' : 'in-progress'
+  const status =
+    totalTasks === 0
+      ? 'no-tasks'
+      : completedTasks === totalTasks
+        ? 'complete'
+        : 'in-progress'
   return {
     name,
     completedTasks,
@@ -103,14 +113,22 @@ export function worker(checked = 2): Change {
 
 /** Six archived changes, newest first. */
 export const sixArchived = () =>
-  ['2026-12-17-f', '2026-12-16-d', '2026-12-16-e', '2026-12-15-b', '2026-12-15-c', '2026-12-14-a'].map((name) =>
-    archived(name, [group('1. Work', task('1.1', true))])
-  )
+  [
+    '2026-12-17-f',
+    '2026-12-16-d',
+    '2026-12-16-e',
+    '2026-12-15-b',
+    '2026-12-15-c',
+    '2026-12-14-a',
+  ].map((name) => archived(name, [group('1. Work', task('1.1', true))]))
 
 // Versions, as the worker would find them (see src/installer/).
 
 /** The hook, installed at `version` and turned on. */
-export const hookAt = (version: string): HookState => ({ kind: 'installed', version })
+export const hookAt = (version: string): HookState => ({
+  kind: 'installed',
+  version,
+})
 
 /**
  * The worker's answer to `openspec.versions`: `latest`, the latest release, or null for a failed check, the
@@ -118,19 +136,33 @@ export const hookAt = (version: string): HookState => ({ kind: 'installed', vers
  */
 export function versions(
   latest: string | null,
-  { origin = 'git', hook = hookAt('0.5.0') }: { origin?: PluginOrigin; hook?: HookState } = {}
+  {
+    origin = 'git',
+    hook = hookAt('0.5.0'),
+  }: { origin?: PluginOrigin; hook?: HookState } = {}
 ): VersionsAnswer {
-  const install = ['claude plugin install openspec-timing --marketplace arigalil/orca-openspec-logbook']
+  const install = [
+    'claude plugin install openspec-timing --marketplace arigalil/orca-openspec-logbook',
+  ]
   const update = [
     'claude plugin marketplace update openspec-logbook',
     'claude plugin update openspec-timing@openspec-logbook --scope user',
   ]
-  const byState = { installed: update, missing: install, 'no-claude': install, off: [], unknown: [] }
+  const byState = {
+    installed: update,
+    missing: install,
+    'no-claude': install,
+    off: [],
+    unknown: [],
+  }
   return {
     origin,
     hook,
     commands: {
-      plugin: origin === 'git' ? ['orca plugin update arigalil.openspec-logbook'] : [],
+      plugin:
+        origin === 'git'
+          ? ['orca plugin update arigalil.openspec-logbook']
+          : [],
       hook: byState[hook.kind],
     },
     latest,
@@ -140,7 +172,10 @@ export function versions(
 // Chats, as the worker would find them (see `listChats` in src/worker.ts).
 
 /** An open chat titled "Chat <id>", idle and with no change unless `more` says. */
-export const openChat = (id: string, more: Partial<OpenChat> = {}): OpenChat => ({
+export const openChat = (
+  id: string,
+  more: Partial<OpenChat> = {}
+): OpenChat => ({
   id,
   title: `Chat ${id}`,
   status: 'idle',
@@ -150,7 +185,11 @@ export const openChat = (id: string, more: Partial<OpenChat> = {}): OpenChat => 
 })
 
 /** A closed chat titled "Chat <id>", last active `hours` ago, that worked on the changes keyed `changes`. */
-export const earlierChat = (id: string, hours: number, ...changes: string[]): EarlierChat => ({
+export const earlierChat = (
+  id: string,
+  hours: number,
+  ...changes: string[]
+): EarlierChat => ({
   id,
   title: `Chat ${id}`,
   activeAt: Date.now() - hours * 3_600_000,
@@ -176,7 +215,9 @@ export const chatsAnswer = (
 // What Orca tells the panel of its workspaces and their agents.
 
 /** The context Orca sends as it focuses the workspace `id`. */
-export const focus = (id: string) => ({ context: { workspaceId: id, branch: id, displayName: id, terminals: [] } })
+export const focus = (id: string) => ({
+  context: { workspaceId: id, branch: id, displayName: id, terminals: [] },
+})
 
 /**
  * What Orca says of the agent of the session `sessionId`: in the workspace `at`, "workspace-main" unless given, or
@@ -203,8 +244,13 @@ export function mostChats(changes: string[], title?: string): ChatsAnswer {
   const ten = Array.from({ length: 10 }, (_, n) => n)
   const more = { moreChanges: 1, ...(title === undefined ? {} : { title }) }
   return chatsAnswer(
-    ten.map((n) => openChat(`open-${n}`, { changes, status: 'needs-you', ...more })),
-    ten.map((n) => ({ ...earlierChat(`earlier-${n}`, n + 1, ...changes), ...more })),
+    ten.map((n) =>
+      openChat(`open-${n}`, { changes, status: 'needs-you', ...more })
+    ),
+    ten.map((n) => ({
+      ...earlierChat(`earlier-${n}`, n + 1, ...changes),
+      ...more,
+    })),
     { openCount: 11, earlierCount: 11 }
   )
 }

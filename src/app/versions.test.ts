@@ -23,39 +23,66 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** What the panel persists of a check made `ago` ms ago that found `found`. */
-const checked = (ago: number, { latest, ...installed }: VersionsAnswer = versions('0.5.0')) => ({
-  versions: { askedAt: Date.now() - ago, latest: latest ?? '', failed: latest === null, installed },
+const checked = (
+  ago: number,
+  { latest, ...installed }: VersionsAnswer = versions('0.5.0')
+) => ({
+  versions: {
+    askedAt: Date.now() - ago,
+    latest: latest ?? '',
+    failed: latest === null,
+    installed,
+  },
 })
 
 /** A host whose worker runs version `own` of the plugin and answers `requests`. */
 const hostOver = (requests: MockRequests, own = '0.5.0') =>
-  mockHost({ requests: { 'openspec.mode': { dev: true, version: own }, ...requests } })
+  mockHost({
+    requests: { 'openspec.mode': { dev: true, version: own }, ...requests },
+  })
 
 const checks = (view: TestPanel) => aboutRequests(view.host).length
-const aboutLabel = (view: TestPanel) => view.find({ testId: 'about-button' })?.label
+const aboutLabel = (view: TestPanel) =>
+  view.find({ testId: 'about-button' })?.label
 
 const workspace = (name: string) => ({
-  context: { workspaceId: `workspace-${name}`, branch: name, displayName: name, terminals: [] },
+  context: {
+    workspaceId: `workspace-${name}`,
+    branch: name,
+    displayName: name,
+    terminals: [],
+  },
 })
 
 test('checks for a new release once the last check is a day old, and then not for another day', async () => {
   await withHeartbeats(async (beat) => {
     const host = hostOver({ 'openspec.versions': versions('0.5.1') })
-    const view = await mountPanel({ host, persisted: { plugin: checked(DAY_MS - 10_000) } })
+    const view = await mountPanel({
+      host,
+      persisted: { plugin: checked(DAY_MS - 10_000) },
+    })
     beat(9)
     await view.settled()
     assert.deepEqual([checks(view), aboutLabel(view)], [0, 'About'])
     beat()
     await view.settled()
-    assert.deepEqual([checks(view), aboutLabel(view)], [1, 'Update available: 0.5.1'])
+    assert.deepEqual(
+      [checks(view), aboutLabel(view)],
+      [1, 'Update available: 0.5.1']
+    )
     beat(120)
     await view.settled()
     assert.equal(checks(view), 1)
     // Nor after the panel was hidden, or Orca restarted: each mount has a host, and so a count, of its own.
-    const again = await remount(view, { options: { host: hostOver({ 'openspec.versions': versions('0.5.1') }) } })
+    const again = await remount(view, {
+      options: { host: hostOver({ 'openspec.versions': versions('0.5.1') }) },
+    })
     beat(120)
     await again.settled()
-    assert.deepEqual([checks(again), aboutLabel(again)], [0, 'Update available: 0.5.1'])
+    assert.deepEqual(
+      [checks(again), aboutLabel(again)],
+      [0, 'Update available: 0.5.1']
+    )
     await done(again)
   })
 })
@@ -64,7 +91,10 @@ test('checks on the first heartbeat of a panel that never checked, on the sample
   await withHeartbeats(async (beat) => {
     const never = { askedAt: 0, latest: '', failed: false, installed: null }
     const host = hostOver({ 'openspec.versions': versions('0.5.0') })
-    const view = await mountPanel({ host, persisted: { plugin: { dataSource: 'sample', versions: never } } })
+    const view = await mountPanel({
+      host,
+      persisted: { plugin: { dataSource: 'sample', versions: never } },
+    })
     assert.equal(checks(view), 0, 'the panel draws first')
     beat()
     await view.settled()
@@ -80,7 +110,10 @@ test('counts a check that failed as the one of its day, with no warning and the 
         throw hostError('unavailable', 'no worker')
       },
     })
-    const view = await mountPanel({ host, persisted: { plugin: checked(DAY_MS) } })
+    const view = await mountPanel({
+      host,
+      persisted: { plugin: checked(DAY_MS) },
+    })
     beat(120)
     await view.settled()
     assert.deepEqual([checks(view), aboutLabel(view)], [1, 'About'])
@@ -91,7 +124,10 @@ test('counts a check that failed as the one of its day, with no warning and the 
 test('never checks while the panel is hidden, but on the first heartbeat after it shows', async () => {
   await withHeartbeats(async (beat) => {
     const host = hostOver({ 'openspec.versions': versions('0.5.0') })
-    const view = await mountPanel({ host, persisted: { plugin: checked(DAY_MS - 10_000) } })
+    const view = await mountPanel({
+      host,
+      persisted: { plugin: checked(DAY_MS - 10_000) },
+    })
     await view.setVisible(false)
     beat(60)
     await view.settled()
@@ -107,7 +143,10 @@ test('never checks while the panel is hidden, but on the first heartbeat after i
 test('draws nothing on heartbeats with no check due', async () => {
   await withHeartbeats(async (beat) => {
     // Without a worktree, as the sample chat that needs the person pulses (see `pulse`).
-    const host = hostOver({ 'openspec.versions': versions('0.5.0'), 'openspec.changes': { kind: 'no-worktree' } })
+    const host = hostOver({
+      'openspec.versions': versions('0.5.0'),
+      'openspec.changes': { kind: 'no-worktree' },
+    })
     const plugin = { ...checked(DAY_MS - 10_000), dataSource: 'worktree' }
     const { view, draws } = await mountCounting({ host, persisted: { plugin } })
     await view.settled()
@@ -124,8 +163,12 @@ test('reads the versions again when Orca focuses another worktree under the Abou
     const here = versions('0.5.0')
     const elsewhere = versions('0.5.0', { hook: { kind: 'missing' } })
     let answer = here
-    const view = await mountPanel({ host: hostOver({ 'openspec.versions': () => answer }) })
-    const hook = () => view.find({ testId: 'about-hook-action' })?.props.title ?? text(view, 'about-hook-standing')
+    const view = await mountPanel({
+      host: hostOver({ 'openspec.versions': () => answer }),
+    })
+    const hook = () =>
+      view.find({ testId: 'about-hook-action' })?.props.title
+      ?? text(view, 'about-hook-standing')
     await view.emit('workspace.changed', workspace('main'))
     await pressAbout(view)
     assert.deepEqual([checks(view), hook()], [1, 'Up to date.'])
@@ -158,7 +201,9 @@ test('reads the versions again when Orca focuses another worktree under the Abou
 
 /** Opens the About page on version 0.5.0 of the plugin, with 0.5.1 out, and ends that run of the panel. */
 async function leaveOnAbout() {
-  const view = await mountPanel({ host: hostOver({ 'openspec.versions': versions('0.5.1') }) })
+  const view = await mountPanel({
+    host: hostOver({ 'openspec.versions': versions('0.5.1') }),
+  })
   await pressAbout(view)
   assert.equal(text(view, 'about-plugin-button'), 'Update to 0.5.1')
   return view
@@ -169,9 +214,16 @@ test('opens the About page again on the new version once the plugin was updated 
     const host = hostOver({ 'openspec.versions': versions('0.5.1') }, '0.5.1')
     const view = await remount(await leaveOnAbout(), { options: { host } })
     await view.settled()
-    assert.deepEqual([rootKeys(view), checks(view)], [['header', 'about-body'], 1])
     assert.deepEqual(
-      [text(view, 'about-plugin-title'), text(view, 'about-plugin-standing'), text(view, 'about-plugin-button')],
+      [rootKeys(view), checks(view)],
+      [['header', 'about-body'], 1]
+    )
+    assert.deepEqual(
+      [
+        text(view, 'about-plugin-title'),
+        text(view, 'about-plugin-standing'),
+        text(view, 'about-plugin-button'),
+      ],
       ['OpenSpec Logbook v0.5.1', 'Up to date.', undefined]
     )
     // The hook that came with the last version is outdated by the new one.
@@ -180,16 +232,25 @@ test('opens the About page again on the new version once the plugin was updated 
     await pressAbout(view)
     beat(20)
     await view.settled()
-    assert.deepEqual([tabs(view), view.persisted.plugin.aboutVersion], [tabsOn('active'), ''])
+    assert.deepEqual(
+      [tabs(view), view.persisted.plugin.aboutVersion],
+      [tabsOn('active'), '']
+    )
     await done(view)
   })
 })
 
 test('stays off the About page when the panel was only hidden on it', async () => {
-  const view = await remount(await leaveOnAbout(), { options: { host: hostOver({}) } })
+  const view = await remount(await leaveOnAbout(), {
+    options: { host: hostOver({}) },
+  })
   await view.settled()
   assert.deepEqual([tabs(view), checks(view)], [tabsOn('active'), 0])
-  assert.equal(view.persisted.plugin.aboutVersion, '', 'so a later update opens nothing')
+  assert.equal(
+    view.persisted.plugin.aboutVersion,
+    '',
+    'so a later update opens nothing'
+  )
   await done(view)
 })
 
@@ -201,7 +262,9 @@ test('opens the page again only once the worker says the version', async () => {
       return { dev: true, version: '0.5.1' }
     }
     const answer = versions('0.5.1', { hook: hookAt('0.5.1') })
-    const host = mockHost({ requests: { 'openspec.mode': mode, 'openspec.versions': answer } })
+    const host = mockHost({
+      requests: { 'openspec.mode': mode, 'openspec.versions': answer },
+    })
     const view = await remount(await leaveOnAbout(), { options: { host } })
     await view.settled()
     assert.deepEqual(tabs(view), tabsOn('active'))

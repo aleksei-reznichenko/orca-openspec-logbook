@@ -2,9 +2,24 @@ import type { OrcaNode } from 'orca'
 import { Badge, Box, IconButton, read, Text } from 'orca'
 import { changeKey } from '../../entities/change'
 import type { Capability, Change, ProposalSection } from '../../shared/openspec'
-import { bullet, childInset, indent, markWidth, mutedLine, prose, proseNodes, slot } from '../../shared/ui'
+import {
+  bullet,
+  childInset,
+  indent,
+  markWidth,
+  mutedLine,
+  prose,
+  proseNodes,
+  slot,
+} from '../../shared/ui'
 import type { SectionShape } from './document-view'
-import { documentView, listItems, oneLine, parsedOf, shownSections } from './document-view'
+import {
+  documentView,
+  listItems,
+  oneLine,
+  parsedOf,
+  shownSections,
+} from './document-view'
 import type { ChangeListState } from './state'
 import { chooseSection, chooseSectionStates } from './state'
 
@@ -13,8 +28,10 @@ import { chooseSection, chooseSectionStates } from './state'
  * 5 nodes; and each capability's row, 11, with the text about it.
  */
 export const proposalShape: SectionShape<ProposalSection> = {
-  isEmpty: ({ blocks, capabilities }) => blocks.length === 0 && capabilities === undefined,
-  nodes: ({ capabilities = [] }) => capabilities.reduce((sum, { about }) => sum + 11 + proseNodes(about), 5),
+  isEmpty: ({ blocks, capabilities }) =>
+    blocks.length === 0 && capabilities === undefined,
+  nodes: ({ capabilities = [] }) =>
+    capabilities.reduce((sum, { about }) => sum + 11 + proseNodes(about), 5),
 }
 
 /** The proposal of the change keyed `key` and its sections as they show (see `shownSections`), undefined without one. */
@@ -22,7 +39,14 @@ function shownProposal(key: string, state: ChangeListState) {
   const parsed = parsedOf(key, 'proposal')
   return {
     parsed,
-    sections: parsed && shownSections({ key, parsed, shape: proposalShape, choices: read(state.sectionChoices) }),
+    sections:
+      parsed
+      && shownSections({
+        key,
+        parsed,
+        shape: proposalShape,
+        choices: read(state.sectionChoices),
+      }),
   }
 }
 
@@ -49,7 +73,9 @@ export function sectionsToggle({
   state: ChangeListState
 }): OrcaNode {
   const key = changeKey(change)
-  const sections = (shownProposal(key, state).sections ?? []).filter(({ empty }) => !empty)
+  const sections = (shownProposal(key, state).sections ?? []).filter(
+    ({ empty }) => !empty
+  )
   if (sections.length === 0) return null
   const collapse = sections.every(({ open }) => open)
   return (
@@ -61,7 +87,12 @@ export function sectionsToggle({
       size="xs"
       variant="ghost"
       onPress={() =>
-        chooseSectionStates(key, Object.fromEntries(sections.map(({ sectionId }) => [sectionId, !collapse])))
+        chooseSectionStates(
+          key,
+          Object.fromEntries(
+            sections.map(({ sectionId }) => [sectionId, !collapse])
+          )
+        )
       }
     />
   )
@@ -73,10 +104,21 @@ export function sectionsToggle({
  * right edge a badge that keeps its size, "New" in the accent tone or a neutral "Modified"; then what the proposal says
  * about it, from where the name starts.
  */
-function capabilityRows(key: string, { name, change, about }: Capability, inset: number): OrcaNode[] {
+function capabilityRows(
+  key: string,
+  { name, change, about }: Capability,
+  inset: number
+): OrcaNode[] {
   const markInset = childInset(inset, 'mark')
   return [
-    <Box key={key} direction="row" align="center" gap="none" height={slot} shrink={false}>
+    <Box
+      key={key}
+      direction="row"
+      align="center"
+      gap="none"
+      height={slot}
+      shrink={false}
+    >
       {indent(markInset)}
       {bullet()}
       <Box grow width={0}>
@@ -84,7 +126,13 @@ function capabilityRows(key: string, { name, change, about }: Capability, inset:
           {oneLine(name)}
         </Text>
       </Box>
-      <Box shrink={false}>{change === 'new' ? <Badge tone="accent">New</Badge> : <Badge>Modified</Badge>}</Box>
+      <Box shrink={false}>
+        {change === 'new' ? (
+          <Badge tone="accent">New</Badge>
+        ) : (
+          <Badge>Modified</Badge>
+        )}
+      </Box>
     </Box>,
     ...prose({ key, blocks: about, inset: markInset + markWidth }),
   ]
@@ -117,7 +165,8 @@ export function proposalView({
     document: 'proposal',
     name: 'section',
     ...shownProposal(key, state),
-    count: ({ blocks, capabilities }) => capabilities?.length ?? listItems(blocks),
+    count: ({ blocks, capabilities }) =>
+      capabilities?.length ?? listItems(blocks),
     choose: (sectionId, open) => chooseSection(key, sectionId, open),
     rows: ({ section: { blocks, capabilities }, at, inset }) => [
       ...(capabilities ?? []).flatMap((capability, i) =>

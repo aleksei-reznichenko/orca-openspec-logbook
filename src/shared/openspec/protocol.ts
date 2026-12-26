@@ -70,7 +70,10 @@ export type TimingAnswer =
  * The files of a change that the panel can have read or opened, its documents: each one's name in the change's folder.
  * The panel names one of the two, never a path.
  */
-export const documentFiles = { proposal: 'proposal.md', design: 'design.md' } as const
+export const documentFiles = {
+  proposal: 'proposal.md',
+  design: 'design.md',
+} as const
 
 /** Names one of a change's documents, as its artifact is named too. */
 export type DocumentId = keyof typeof documentFiles
@@ -165,7 +168,8 @@ export type Installable = 'plugin' | 'hook'
  * Where the copy of the plugin that runs comes from: loaded from a folder with `orca plugin dev`, or
  * installed from a folder, a catalog of Orca's or its Git URL, or, where Orca's list doesn't say, unknown.
  */
-export type PluginOrigin = 'development' | 'folder' | 'catalog' | 'git' | 'unknown'
+export type PluginOrigin =
+  'development' | 'folder' | 'catalog' | 'git' | 'unknown'
 
 /** The timing hook, as Claude Code has it for the focused worktree. */
 export type HookState =
@@ -206,22 +210,34 @@ declare module 'orca' {
      * Reads the active changes of the worktree focused in Orca. With the version of the list the panel
      * holds, the answer may be `unchanged` (see `ListInput`).
      */
-    'openspec.changes': { input: ListInput | undefined; output: (ChangesAnswer | Unchanged) & ForWorkspace }
+    'openspec.changes': {
+      input: ListInput | undefined
+      output: (ChangesAnswer | Unchanged) & ForWorkspace
+    }
     /**
      * Reads its archived changes, as `openspec.changes` reads the active ones. A request of its own,
      * so a long archive can't hold the active ones back.
      */
-    'openspec.archive': { input: ListInput | undefined; output: (ArchiveAnswer | Unchanged) & ForWorkspace }
+    'openspec.archive': {
+      input: ListInput | undefined
+      output: (ArchiveAnswer | Unchanged) & ForWorkspace
+    }
     /**
      * Reads one change's time, by its key: its folder's name, or `archive/` and its folder's name for an
      * archived change. A request of its own, as only the Spent views that show need it.
      */
-    'openspec.timing': { input: { key: string }; output: TimingAnswer & ForWorkspace }
+    'openspec.timing': {
+      input: { key: string }
+      output: TimingAnswer & ForWorkspace
+    }
     /**
      * Reads one of a change's documents, by the same key. A request of its own, as only the view that shows it needs
      * it. It fails for a `document` other than those of `documentFiles`.
      */
-    'openspec.document': { input: { key: string; document: DocumentId }; output: DocumentAnswer & ForWorkspace }
+    'openspec.document': {
+      input: { key: string; document: DocumentId }
+      output: DocumentAnswer & ForWorkspace
+    }
     /**
      * Opens a document of a change, by the same key, in an editor tab of Orca, on the person's press. It
      * fails, with a reason to show, when there is no such file or Orca can't open it, and when Orca has focused
@@ -240,7 +256,10 @@ declare module 'orca' {
      * Shows an open chat in Orca, on the person's press, as clicking its terminal does. `focused` is false when the
      * person has gone elsewhere meanwhile.
      */
-    'openspec.focusChat': { input: { terminalId: string }; output: { focused: boolean } }
+    'openspec.focusChat': {
+      input: { terminalId: string }
+      output: { focused: boolean }
+    }
     /** Whether the panel draws its developer tools: while `pnpm run dev` runs (see `readMode`), and the plugin's version. */
     'openspec.mode': { output: ModeAnswer }
     /** Finds out which versions are installed, and asks GitHub for the latest release. It changes nothing. */

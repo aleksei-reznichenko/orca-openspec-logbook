@@ -116,7 +116,14 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**", "!./**", "!../../features/*", "!../../entities/*", "!../../shared/*", "!orca"],
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../../features/*",
+                      "!../../entities/*",
+                      "!../../shared/*",
+                      "!orca"
+                    ],
                     "message": "A widget imports its own files, the index.ts of a slice in features, entities or shared, and orca."
                   }
                 ]
@@ -136,7 +143,13 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**", "!./**", "!../../entities/*", "!../../shared/*", "!orca"],
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../../entities/*",
+                      "!../../shared/*",
+                      "!orca"
+                    ],
                     "message": "A feature imports its own files, the index.ts of a slice in entities or shared, and orca."
                   }
                 ]
@@ -263,7 +276,14 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**", "!./**", "!../*/**", "../../**", "!../../../shared/*", "!orca"],
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../*/**",
+                      "../../**",
+                      "!../../../shared/*",
+                      "!orca"
+                    ],
                     "message": "A file in a subfolder of an entity's slice imports its subfolder's files, the other subfolders of its slice, the index.ts of a slice in shared, and orca."
                   }
                 ]
@@ -323,7 +343,13 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**", "!./**", "!node:*", "!node:*/*", "!../shared/openspec"],
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!node:*",
+                      "!node:*/*",
+                      "!../shared/openspec"
+                    ],
                     "message": "The worker's reader imports its own files, node:* and ../shared/openspec."
                   }
                 ]
@@ -343,7 +369,13 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**", "!./**", "!node:*", "!node:*/*", "!../shared/openspec"],
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!node:*",
+                      "!node:*/*",
+                      "!../shared/openspec"
+                    ],
                     "message": "The worker's installer imports its own files, node:* and ../shared/openspec."
                   }
                 ]

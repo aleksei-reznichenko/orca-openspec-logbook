@@ -1,5 +1,19 @@
 import type { IconName, OrcaNode, Tone } from 'orca'
-import { Badge, Box, Button, Callout, Code, CodeView, Heading, Link, read, Separator, Spinner, Stack, Text } from 'orca'
+import {
+  Badge,
+  Box,
+  Button,
+  Callout,
+  Code,
+  CodeView,
+  Heading,
+  Link,
+  read,
+  Separator,
+  Spinner,
+  Stack,
+  Text,
+} from 'orca'
 import {
   checking,
   install,
@@ -12,7 +26,11 @@ import {
   repositoryUrl,
   standing,
 } from '../../entities/release'
-import type { HookState, Installable, PluginOrigin } from '../../shared/openspec'
+import type {
+  HookState,
+  Installable,
+  PluginOrigin,
+} from '../../shared/openspec'
 import type { PageTitle } from '../../shared/ui'
 import { badgedTitle } from '../../shared/ui'
 
@@ -22,7 +40,8 @@ import { badgedTitle } from '../../shared/ui'
 // link that moved in the last half second.
 
 /** A version as its badge shows it, "v0.5.0", or as it is when it is none, such as "unknown". */
-const versionLabel = (version: string) => (/^\d/.test(version) ? `v${version}` : version)
+const versionLabel = (version: string) =>
+  /^\d/.test(version) ? `v${version}` : version
 
 /** A muted 12px line that wraps. */
 const note = (key: string, text: string): OrcaNode => (
@@ -104,7 +123,10 @@ function commandsAndButton(what: Installable, label: string): OrcaNode[] {
   const installs = label === 'Install'
   const button =
     running === what ? (
-      <Spinner key={`about-${what}-busy`} label={installs ? 'Installing' : 'Updating'} />
+      <Spinner
+        key={`about-${what}-busy`}
+        label={installs ? 'Installing' : 'Updating'}
+      />
     ) : (
       <Button
         key={`about-${what}-button`}
@@ -150,18 +172,35 @@ function outcomeRow(what: Installable): OrcaNode {
   const key = `about-${what}-outcome`
   if (outcome === undefined) return null
   if (outcome.kind === 'failed') {
-    const title = what === 'plugin' ? "Couldn't update the plugin" : "Couldn't install or update the hook"
-    return callout({ key, tone: 'danger', icon: 'error', title, rows: [calloutText('reason', outcome.message)] })
+    const title =
+      what === 'plugin'
+        ? "Couldn't update the plugin"
+        : "Couldn't install or update the hook"
+    return callout({
+      key,
+      tone: 'danger',
+      icon: 'error',
+      title,
+      rows: [calloutText('reason', outcome.message)],
+    })
   }
   if (outcome.kind === 'needs-approval') {
-    const text = 'This update asks Orca for more access. Until you review it in Settings → Plugins, this version stays.'
+    const text =
+      'This update asks Orca for more access. Until you review it in Settings → Plugins, this version stays.'
     const title = 'Waiting for your review'
-    return callout({ key, tone: 'warning', icon: 'warning', title, rows: [calloutText('review', text)] })
+    return callout({
+      key,
+      tone: 'warning',
+      icon: 'warning',
+      title,
+      rows: [calloutText('review', text)],
+    })
   }
   if (what === 'plugin') return null
   const text = (
     <>
-      In chats that are already open, run <Code>/reload-plugins</Code> to use it.
+      In chats that are already open, run <Code>/reload-plugins</Code> to use
+      it.
     </>
   )
   return callout({
@@ -178,7 +217,8 @@ const originNotes: Readonly<Record<Exclude<PluginOrigin, 'git'>, string>> = {
   catalog: 'Installed from a catalog. Orca keeps this copy up to date.',
   folder: 'Installed from a folder, so it has no updates here.',
   development: 'This is a development copy, so it has no updates here.',
-  unknown: "Orca didn't say where this copy comes from, so it has no updates here.",
+  unknown:
+    "Orca didn't say where this copy comes from, so it has no updates here.",
 }
 
 /**
@@ -193,7 +233,9 @@ function pluginPart(): OrcaNode {
     <Text key="about-plugin-link" size="xs">
       <Link href={repositoryUrl}>{repositoryUrl.replace('https://', '')}</Link>
     </Text>,
-    origin === undefined || origin === 'git' ? null : note('about-plugin-origin', originNotes[origin]),
+    origin === undefined || origin === 'git'
+      ? null
+      : note('about-plugin-origin', originNotes[origin]),
     standingRow('plugin'),
     outcomeRow('plugin'),
   ])
@@ -208,18 +250,42 @@ function hookState(hook: HookState): OrcaNode {
     case 'off':
       return note('about-hook-state', 'Turned off in Claude Code.')
     case 'missing': {
-      const text = calloutText('why', 'Without it, the panel shows no times or costs for new work.')
+      const text = calloutText(
+        'why',
+        'Without it, the panel shows no times or costs for new work.'
+      )
       const rows = [text, ...commandsAndButton('hook', 'Install')]
-      return callout({ key, tone: 'neutral', icon: 'info', title: 'Not installed', rows })
+      return callout({
+        key,
+        tone: 'neutral',
+        icon: 'info',
+        title: 'Not installed',
+        rows,
+      })
     }
     case 'no-claude': {
-      const text = calloutText('why', "It isn't on this machine's PATH. Where it is installed, this installs the hook:")
+      const text = calloutText(
+        'why',
+        "It isn't on this machine's PATH. Where it is installed, this installs the hook:"
+      )
       const rows = [text, ...commandLines('hook')]
-      return callout({ key, tone: 'neutral', icon: 'info', title: "Claude Code wasn't found", rows })
+      return callout({
+        key,
+        tone: 'neutral',
+        icon: 'info',
+        title: "Claude Code wasn't found",
+        rows,
+      })
     }
     case 'unknown': {
       const rows = [calloutText('reason', hook.message)]
-      return callout({ key, tone: 'warning', icon: 'warning', title: "Couldn't read the hook's version", rows })
+      return callout({
+        key,
+        tone: 'warning',
+        icon: 'warning',
+        title: "Couldn't read the hook's version",
+        rows,
+      })
     }
   }
 }
@@ -227,7 +293,8 @@ function hookState(hook: HookState): OrcaNode {
 /** The timing hook's part: its name with its version beside it, what it does, and its state. */
 function hookPart(): OrcaNode {
   const hook = read(knownVersions).installed?.hook
-  const version = hook?.kind === 'installed' || hook?.kind === 'off' ? hook.version : ''
+  const version =
+    hook?.kind === 'installed' || hook?.kind === 'off' ? hook.version : ''
   return part('hook', [
     partTitle('hook', 'Timing hook', version),
     note(
@@ -269,7 +336,9 @@ export function aboutPage(): { title: PageTitle; body: OrcaNode } {
         {pluginPart()}
         <Separator />
         {hookPart()}
-        {installed === null && read(checking) ? <Spinner key="about-reading" label="Reading versions" /> : null}
+        {installed === null && read(checking) ? (
+          <Spinner key="about-reading" label="Reading versions" />
+        ) : null}
         {failed && !read(checking) ? checkFailed : null}
       </Stack>
     ),

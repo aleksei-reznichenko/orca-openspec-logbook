@@ -24,7 +24,13 @@
  */
 
 /** A model's prices: dollars per million tokens of each kind. */
-export type Rate = { in: number; out: number; read: number; w5m: number; w1h: number }
+export type Rate = {
+  in: number
+  out: number
+  read: number
+  w5m: number
+  w1h: number
+}
 
 export const rates: Readonly<Record<string, Rate>> = {
   'claude-fable-5-2': { in: 8, out: 40, read: 0.2, w5m: 10, w1h: 16 },
@@ -45,7 +51,9 @@ export const rates: Readonly<Record<string, Rate>> = {
 }
 
 /** What a priced row holds: its model, whether it ran in fast mode, and its tokens by kind. */
-export type PricedRow = { model: string; fast?: true | boolean } & { [kind in keyof Rate]?: number }
+export type PricedRow = { model: string; fast?: true | boolean } & {
+  [kind in keyof Rate]?: number
+}
 
 /**
  * The price in dollars of the tokens in `rows`, a line's `use` rows or sums of them. Nothing when the
@@ -56,7 +64,8 @@ export function costOf(rows: readonly PricedRow[]): number | undefined {
   for (const row of rows) {
     const rate = row.fast ? undefined : rates[row.model]
     if (!rate) return undefined
-    for (const kind of Object.keys(rate) as (keyof Rate)[]) dollars += ((row[kind] ?? 0) * rate[kind]) / 1e6
+    for (const kind of Object.keys(rate) as (keyof Rate)[])
+      dollars += ((row[kind] ?? 0) * rate[kind]) / 1e6
   }
   return dollars
 }

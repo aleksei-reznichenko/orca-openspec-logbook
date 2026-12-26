@@ -20,7 +20,10 @@ const dotWidth = 10
  * as an image can't take a tone. Text can, but none is smaller than ●. Each is one file for both sizes, as Orca loads
  * an image anew when its file changes, and draws a gray block meanwhile.
  */
-const pulseImages = { dark: 'src/shared/ui/yellow-dot-dark.png', light: 'src/shared/ui/yellow-dot-light.png' }
+const pulseImages = {
+  dark: 'src/shared/ui/yellow-dot-dark.png',
+  light: 'src/shared/ui/yellow-dot-light.png',
+}
 
 /** How wide the dot that pulses is drawn: as the other dots, or small. */
 const pulseWidth = { full: 9, small: 6 }
@@ -74,7 +77,8 @@ export type LeafMark =
 
 /** A leaf's mark, as `LeafMark` describes it; `null` for a blank one. */
 export function leafMark(mark: LeafMark): OrcaNode {
-  if ('done' in mark) return leafMark(mark.done ? { dot: 'success' } : { kind: 'circle' })
+  if ('done' in mark)
+    return leafMark(mark.done ? { dot: 'success' } : { kind: 'circle' })
   if ('pulse' in mark) {
     return (
       <Box direction="row" width={dotWidth} justify="center" shrink={false}>
@@ -86,7 +90,10 @@ export function leafMark(mark: LeafMark): OrcaNode {
   }
   if ('dot' in mark) {
     return (
-      <Text size="xs" {...(mark.dot === 'muted' ? { muted: true } : { tone: mark.dot })}>
+      <Text
+        size="xs"
+        {...(mark.dot === 'muted' ? { muted: true } : { tone: mark.dot })}
+      >
         ●
       </Text>
     )
@@ -112,7 +119,13 @@ export const boxedMarkWidth = 12
  */
 export function boxedMark(key: string, mark: LeafMark): OrcaNode {
   return (
-    <Box key={key} direction="row" width={boxedMarkWidth} justify="center" shrink={false}>
+    <Box
+      key={key}
+      direction="row"
+      width={boxedMarkWidth}
+      justify="center"
+      shrink={false}
+    >
       {leafMark(mark)}
     </Box>
   )
@@ -128,12 +141,27 @@ export function boxedMark(key: string, mark: LeafMark): OrcaNode {
  * - a leaf's mark (see `LeafMark`), at the left edge of a box `markWidth` wide and as tall as a row.
  */
 export type TreeLead =
-  { chevron: { key: string; open: boolean; label: string; onToggle: () => void }; mark?: LeafMark } | { mark: LeafMark }
+  | {
+      chevron: {
+        key: string
+        open: boolean
+        label: string
+        onToggle: () => void
+      }
+      mark?: LeafMark
+    }
+  | { mark: LeafMark }
 
 /** The lead itself, as `TreeLead` describes it, its chevron disabled while the branch is `empty`. */
 function leadNodes(lead: TreeLead, empty: boolean): OrcaNode[] {
   const mark = lead.mark ? (
-    <Box width={markWidth} height={slot} align="start" justify="center" shrink={false}>
+    <Box
+      width={markWidth}
+      height={slot}
+      align="start"
+      justify="center"
+      shrink={false}
+    >
       {leafMark(lead.mark)}
     </Box>
   ) : null
@@ -160,7 +188,10 @@ function leadNodes(lead: TreeLead, empty: boolean): OrcaNode[] {
  * starts 10px into its button, and a mark's box 1px before it. Never before the left edge, so a
  * chevron under a label that starts at the edge starts at the edge too.
  */
-export function childInset(labelStart: number, lead: 'chevron' | 'mark'): number {
+export function childInset(
+  labelStart: number,
+  lead: 'chevron' | 'mark'
+): number {
   return Math.max(0, labelStart - (lead === 'chevron' ? chevronInset : 1))
 }
 
@@ -185,7 +216,10 @@ function inlineLine({
   medium?: boolean
   after?: string
 }): OrcaNode {
-  const looks = { ...(truncate ? { truncate: true } : {}), ...(medium ? { weight: 'medium' as const } : {}) }
+  const looks = {
+    ...(truncate ? { truncate: true } : {}),
+    ...(medium ? { weight: 'medium' as const } : {}),
+  }
   // The muted parts inside the line would take its weight.
   const regular = medium ? { weight: 'regular' as const } : {}
   const end =
@@ -249,7 +283,9 @@ function wrappedText({
           ...(index === 0 && prefix !== undefined ? { prefix } : {}),
           line,
           medium,
-          ...(index === lines.length - 1 && after !== undefined ? { after } : {}),
+          ...(index === lines.length - 1 && after !== undefined
+            ? { after }
+            : {}),
         })
       )}
     </Box>
@@ -354,7 +390,13 @@ export function treeNode({
   // A branch's text is a little bolder than a leaf's.
   const medium = 'chevron' in lead
   const label = wrap
-    ? wrappedText({ key: wrap.key, prefix, text, medium, ...(wrap.after === undefined ? {} : { after: wrap.after }) })
+    ? wrappedText({
+        key: wrap.key,
+        prefix,
+        text,
+        medium,
+        ...(wrap.after === undefined ? {} : { after: wrap.after }),
+      })
     : inlinePrefix
       ? prefixedText(
           undefined,
@@ -368,7 +410,11 @@ export function treeNode({
         )
       : prefixedText(
           prefix,
-          <Text size="xs" {...(medium ? { weight: 'medium' as const } : {})} truncate>
+          <Text
+            size="xs"
+            {...(medium ? { weight: 'medium' as const } : {})}
+            truncate
+          >
             {text}
           </Text>,
           tail && boxedMark(tail.key, tail.mark)
@@ -392,20 +438,33 @@ export function treeNode({
   // Only an open branch builds its rows: a closed one's would be thrown away, and building them can have
   // effects, as a Spent view notes itself to be read (see `noteSpentView`).
   const open = 'chevron' in lead && lead.chevron.open
-  const rows = open && children && !children.empty ? children.rows({ labelStart: (inset ?? 0) + slot - guide }) : []
+  const rows =
+    open && children && !children.empty
+      ? children.rows({ labelStart: (inset ?? 0) + slot - guide })
+      : []
   // A branch with nothing under it, such as a phase without items, has nothing to open: its chevron is
   // disabled, and it draws no guide or divider. A closed branch knows it only from `children.empty`, and with that
   // false, the chevron works all the same.
-  const empty = children !== undefined && (children.empty ?? (open && rows.length === 0))
+  const empty =
+    children !== undefined && (children.empty ?? (open && rows.length === 0))
   // One array, the row's only child: Orca keeps its elements' keys only then, and numbers the
   // unkeyed ones by their place in it.
-  const nodes = [...(inset === undefined ? [] : [indent(inset)]), ...leadNodes(lead, empty), body, ...end]
+  const nodes = [
+    ...(inset === undefined ? [] : [indent(inset)]),
+    ...leadNodes(lead, empty),
+    body,
+    ...end,
+  ]
   // With `snug`, what is under the row starts over part of the room that the row leaves under its text. Orca's Box
   // takes no negative margin, so the row is in a box that is shorter by that part (see `snugRise`). The box is there
   // while the branch is closed too, at the row's own height: with other boxes around it, the chevron's button would
   // be a new element at each press, and lose the keyboard's focus.
   const row = children?.snug ? (
-    <Box key={key} height={rows.length > 0 ? slot - snugRise : slot} shrink={false}>
+    <Box
+      key={key}
+      height={rows.length > 0 ? slot - snugRise : slot}
+      shrink={false}
+    >
       <Box direction="row" align="center" gap="none" shrink={false}>
         {nodes}
       </Box>
@@ -420,7 +479,13 @@ export function treeNode({
     row,
     <Box key={children.key} direction="row" align="stretch" gap="none">
       {[
-        <Box key={children.guideKey} width={guide} shrink={false} direction="row" justify="end">
+        <Box
+          key={children.guideKey}
+          width={guide}
+          shrink={false}
+          direction="row"
+          justify="end"
+        >
           <Separator orientation="vertical" />
         </Box>,
         <Box grow width={0} gap="none">

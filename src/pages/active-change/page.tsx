@@ -1,6 +1,12 @@
 import type { OrcaNode } from 'orca'
 import { read } from 'orca'
-import { changeKey, changeTimeText, currentGroup, isSought, panelData } from '../../entities/change'
+import {
+  changeKey,
+  changeTimeText,
+  currentGroup,
+  isSought,
+  panelData,
+} from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import { costText } from '../../shared/openspec'
 import type { DashboardCell, PageTitle } from '../../shared/ui'
@@ -37,7 +43,10 @@ import { notFound } from './not-found'
  * text of the first cell under the change's name and over the groups' names (see `changePageTitle`
  * and `changePageContent`). Its progress line still starts at the left edge.
  */
-function activeChangeDashboard(change: Change, state: ChangeListState): OrcaNode {
+function activeChangeDashboard(
+  change: Change,
+  state: ChangeListState
+): OrcaNode {
   const { completedTasks: checked, totalTasks: total } = change
   const next = currentGroup(change)?.tasks.find((task) => !task.done)
   const cells: DashboardCell[] = [
@@ -48,7 +57,8 @@ function activeChangeDashboard(change: Change, state: ChangeListState): OrcaNode
       time: changeTimeText(change),
       busyMs: change.busyMs,
       cost: change.cost === undefined ? undefined : costText(change.cost),
-      infoKey: change.busyMs === undefined ? undefined : 'change-page-spent-info',
+      infoKey:
+        change.busyMs === undefined ? undefined : 'change-page-spent-info',
       // A page shows its tasks, also while the lists hide theirs.
       end: { tasks: true, amount: read(state.rowAmount) },
     }),
@@ -64,7 +74,13 @@ function activeChangeDashboard(change: Change, state: ChangeListState): OrcaNode
           start: timeAndCost(change),
         }
       : null
-  return dashboard({ id: 'change-page', cells, progress, tabs: 'below', inset: slot / 2 })
+  return dashboard({
+    id: 'change-page',
+    cells,
+    progress,
+    tabs: 'below',
+    inset: slot / 2,
+  })
 }
 
 /**
@@ -76,7 +92,15 @@ function activeChangeDashboard(change: Change, state: ChangeListState): OrcaNode
  * ones nor in the archive (see `notFound`), or a busy indicator while the worktree's changes haven't been
  * read yet, or the archive hasn't been looked in (see `isSought` and `changePageReading`).
  */
-export function activeChangePage({ key, state, onBack }: { key: string; state: ChangeListState; onBack: () => void }): {
+export function activeChangePage({
+  key,
+  state,
+  onBack,
+}: {
+  key: string
+  state: ChangeListState
+  onBack: () => void
+}): {
   title: PageTitle
   pinned: OrcaNode[]
   body: OrcaNode
@@ -87,7 +111,9 @@ export function activeChangePage({ key, state, onBack }: { key: string; state: C
     pinned: change
       ? [
           activeChangeDashboard(change, state),
-          ...(change.artifacts.length > 0 ? [changePageArtifacts({ id: 'change-page', change, state })] : []),
+          ...(change.artifacts.length > 0
+            ? [changePageArtifacts({ id: 'change-page', change, state })]
+            : []),
         ]
       : [],
     body: change

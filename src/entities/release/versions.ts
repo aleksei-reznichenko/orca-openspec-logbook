@@ -1,7 +1,11 @@
 // Which versions of the plugin and of its timing hook the person has, which release is the latest, and the
 // requests to the worker that find these out and that install or update either (see src/installer/).
 import { atom, derived, plugin, read, set } from 'orca'
-import type { InstallAnswer, Installable, VersionsAnswer } from '../../shared/openspec'
+import type {
+  InstallAnswer,
+  Installable,
+  VersionsAnswer,
+} from '../../shared/openspec'
 
 /**
  * The version of the plugin that runs, such as "0.5.0", or '' while the worker has never said: its answer to
@@ -55,22 +59,29 @@ export function isOlder(one: string, other: string): boolean | null {
  * nothing to compare. That is so for a plugin that wasn't installed from its Git URL, as it isn't updated from
  * here, for a hook that isn't installed or is turned off, and before any check found a release.
  */
-export const standing = derived((): { [I in Installable]: 'outdated' | 'latest' | null } => {
-  const { latest, installed } = read(knownVersions)
-  const against = (version: string) => {
-    const older = isOlder(version, latest)
-    return older === null ? null : older ? 'outdated' : 'latest'
+export const standing = derived(
+  (): { [I in Installable]: 'outdated' | 'latest' | null } => {
+    const { latest, installed } = read(knownVersions)
+    const against = (version: string) => {
+      const older = isOlder(version, latest)
+      return older === null ? null : older ? 'outdated' : 'latest'
+    }
+    return {
+      plugin: installed?.origin === 'git' ? against(read(pluginVersion)) : null,
+      hook:
+        installed?.hook.kind === 'installed'
+          ? against(installed.hook.version)
+          : null,
+    }
   }
-  return {
-    plugin: installed?.origin === 'git' ? against(read(pluginVersion)) : null,
-    hook: installed?.hook.kind === 'installed' ? against(installed.hook.version) : null,
-  }
-})
+)
 
 /** The latest release while either of the two is older than it, for the header's warning, or ''. */
 export const availableUpdate = derived((): string => {
   const { plugin: own, hook } = read(standing)
-  return own === 'outdated' || hook === 'outdated' ? read(knownVersions).latest : ''
+  return own === 'outdated' || hook === 'outdated'
+    ? read(knownVersions).latest
+    : ''
 })
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -114,7 +125,9 @@ export async function checkVersions(): Promise<void> {
     askedAt: known.askedAt,
     latest: answer?.latest ?? known.latest,
     failed: answer === null || answer.latest === null,
-    installed: answer ? { origin: answer.origin, hook: answer.hook, commands: answer.commands } : known.installed,
+    installed: answer
+      ? { origin: answer.origin, hook: answer.hook, commands: answer.commands }
+      : known.installed,
   })
   set(checking, false)
 }
@@ -134,9 +147,14 @@ export async function install(what: Installable): Promise<void> {
   set(outcomes, { ...read(outcomes), [what]: undefined })
   let outcome: InstallAnswer
   try {
-    outcome = await plugin.request('openspec.install', what, { timeoutMs: INSTALL_TIMEOUT_MS })
+    outcome = await plugin.request('openspec.install', what, {
+      timeoutMs: INSTALL_TIMEOUT_MS,
+    })
   } catch (error) {
-    outcome = { kind: 'failed', message: error instanceof Error ? error.message : String(error) }
+    outcome = {
+      kind: 'failed',
+      message: error instanceof Error ? error.message : String(error),
+    }
   }
   if (outcome.kind === 'done') await checkVersions()
   set(outcomes, { ...read(outcomes), [what]: outcome })

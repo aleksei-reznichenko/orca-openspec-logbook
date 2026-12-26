@@ -11,7 +11,9 @@ type Drawn = TreeSnapshot | string
 
 /** Mounts `blocks` alone, `inset` in, and gives their rows. */
 async function draw(blocks: readonly ProseBlock[]) {
-  const view = await mount(() => <Box gap="none">{prose({ key: 'p', blocks, inset: 10 })}</Box>)
+  const view = await mount(() => (
+    <Box gap="none">{prose({ key: 'p', blocks, inset: 10 })}</Box>
+  ))
   assert.deepEqual([view.errors, view.warnings], [[], []])
   return { view, rows: rowsOf(view) }
 }
@@ -19,8 +21,12 @@ async function draw(blocks: readonly ProseBlock[]) {
 /** The rows of a mounted text, by key. */
 function rowsOf(view: TestPanel): Map<string, TreeSnapshot> {
   const root = view.tree() as TreeSnapshot
-  const box = (root.props?.gap === 'none' ? root : root.children?.[0]) as TreeSnapshot
-  return new Map((box.children as TreeSnapshot[]).map((row) => [row.key ?? '', row]))
+  const box = (
+    root.props?.gap === 'none' ? root : root.children?.[0]
+  ) as TreeSnapshot
+  return new Map(
+    (box.children as TreeSnapshot[]).map((row) => [row.key ?? '', row])
+  )
 }
 
 /**
@@ -63,7 +69,11 @@ test('draws paragraphs and headings as rows of 12px text, with bold text and cod
     { kind: 'heading', spans: [{ text: 'On ' }, { text: 'goal', code: true }] },
     {
       kind: 'text',
-      spans: [{ text: 'The ', bold: true }, { text: 'goal', bold: true, code: true }, { text: ' line' }],
+      spans: [
+        { text: 'The ', bold: true },
+        { text: 'goal', bold: true, code: true },
+        { text: ' line' },
+      ],
     },
   ])
   assert.deepEqual(
@@ -76,7 +86,10 @@ test('draws paragraphs and headings as rows of 12px text, with bold text and cod
   )
   // Every text is in the size of the panel's rows, none is shortened, and none is muted.
   for (const { props } of view.findAll({ type: 'Text' }))
-    assert.deepEqual([props.size, props.truncate, props.muted || false], ['xs', undefined, false])
+    assert.deepEqual(
+      [props.size, props.truncate, props.muted || false],
+      ['xs', undefined, false]
+    )
   await view.unmount()
 })
 
@@ -112,15 +125,30 @@ test("starts an item with a gray bullet, and what is under it where the item's t
   )
   // In the middle of the item's first line, in the gray of the theme.
   const bullet = boxes(rows.get('p:1:1')?.children)[1]
-  assert.deepEqual(bullet?.props, { width: markWidth, height: 16, justify: 'center', shrink: false })
-  assert.deepEqual(boxes(bullet?.children)[0]?.props, { width: 7, shrink: false })
-  const file = (theme: 'dark' | 'light') => `src/shared/ui/gray-dot-${theme}.png`
-  const images = () => new Set(view.findAll({ type: 'Image' }).map(({ props }) => `${props.src}${props.alt}`))
+  assert.deepEqual(bullet?.props, {
+    width: markWidth,
+    height: 16,
+    justify: 'center',
+    shrink: false,
+  })
+  assert.deepEqual(boxes(bullet?.children)[0]?.props, {
+    width: 7,
+    shrink: false,
+  })
+  const file = (theme: 'dark' | 'light') =>
+    `src/shared/ui/gray-dot-${theme}.png`
+  const images = () =>
+    new Set(
+      view
+        .findAll({ type: 'Image' })
+        .map(({ props }) => `${props.src}${props.alt}`)
+    )
   assert.deepEqual([...images()], [file('dark')])
   await view.emit('theme', { colorScheme: 'light' })
   assert.deepEqual([...images()], [file('light')])
   // From the plugin's folder, where the tests run.
-  for (const theme of ['dark', 'light'] as const) assert.match(readFileSync(file(theme), 'utf8'), /^.PNG/, theme)
+  for (const theme of ['dark', 'light'] as const)
+    assert.match(readFileSync(file(theme), 'utf8'), /^.PNG/, theme)
   await view.unmount()
 })
 
@@ -163,14 +191,25 @@ test('draws italics in medium weight, and bold text as bold with italics in it t
 // change-page, "Numbered lists in a proposal or a design"
 
 test("starts a numbered list's items with their numbers, muted, in one width, as its last number needs", async () => {
-  const items = (count: number) => Array.from({ length: count }, (_, n) => plain(`Item ${n}`))
+  const items = (count: number) =>
+    Array.from({ length: count }, (_, n) => plain(`Item ${n}`))
   const { view, rows } = await draw([
     {
       kind: 'list',
       start: 1,
-      items: [...items(9), { spans: [{ text: 'Ten' }], under: [{ kind: 'text', spans: [{ text: 'More' }] }] }],
+      items: [
+        ...items(9),
+        {
+          spans: [{ text: 'Ten' }],
+          under: [{ kind: 'text', spans: [{ text: 'More' }] }],
+        },
+      ],
     },
-    { kind: 'list', start: 3, items: [{ spans: [], under: [{ kind: 'list', items: items(1) }] }] },
+    {
+      kind: 'list',
+      start: 3,
+      items: [{ spans: [], under: [{ kind: 'list', items: items(1) }] }],
+    },
   ])
   const shown = [...rows].map(([key, row]) => [key, ...rowShort(row)])
   assert.deepEqual(
@@ -183,7 +222,9 @@ test("starts a numbered list's items with their numbers, muted, in one width, as
       ['p:1:10:1', 9 + 24, 'More'],
     ]
   )
-  const widths = [...rows.values()].slice(0, 10).map((row) => boxes(row.children)[1]?.props?.width)
+  const widths = [...rows.values()]
+    .slice(0, 10)
+    .map((row) => boxes(row.children)[1]?.props?.width)
   assert.deepEqual(widths, Array(10).fill(markWidth + 8))
   // From the number that the file has, one digit in a bullet's room, and bullets under it.
   assert.deepEqual(shown.slice(11), [
@@ -191,9 +232,13 @@ test("starts a numbered list's items with their numbers, muted, in one width, as
     ['p:2:1:1:1', 9 + markWidth - 1, '•', 'Item 0'],
   ])
   assert.equal(boxes(rows.get('p:2:1')?.children)[1]?.props?.width, markWidth)
-  const numbers = view.findAll({ type: 'Text' }).filter(({ text }) => /^\d+\.$/.test(text ?? ''))
+  const numbers = view
+    .findAll({ type: 'Text' })
+    .filter(({ text }) => /^\d+\.$/.test(text ?? ''))
   assert.equal(numbers.length, 11)
-  assert.ok(numbers.every(({ props }) => props.size === 'xs' && props.muted === true))
+  assert.ok(
+    numbers.every(({ props }) => props.size === 'xs' && props.muted === true)
+  )
   await view.unmount()
 })
 
@@ -203,7 +248,15 @@ test("draws a code block with its lines and indents, from where its item's text 
   const code = "type Block =\n  | { kind: 'text' }\n\n  | { kind: 'list' }"
   const { view, rows } = await draw([
     { kind: 'code', content: code, language: 'ts' },
-    { kind: 'list', items: [{ spans: [{ text: 'Types:' }], under: [{ kind: 'code', content: code }] }] },
+    {
+      kind: 'list',
+      items: [
+        {
+          spans: [{ text: 'Types:' }],
+          under: [{ kind: 'code', content: code }],
+        },
+      ],
+    },
     // Names that Orca doesn't take, which cost the block its colors alone.
     { kind: 'code', content: 'a', language: '{.python}' },
     { kind: 'code', content: '', language: 'x'.repeat(65) },
@@ -220,7 +273,13 @@ test("draws a code block with its lines and indents, from where its item's text 
   )
   // In the colors of its language, unwrapped, and as tall as Orca lets one be before it scrolls.
   assert.deepEqual(
-    view.findAll({ type: 'CodeView' }).map(({ props }) => [props.language, props.wrap ?? false, props.maxHeight]),
+    view
+      .findAll({ type: 'CodeView' })
+      .map(({ props }) => [
+        props.language,
+        props.wrap ?? false,
+        props.maxHeight,
+      ]),
     [
       ['ts', false, 'lg'],
       [undefined, false, 'lg'],
@@ -241,17 +300,34 @@ test('draws a bold BREAKING in the danger tone, with the words bold with it', as
     return row?.[1]
   }
   assert.equal(
-    await breaking({ text: 'BREAKING', bold: true }, { text: ' (for the spec): the button is gone.' }),
+    await breaking(
+      { text: 'BREAKING', bold: true },
+      { text: ' (for the spec): the button is gone.' }
+    ),
     '<danger>BREAKING</danger> (for the spec): the button is gone.'
   )
   assert.equal(
-    await breaking({ text: 'BREAKING: no ', bold: true }, { text: 'x', bold: true, code: true }, { text: ' now' }),
+    await breaking(
+      { text: 'BREAKING: no ', bold: true },
+      { text: 'x', bold: true, code: true },
+      { text: ' now' }
+    ),
     '<danger>BREAKING: no <c>x</c></danger> now'
   )
-  assert.equal(await breaking({ text: 'Now BREAKING', bold: true }), '<danger>Now BREAKING</danger>')
-  assert.equal(await breaking({ text: 'BREAKING', bold: true, code: true }), '<b><c>BREAKING</c></b>', 'a name in code')
   assert.equal(
-    await breaking({ text: 'BREAKING' }, { text: ' UNBREAKING breaking', bold: true }),
+    await breaking({ text: 'Now BREAKING', bold: true }),
+    '<danger>Now BREAKING</danger>'
+  )
+  assert.equal(
+    await breaking({ text: 'BREAKING', bold: true, code: true }),
+    '<b><c>BREAKING</c></b>',
+    'a name in code'
+  )
+  assert.equal(
+    await breaking(
+      { text: 'BREAKING' },
+      { text: ' UNBREAKING breaking', bold: true }
+    ),
     'BREAKING<b> UNBREAKING breaking</b>'
   )
 })
@@ -275,7 +351,10 @@ test("hands Markdown to Orca's component, between the rows around it", async () 
 
 /** Every element and text of a drawn tree, as Orca counts a layout. */
 const nodeCount = (node: Drawn): number =>
-  typeof node === 'string' ? 1 : 1 + (node.children ?? []).reduce((sum, child) => sum + nodeCount(child), 0)
+  typeof node === 'string'
+    ? 1
+    : 1
+      + (node.children ?? []).reduce((sum, child) => sum + nodeCount(child), 0)
 
 test('counts at least the nodes it draws, long texts by their length, and draws a text longer than Orca takes', async () => {
   const long = 'word '.repeat(8000)
@@ -284,16 +363,37 @@ test('counts at least the nodes it draws, long texts by their length, and draws 
     { kind: 'heading', spans: [{ text: 'a', code: true, bold: true }] },
     {
       kind: 'text',
-      spans: [{ text: 'a' }, { text: 'b', bold: true }, { text: 'c' }, { text: 'd', code: true, bold: true }],
+      spans: [
+        { text: 'a' },
+        { text: 'b', bold: true },
+        { text: 'c' },
+        { text: 'd', code: true, bold: true },
+      ],
     },
-    { kind: 'text', spans: [{ text: long }, { text: long, bold: true }, { text: long, code: true }] },
-    { kind: 'list', items: [plain('One'), { spans: [], under: [{ kind: 'list', items: [plain('Two')] }] }] },
+    {
+      kind: 'text',
+      spans: [
+        { text: long },
+        { text: long, bold: true },
+        { text: long, code: true },
+      ],
+    },
+    {
+      kind: 'list',
+      items: [
+        plain('One'),
+        { spans: [], under: [{ kind: 'list', items: [plain('Two')] }] },
+      ],
+    },
     { kind: 'code', content: 'a\n  b', language: 'ts' },
     { kind: 'markdown', content: '1. One' },
   ]
   for (const blocks of [...all.map((block) => [block]), all]) {
     const { view, rows } = await draw(blocks)
-    const drawn = [...rows.values()].reduce((sum, row) => sum + nodeCount(row), 0)
+    const drawn = [...rows.values()].reduce(
+      (sum, row) => sum + nodeCount(row),
+      0
+    )
     const counted = proseNodes(blocks)
     assert.ok(counted >= drawn, `${counted} counted, ${drawn} drawn`)
     await view.unmount()

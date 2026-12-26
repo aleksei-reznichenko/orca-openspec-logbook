@@ -48,32 +48,70 @@ export function tabStrip({
   tabs: readonly StripTab[]
   end: readonly OrcaNode[]
 }): OrcaNode {
-  const averageLength = tabs.reduce((sum, { name }) => sum + name.length, 0) / tabs.length
-  const keepsWidth = { shrink: false, maxWidth: `${Math.floor(100 / tabs.length)}%` } as const
+  const averageLength =
+    tabs.reduce((sum, { name }) => sum + name.length, 0) / tabs.length
+  const keepsWidth = {
+    shrink: false,
+    maxWidth: `${Math.floor(100 / tabs.length)}%`,
+  } as const
   return (
     <Box key={key} direction="row" gap="none">
       <Box grow width={0} direction="row" align="center" gap="xs">
-        {tabs.map(({ rowKey, slotKey, name, current, disabled = false, onPress }) => (
-          <Box key={slotKey} grow minWidth={0} {...(name.length > averageLength ? {} : keepsWidth)}>
-            <List label={name}>
-              <ListItem key={rowKey} current={current} disabled={disabled} onPress={onPress}>
-                <Box height={12} justify="center" align="center" minWidth={0}>
-                  <Box height={16} shrink={false} justify="center" minWidth={0} maxWidth="100%">
-                    <Text size="xs" muted={!current} {...(current ? { weight: 'semibold' } : {})} truncate>
-                      {name}
-                    </Text>
+        {tabs.map(
+          ({ rowKey, slotKey, name, current, disabled = false, onPress }) => (
+            <Box
+              key={slotKey}
+              grow
+              minWidth={0}
+              {...(name.length > averageLength ? {} : keepsWidth)}
+            >
+              <List label={name}>
+                <ListItem
+                  key={rowKey}
+                  current={current}
+                  disabled={disabled}
+                  onPress={onPress}
+                >
+                  <Box height={12} justify="center" align="center" minWidth={0}>
+                    <Box
+                      height={16}
+                      shrink={false}
+                      justify="center"
+                      minWidth={0}
+                      maxWidth="100%"
+                    >
+                      <Text
+                        size="xs"
+                        muted={!current}
+                        {...(current ? { weight: 'semibold' } : {})}
+                        truncate
+                      >
+                        {name}
+                      </Text>
+                    </Box>
                   </Box>
-                </Box>
-              </ListItem>
-            </List>
-          </Box>
-        ))}
+                </ListItem>
+              </List>
+            </Box>
+          )
+        )}
       </Box>
-      <Box direction="row" justify="end" gap="xs" width={endWidth(end.length)} height={slot} shrink={false}>
+      <Box
+        direction="row"
+        justify="end"
+        gap="xs"
+        width={endWidth(end.length)}
+        height={slot}
+        shrink={false}
+      >
         {end.some(Boolean)
           ? [
-              ...(tabs.length > 0 ? [<Separator orientation="vertical" />] : []),
-              ...end.map((button) => button ?? <Box width={slot} shrink={false} />),
+              ...(tabs.length > 0
+                ? [<Separator orientation="vertical" />]
+                : []),
+              ...end.map(
+                (button) => button ?? <Box width={slot} shrink={false} />
+              ),
             ]
           : []}
       </Box>

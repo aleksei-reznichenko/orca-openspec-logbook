@@ -68,7 +68,15 @@ export function countLabel(checked: number, total: number): string {
  * or fill. A change without tasks shows no count at all.
  * The line is yellow while some tasks are left (see `lineFill`).
  */
-export function countBadge({ key, checked, total }: { key: string; checked: number; total: number }): OrcaNode {
+export function countBadge({
+  key,
+  checked,
+  total,
+}: {
+  key: string
+  checked: number
+  total: number
+}): OrcaNode {
   return (
     <Box key={key} direction="row" align="center" gap="sm" shrink={false}>
       {countText(checked, total)}
@@ -115,13 +123,25 @@ function progressLine({
   size: Pick<BoxProps, 'width' | 'grow'>
   fill?: LineFill
 }): OrcaNode {
-  const track = { ...size, height: progressHeight, shrink: false, radius: 'full', background: 'muted' } as const
+  const track = {
+    ...size,
+    height: progressHeight,
+    shrink: false,
+    radius: 'full',
+    background: 'muted',
+  } as const
   if (percent === 0) return <Box {...track} />
   return (
     <Box {...track} justify="end" scroll="x">
       <Progress label={label} labelHidden value={percent} />
       {fillStrips.map((strip) => (
-        <Box key={strip} width={`${percent}%`} height={0} shrink={false} border={fill} />
+        <Box
+          key={strip}
+          width={`${percent}%`}
+          height={0}
+          shrink={false}
+          border={fill}
+        />
       ))}
     </Box>
   )
@@ -218,7 +238,11 @@ export function progressRow({
           fill: lineFill(checked, counted),
         })}
         {middle === undefined ? (
-          <Box direction="row" justify={start === undefined ? 'end' : 'between'} gap="sm">
+          <Box
+            direction="row"
+            justify={start === undefined ? 'end' : 'between'}
+            gap="sm"
+          >
             {start === undefined ? null : (
               <Text size="xs" muted>
                 {start}

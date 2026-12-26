@@ -15,7 +15,15 @@
 // Usage: pnpm run dev [<dev watch options>]: by default `--check --shot .orca/shots`; `--approve <fingerprint>`
 // and other options are passed on.
 import { spawn } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  watch,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -30,20 +38,30 @@ function filesIn(base) {
   return parts.flatMap((part) => {
     const stat = statSync(join(base, part), { throwIfNoEntry: false })
     if (!stat?.isDirectory()) return stat ? [part] : []
-    return readdirSync(join(base, part), { recursive: true, withFileTypes: true })
+    return readdirSync(join(base, part), {
+      recursive: true,
+      withFileTypes: true,
+    })
       .filter((entry) => entry.isFile())
-      .map((entry) => join(entry.parentPath, entry.name).slice(join(base, '/').length))
+      .map((entry) =>
+        join(entry.parentPath, entry.name).slice(join(base, '/').length)
+      )
   })
 }
 
 /** Makes the copy hold what the repo holds, writing only the files that differ, as Orca reloads at each write. */
 function sync() {
   const files = new Set(filesIn(root))
-  for (const file of filesIn(copy)) if (!files.has(file)) rmSync(join(copy, file))
+  for (const file of filesIn(copy))
+    if (!files.has(file)) rmSync(join(copy, file))
   for (const file of files) {
     const [from, to] = [join(root, file), join(copy, file)]
     const text = readFileSync(from)
-    if (statSync(to, { throwIfNoEntry: false })?.isFile() && readFileSync(to).equals(text)) continue
+    if (
+      statSync(to, { throwIfNoEntry: false })?.isFile()
+      && readFileSync(to).equals(text)
+    )
+      continue
     mkdirSync(dirname(to), { recursive: true })
     writeFileSync(to, text)
   }
@@ -57,14 +75,19 @@ function syncSoon() {
     try {
       sync()
     } catch (error) {
-      process.stderr.write(`pnpm run dev: couldn't copy a save: ${error.message}\n`)
+      process.stderr.write(
+        `pnpm run dev: couldn't copy a save: ${error.message}\n`
+      )
     }
   }, 50)
 }
 
 sync()
 mkdirSync(dirname(marker), { recursive: true })
-writeFileSync(marker, 'Written by pnpm run dev while it runs: the panel draws its developer tools.\n')
+writeFileSync(
+  marker,
+  'Written by pnpm run dev while it runs: the panel draws its developer tools.\n'
+)
 watch(join(root, 'src'), { recursive: true }, syncSoon)
 // The folder, not the manifest itself: an editor that saves by replacing the file would end a watch on it.
 watch(root, (_, name) => {
@@ -72,13 +95,23 @@ watch(root, (_, name) => {
 })
 
 const options = process.argv.slice(2)
-const args = ['plugin', 'dev', 'watch', copy, '--check', '--shot', '.orca/shots', ...options]
+const args = [
+  'plugin',
+  'dev',
+  'watch',
+  copy,
+  '--check',
+  '--shot',
+  '.orca/shots',
+  ...options,
+]
 const orca = spawn('orca', args, { cwd: root, stdio: 'inherit' })
 
 // Ctrl-C reaches `dev watch` from the terminal too, and it unloads the plugin and exits: wait for that,
 // then clean up. Passing it on would be a second Ctrl-C, which ends `dev watch` before it unloads.
 process.on('SIGINT', () => {})
-for (const signal of ['SIGTERM', 'SIGHUP']) process.on(signal, () => orca.kill(signal))
+for (const signal of ['SIGTERM', 'SIGHUP'])
+  process.on(signal, () => orca.kill(signal))
 orca.on('error', (error) => {
   rmSync(marker, { force: true })
   process.stderr.write(`pnpm run dev: couldn't start orca: ${error.message}\n`)

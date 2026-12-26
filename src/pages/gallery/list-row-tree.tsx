@@ -1,5 +1,15 @@
 import type { Atom, OrcaNode } from 'orca'
-import { atom, Box, EmptyState, IconButton, List, ListItem, read, set, Text } from 'orca'
+import {
+  atom,
+  Box,
+  EmptyState,
+  IconButton,
+  List,
+  ListItem,
+  read,
+  set,
+  Text,
+} from 'orca'
 
 /** One row of a list-row tree: a folder when it has children, otherwise a leaf. */
 export type ListRowTreeItem = {
@@ -20,8 +30,14 @@ export type ListRowTreeState = {
 }
 
 /** State for one tree, with `open` folders open at first. Create it once, outside rendering. */
-export function listRowTreeState(open: readonly string[] = []): ListRowTreeState {
-  return { open: atom(open), selected: atom(''), details: atom<readonly string[]>([]) }
+export function listRowTreeState(
+  open: readonly string[] = []
+): ListRowTreeState {
+  return {
+    open: atom(open),
+    selected: atom(''),
+    details: atom<readonly string[]>([]),
+  }
 }
 
 /** The items on screen, depth first, each with its level (1 at the top). */
@@ -32,14 +48,19 @@ function visibleItems(
 ): { item: ListRowTreeItem; level: number }[] {
   return items.flatMap((item) => [
     { item, level },
-    ...(item.children && open.includes(item.key) ? visibleItems(item.children, open, level + 1) : []),
+    ...(item.children && open.includes(item.key)
+      ? visibleItems(item.children, open, level + 1)
+      : []),
   ])
 }
 
 /** Adds `key` to the list in `state` when it is missing, and removes it when it is there. */
 function toggle(state: Atom<readonly string[]>, key: string) {
   const keys = read(state)
-  set(state, keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key])
+  set(
+    state,
+    keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key]
+  )
 }
 
 /**
@@ -65,7 +86,13 @@ export function listRowTree({
   empty: string
 }): OrcaNode {
   if (items.length === 0) {
-    return <EmptyState key={`${id}-empty`} title="Nothing to show yet" description={empty} />
+    return (
+      <EmptyState
+        key={`${id}-empty`}
+        title="Nothing to show yet"
+        description={empty}
+      />
+    )
   }
   const open = read(state.open)
   const selected = read(state.selected)
@@ -79,7 +106,12 @@ export function listRowTree({
         return [
           // Each level indents 12px, as Orca's Tree does. Every row is 32px, as tall as Orca's own
           // list rows: 6px padding above and below 20px of content.
-          <Box key={`${id}-${item.key}`} direction="row" align="center" gap="none">
+          <Box
+            key={`${id}-${item.key}`}
+            direction="row"
+            align="center"
+            gap="none"
+          >
             {level > 1 ? <Box width={(level - 1) * 12} shrink={false} /> : null}
             <Box grow width={0}>
               <List label={item.label}>
@@ -88,7 +120,11 @@ export function listRowTree({
                   // Orca draws the icon 16px wide with an 8px gap before the content.
                   icon={folder ? (expanded ? 'expand' : 'next') : undefined}
                   current={!folder && selected === item.key}
-                  onPress={() => (folder ? toggle(state.open, item.key) : set(state.selected, item.key))}
+                  onPress={() =>
+                    folder
+                      ? toggle(state.open, item.key)
+                      : set(state.selected, item.key)
+                  }
                 >
                   {/* Orca sets the row's icon 2px down, so its centre is 10px from the top: it is
                       placed for a 14px title on a 20px line, which is what the name and the mark
@@ -101,7 +137,12 @@ export function listRowTree({
                         mark under its parent's name. */}
                     <Box grow width={0} direction="row" align="center" gap="xs">
                       {folder ? null : (
-                        <Box width={16} align="center" justify="center" shrink={false}>
+                        <Box
+                          width={16}
+                          align="center"
+                          justify="center"
+                          shrink={false}
+                        >
                           {item.done === true ? (
                             <Text size="sm" tone="success">
                               ●
@@ -150,7 +191,12 @@ export function listRowTree({
           // starts 28px into its row (8px padding, the 16px mark slot, a 4px gap).
           ...(detailsOpen
             ? [
-                <Box key={`${id}-${item.key}-details`} direction="row" gap="none" paddingY="xs">
+                <Box
+                  key={`${id}-${item.key}-details`}
+                  direction="row"
+                  gap="none"
+                  paddingY="xs"
+                >
                   <Box width={(level - 1) * 12 + 28} shrink={false} />
                   <Text size="xs" muted>
                     Details will show up here.

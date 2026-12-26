@@ -23,16 +23,24 @@ export function localDate(time: Date): string {
  * neither a busy time nor a `created:` date has no time. The dates are compared as calendar dates, so a
  * clock change makes no day longer or shorter.
  */
-export function changeTime(change: Change, today: Date): ChangeTime | undefined {
+export function changeTime(
+  change: Change,
+  today: Date
+): ChangeTime | undefined {
   if (change.busyMs !== undefined) return { busyMs: change.busyMs }
   if (!change.created) return undefined
-  const archivedOn = change.archived ? splitArchiveName(change.name).date : undefined
+  const archivedOn = change.archived
+    ? splitArchiveName(change.name).date
+    : undefined
   const end =
     archivedOn && isCalendarDate(archivedOn)
       ? archivedOn
       : change.archived || change.status === 'complete'
         ? localDate(new Date(change.lastModified))
         : localDate(today)
-  const days = Math.floor((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${change.created}T00:00:00Z`)) / day)
+  const days = Math.floor(
+    (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${change.created}T00:00:00Z`))
+      / day
+  )
   return { days: Math.max(0, days) }
 }

@@ -1,6 +1,13 @@
 import type { OrcaNode } from 'orca'
 import { Box, IconButton, read, Spinner } from 'orca'
-import { changeFacts, dataSource, readChangeKey, samplesLoadedAt, syncedAt, timeFact } from '../../entities/change'
+import {
+  changeFacts,
+  dataSource,
+  readChangeKey,
+  samplesLoadedAt,
+  syncedAt,
+  timeFact,
+} from '../../entities/change'
 import type { Change } from '../../shared/openspec'
 import type { PageTitle } from '../../shared/ui'
 import { badgedTitle, slot } from '../../shared/ui'
@@ -29,7 +36,8 @@ export function changePageReading(id: string): OrcaNode {
  * `timeFact`), or when the sample changes were loaded while they show.
  */
 function synced(archived: boolean): string | undefined {
-  if (read(dataSource) === 'sample') return timeFact('loaded', read(samplesLoadedAt))
+  if (read(dataSource) === 'sample')
+    return timeFact('loaded', read(samplesLoadedAt))
   const at = read(syncedAt)
   return timeFact('synced', archived ? at.archive : at.changes)
 }
@@ -89,13 +97,24 @@ export function changePageTitle({
           variant="ghost"
           onPress={onBack}
         />
-        {badgedTitle({ id, text: name, badge: archived ? 'Archived' : 'Active' })}
+        {badgedTitle({
+          id,
+          text: name,
+          badge: archived ? 'Archived' : 'Active',
+        })}
       </Box>
-      {change && change.artifacts.length === 0 ? groupsToggle({ id, change, state }) : null}
+      {change && change.artifacts.length === 0
+        ? groupsToggle({ id, change, state })
+        : null}
     </Box>
   )
   const under = change
-    ? goalAndFacts({ id, change, inset: slot, facts: [...changeFacts(change), synced(archived)] })
+    ? goalAndFacts({
+        id,
+        change,
+        inset: slot,
+        facts: [...changeFacts(change), synced(archived)],
+      })
     : null
   return { line, under }
 }
@@ -114,7 +133,9 @@ export function changePageArtifacts({
   change: Change
   state: ChangeListState
 }): OrcaNode {
-  return change.artifacts.length > 0 ? artifactStrip({ id, change, state }) : null
+  return change.artifacts.length > 0
+    ? artifactStrip({ id, change, state })
+    : null
 }
 
 /**

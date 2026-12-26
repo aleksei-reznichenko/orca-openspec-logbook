@@ -1,5 +1,10 @@
 import type { Change } from '../../shared/openspec'
-import { costText, isCalendarDate, minuteDuration, splitArchiveName } from '../../shared/openspec'
+import {
+  costText,
+  isCalendarDate,
+  minuteDuration,
+  splitArchiveName,
+} from '../../shared/openspec'
 import type { RowAmount } from './memory'
 import type { ChangeTime } from './time'
 import { changeTime, localDate } from './time'
@@ -15,7 +20,10 @@ export function changeTimeLabel(time: ChangeTime): string {
 }
 
 /** A change's time in words on `today` (see `changeTime` and `changeTimeLabel`), or `undefined` without one. */
-export function changeTimeText(change: Change, today = new Date()): string | undefined {
+export function changeTimeText(
+  change: Change,
+  today = new Date()
+): string | undefined {
   const time = changeTime(change, today)
   return time ? changeTimeLabel(time) : undefined
 }
@@ -24,7 +32,12 @@ export function changeTimeText(change: Change, today = new Date()): string | und
 const twoDigits = (value: number): string => String(value).padStart(2, '0')
 
 /** An archived change's days (see `archiveDays`). */
-type ArchiveDays = { folder?: string; day?: string; other?: string; time?: string }
+type ArchiveDays = {
+  folder?: string
+  day?: string
+  other?: string
+  time?: string
+}
 
 /**
  * An archived change's days: `folder`, the date its folder's name starts with, and, from its
@@ -34,7 +47,8 @@ type ArchiveDays = { folder?: string; day?: string; other?: string; time?: strin
  */
 function archiveDays(change: Change): ArchiveDays {
   const folder = splitArchiveName(change.name).date
-  const at = change.archivedAt === undefined ? Number.NaN : Date.parse(change.archivedAt)
+  const at =
+    change.archivedAt === undefined ? Number.NaN : Date.parse(change.archivedAt)
   if (Number.isNaN(at)) return { folder }
   const local = new Date(at)
   const day = `${local.getFullYear()}-${twoDigits(local.getMonth() + 1)}-${twoDigits(local.getDate())}`
@@ -51,8 +65,12 @@ function archiveDays(change: Change): ArchiveDays {
 export function archivedDayText(change: Change): string | undefined {
   const { folder, day, other, time } = archiveDays(change)
   const timed = day !== undefined && time !== undefined
-  if (folder === undefined) return timed ? `${archiveDate(day)}, ${time}` : undefined
-  const days = other === undefined ? archiveDate(folder) : `${archiveDate(folder)} → ${archiveDate(other)}`
+  if (folder === undefined)
+    return timed ? `${archiveDate(day)}, ${time}` : undefined
+  const days =
+    other === undefined
+      ? archiveDate(folder)
+      : `${archiveDate(folder)} → ${archiveDate(other)}`
   return timed ? `${days}, ${time}` : days
 }
 
@@ -62,27 +80,41 @@ export function archivedDayText(change: Change): string | undefined {
  * another day with that day first, as `archiveDate` writes one, "synced Dec 18, 14:32". The time is
  * written without a locale, so it reads the same on any machine. `undefined` before a first one.
  */
-export function timeFact(verb: 'synced' | 'loaded', at: number | null, now = new Date()): string | undefined {
+export function timeFact(
+  verb: 'synced' | 'loaded',
+  at: number | null,
+  now = new Date()
+): string | undefined {
   if (at === null) return undefined
   const local = new Date(at)
   const time = `${twoDigits(local.getHours())}:${twoDigits(local.getMinutes())}`
   const day = localDate(local)
-  return day === localDate(now) ? `${verb} ${time}` : `${verb} ${archiveDate(day)}, ${time}`
+  return day === localDate(now)
+    ? `${verb} ${time}`
+    : `${verb} ${archiveDate(day)}, ${time}`
 }
 
 /**
  * The facts under a title as one line: those that are there, apart by " · ", the first with a
  * capital ("Created Dec 14 · synced 14:32"), unless they go on from other text (`start` false), or '' with none.
  */
-export function factsLine(facts: readonly (string | undefined)[], { start = true } = {}): string {
-  const text = facts.filter((fact): fact is string => fact !== undefined && fact !== '').join(' · ')
+export function factsLine(
+  facts: readonly (string | undefined)[],
+  { start = true } = {}
+): string {
+  const text = facts
+    .filter((fact): fact is string => fact !== undefined && fact !== '')
+    .join(' · ')
   return start ? text.charAt(0).toUpperCase() + text.slice(1) : text
 }
 
 /** Whole days from one `YYYY-MM-DD` to another, as calendar dates; `undefined` unless both are real dates. */
 function daysBetween(from: string, to: string): number | undefined {
   if (!isCalendarDate(from) || !isCalendarDate(to)) return undefined
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+  return Math.round(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`))
+      / 86_400_000
+  )
 }
 
 /**
@@ -94,10 +126,17 @@ function daysBetween(from: string, to: string): number | undefined {
 export function changeDays(change: Change): string[] {
   if (!change.created) return []
   const created = `created ${archiveDate(change.created)}`
-  const archivedOn = change.archived ? splitArchiveName(change.name).date : undefined
+  const archivedOn = change.archived
+    ? splitArchiveName(change.name).date
+    : undefined
   const days = archivedOn ? daysBetween(change.created, archivedOn) : undefined
   if (days === undefined || days < 0) return [created]
-  return [created, days === 0 ? 'archived the same day' : `archived after ${days} day${days === 1 ? '' : 's'}`]
+  return [
+    created,
+    days === 0
+      ? 'archived the same day'
+      : `archived after ${days} day${days === 1 ? '' : 's'}`,
+  ]
 }
 
 /**
@@ -116,8 +155,12 @@ export function changeFacts(change: Change): string[] {
  * changes with a log count: the rough span in days that the others show can't be added to a busy time.
  */
 export function busyTotal(changes: readonly Change[]): number | undefined {
-  const logged = changes.flatMap(({ busyMs }) => (busyMs === undefined ? [] : [busyMs]))
-  return logged.length === 0 ? undefined : logged.reduce((sum, ms) => sum + ms, 0)
+  const logged = changes.flatMap(({ busyMs }) =>
+    busyMs === undefined ? [] : [busyMs]
+  )
+  return logged.length === 0
+    ? undefined
+    : logged.reduce((sum, ms) => sum + ms, 0)
 }
 
 /**
@@ -141,7 +184,9 @@ export function rowAmountText(
   if (amount === 'time') return rowTime(items.map((item) => item.busyMs))
   if (amount === 'none') return undefined
   const costs = items.flatMap(({ cost }) => (cost === undefined ? [] : [cost]))
-  return costs.length === 0 ? undefined : costText(costs.reduce((sum, dollars) => sum + dollars, 0))
+  return costs.length === 0
+    ? undefined
+    : costText(costs.reduce((sum, dollars) => sum + dollars, 0))
 }
 
 /**
@@ -160,8 +205,12 @@ function rowTime(times: readonly (number | undefined)[]): string | undefined {
  * `undefined` when none has one.
  */
 export function costTotal(changes: readonly Change[]): string | undefined {
-  const priced = changes.flatMap(({ cost }) => (cost === undefined ? [] : [cost]))
-  return priced.length === 0 ? undefined : costText(priced.reduce((sum, dollars) => sum + dollars, 0))
+  const priced = changes.flatMap(({ cost }) =>
+    cost === undefined ? [] : [cost]
+  )
+  return priced.length === 0
+    ? undefined
+    : costText(priced.reduce((sum, dollars) => sum + dollars, 0))
 }
 
 /**
@@ -173,8 +222,14 @@ export function archiveDate(date: string | undefined): string {
   if (!date) return 'Unknown'
   const day = new Date(date)
   if (Number.isNaN(day.getTime())) return date
-  const year = day.getUTCFullYear() === new Date().getFullYear() ? undefined : 'numeric'
-  return day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year, timeZone: 'UTC' })
+  const year =
+    day.getUTCFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+  return day.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year,
+    timeZone: 'UTC',
+  })
 }
 
 /**
@@ -184,12 +239,18 @@ export function archiveDate(date: string | undefined): string {
  * "2026-13", and a name without a date gets `{ key: 'none', label: 'No date' }`. An active change has
  * no month.
  */
-export function archiveMonth(change: Change): { key: string; label: string } | undefined {
+export function archiveMonth(
+  change: Change
+): { key: string; label: string } | undefined {
   if (!change.archived) return undefined
   const date = splitArchiveName(change.name).date
   if (date === undefined) return { key: 'none', label: 'No date' }
   const key = date.slice(0, 7)
   if (!isCalendarDate(date)) return { key, label: key }
-  const label = new Date(date).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+  const label = new Date(date).toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
   return { key, label }
 }

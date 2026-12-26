@@ -17,7 +17,8 @@ export function deferred<T>() {
  * answer land.
  */
 export async function drawn(): Promise<void> {
-  for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve, 0))
+  for (let i = 0; i < 3; i++)
+    await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
 /**
@@ -26,7 +27,9 @@ export async function drawn(): Promise<void> {
  * starts at noon of the local day and moves only with the beats, so no test's beats cross midnight,
  * which draws the panel once more (see `today` in src/app/setup.ts).
  */
-export async function withHeartbeats(use: (beat: (seconds?: number) => void) => Promise<void>): Promise<void> {
+export async function withHeartbeats(
+  use: (beat: (seconds?: number) => void) => Promise<void>
+): Promise<void> {
   const noon = new Date()
   noon.setHours(12, 0, 0, 0)
   mock.timers.enable({ apis: ['setInterval', 'Date'], now: noon.getTime() })

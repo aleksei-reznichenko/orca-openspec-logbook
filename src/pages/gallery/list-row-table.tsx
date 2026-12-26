@@ -19,7 +19,10 @@ const columns = { tasks: 40, mark: 16 }
 /** Adds `key` to the list in `state` when it is missing, and removes it when it is there. */
 function toggle(state: Atom<readonly string[]>, key: string) {
   const keys = read(state)
-  set(state, keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key])
+  set(
+    state,
+    keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key]
+  )
 }
 
 /**
@@ -51,7 +54,13 @@ export function listRowTable({
   textSize?: 'sm' | 'xs'
 }): OrcaNode {
   if (rows.length === 0) {
-    return <EmptyState key={`${id}-empty`} title="Nothing to show yet" description={empty} />
+    return (
+      <EmptyState
+        key={`${id}-empty`}
+        title="Nothing to show yet"
+        description={empty}
+      />
+    )
   }
   const selected = read(state.selected)
   const details = read(state.details)
@@ -83,8 +92,14 @@ export function listRowTable({
                     {`${row.completedTasks}/${row.totalTasks}`}
                   </Text>
                 </Box>
-                <Box width={columns.mark} align="center" justify="center" shrink={false}>
-                  {row.totalTasks > 0 && row.completedTasks === row.totalTasks ? (
+                <Box
+                  width={columns.mark}
+                  align="center"
+                  justify="center"
+                  shrink={false}
+                >
+                  {row.totalTasks > 0
+                  && row.completedTasks === row.totalTasks ? (
                     <Text size={textSize} tone="success">
                       ●
                     </Text>
@@ -101,7 +116,12 @@ export function listRowTable({
           // 32px in (the row's 8px padding, its 16px icon, an 8px gap).
           ...(detailsOpen
             ? [
-                <Box key={`${id}-${row.name}-details`} direction="row" gap="none" paddingY="xs">
+                <Box
+                  key={`${id}-${row.name}-details`}
+                  direction="row"
+                  gap="none"
+                  paddingY="xs"
+                >
                   <Box width={32} shrink={false} />
                   <Text size="xs" muted>
                     Details will show up here.

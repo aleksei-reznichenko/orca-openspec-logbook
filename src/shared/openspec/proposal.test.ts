@@ -6,14 +6,16 @@ import { parseProposal } from './proposal'
 // change-page, "Capabilities in a proposal"
 
 /** The capabilities and the other blocks of a "Capabilities" section that holds `text`, in short. */
-function capabilitiesOf(text: string): { capabilities: unknown[]; blocks: unknown[] } {
-  const section = parseProposal(`## Capabilities\n\n${text}\n\n## Impact\n`).sections[0]
+function capabilitiesOf(text: string): {
+  capabilities: unknown[]
+  blocks: unknown[]
+} {
+  const section = parseProposal(`## Capabilities\n\n${text}\n\n## Impact\n`)
+    .sections[0]
   return {
-    capabilities: (section?.capabilities ?? []).map(({ name, change, about }) => [
-      name,
-      change,
-      ...about.map(shortBlock),
-    ]),
+    capabilities: (section?.capabilities ?? []).map(
+      ({ name, change, about }) => [name, change, ...about.map(shortBlock)]
+    ),
     blocks: (section?.blocks ?? []).map(shortBlock),
   }
 }
@@ -25,12 +27,20 @@ test("reads the capabilities under the two headings, in the file's order", () =>
     capabilities: [
       ['sessions', 'new', 'text: the footer that lists the sessions'],
       ['change-list', 'modified', 'text: a new requirement for the goal'],
-      ['panel-data', 'modified', { list: ['<b>"Reading".</b>', '<c>one</c> more'] }],
+      [
+        'panel-data',
+        'modified',
+        { list: ['<b>"Reading".</b>', '<c>one</c> more'] },
+      ],
       ['ui/about', 'modified'],
     ],
     blocks: [],
   })
-  assert.equal(parseProposal('## Why\n').sections[0]?.capabilities, undefined, 'no other section has any')
+  assert.equal(
+    parseProposal('## Why\n').sections[0]?.capabilities,
+    undefined,
+    'no other section has any'
+  )
 })
 
 test('reads a name in bold, or before a dash or a bracket, and leaves other items where they are', () => {
@@ -46,7 +56,12 @@ test('reads a name in bold, or before a dash or a bracket, and leaves other item
     ],
     blocks: [
       'heading: New Capabilities',
-      { list: [['<c>f</c> and <c>g</c>: not one', { list: ['under it'] }], 'Plain: neither'] },
+      {
+        list: [
+          ['<c>f</c> and <c>g</c>: not one', { list: ['under it'] }],
+          'Plain: neither',
+        ],
+      },
     ],
   })
 })
@@ -66,8 +81,18 @@ test('reads a name without marks, or in bold, where it is written as names are',
     blocks: [],
   })
   // Not a name: a sentence, a remark, bold text left open.
-  for (const other of ['people sign in: yes', 'note: later', 'none: no change', '**auth: people', 'Billing: invoices'])
-    assert.deepEqual(capabilitiesOf(`### New Capabilities\n- ${other}`).capabilities, [], other)
+  for (const other of [
+    'people sign in: yes',
+    'note: later',
+    'none: no change',
+    '**auth: people',
+    'Billing: invoices',
+  ])
+    assert.deepEqual(
+      capabilitiesOf(`### New Capabilities\n- ${other}`).capabilities,
+      [],
+      other
+    )
 })
 
 test('keeps the heading over what is left under it, so its kind shows', () => {
@@ -86,7 +111,8 @@ test('keeps the heading over what is left under it, so its kind shows', () => {
 })
 
 test('reads each capability on its own, so a link in one costs no other its row', () => {
-  const text = '### Modified Capabilities\n- `a`: see [this](x)\n  - under it\n- `b`: two'
+  const text =
+    '### Modified Capabilities\n- `a`: see [this](x)\n  - under it\n- `b`: two'
   assert.deepEqual(capabilitiesOf(text).capabilities, [
     ['a', 'modified', { markdown: 'see [this](x)' }, { list: ['under it'] }],
     ['b', 'modified', 'text: two'],
@@ -112,14 +138,40 @@ test('keeps what else the section says, under other headings too', () => {
 
 test('leaves out "None" alone, and keeps a reason', () => {
   const none = (first: string, second: string) =>
-    capabilitiesOf(`### New Capabilities\n${first}\n\n### Modified Capabilities\n${second}`)
-  assert.deepEqual(none('None.', '- `a`: one'), { capabilities: [['a', 'modified', 'text: one']], blocks: [] })
-  assert.deepEqual(none('None.', 'None. No requirement changes, so the change sets `skip_specs`.'), {
-    capabilities: [],
-    blocks: ['text: None. No requirement changes, so the change sets <c>skip_specs</c>.'],
+    capabilitiesOf(
+      `### New Capabilities\n${first}\n\n### Modified Capabilities\n${second}`
+    )
+  assert.deepEqual(none('None.', '- `a`: one'), {
+    capabilities: [['a', 'modified', 'text: one']],
+    blocks: [],
   })
-  for (const nothing of ['None', 'none.', '_None._', '**None.**', '(none)', '- None.', '<!-- nothing -->', ''])
-    assert.deepEqual(none(nothing, 'None.'), { capabilities: [], blocks: [] }, nothing)
+  assert.deepEqual(
+    none(
+      'None.',
+      'None. No requirement changes, so the change sets `skip_specs`.'
+    ),
+    {
+      capabilities: [],
+      blocks: [
+        'text: None. No requirement changes, so the change sets <c>skip_specs</c>.',
+      ],
+    }
+  )
+  for (const nothing of [
+    'None',
+    'none.',
+    '_None._',
+    '**None.**',
+    '(none)',
+    '- None.',
+    '<!-- nothing -->',
+    '',
+  ])
+    assert.deepEqual(
+      none(nothing, 'None.'),
+      { capabilities: [], blocks: [] },
+      nothing
+    )
 })
 
 // The proposals of this repository
@@ -132,7 +184,9 @@ test('loses no word of any proposal of this repository, and no capability', () =
     // As the parser does: a section's capabilities first, then what else it says.
     const shown = sections.flatMap(({ title, blocks, capabilities = [] }) => [
       title,
-      ...capabilities.map((capability) => `${capability.name} ${allText(capability.about)}`),
+      ...capabilities.map(
+        (capability) => `${capability.name} ${allText(capability.about)}`
+      ),
       allText(blocks),
     ])
     const written = text
@@ -143,12 +197,21 @@ test('loses no word of any proposal of this repository, and no capability', () =
       // Marks go, as in "`await`s", which shows as one word.
       .replace(/`|\*\*/g, '')
     const count = (words: string[]) => [...words].sort()
-    assert.deepEqual(count(wordsOf([allText(intro), ...shown].join('\n'))), count(wordsOf(written)), name)
+    assert.deepEqual(
+      count(wordsOf([allText(intro), ...shown].join('\n'))),
+      count(wordsOf(written)),
+      name
+    )
     const named = [
-      ...(text.split(/^## /m).find((part) => part.startsWith('Capabilities')) ?? '').matchAll(/^- `([^`]+)`/gm),
+      ...(
+        text.split(/^## /m).find((part) => part.startsWith('Capabilities'))
+        ?? ''
+      ).matchAll(/^- `([^`]+)`/gm),
     ]
     assert.deepEqual(
-      sections.flatMap(({ capabilities = [] }) => capabilities.map((capability) => capability.name)),
+      sections.flatMap(({ capabilities = [] }) =>
+        capabilities.map((capability) => capability.name)
+      ),
       named.map((match) => match[1]),
       name
     )
@@ -159,11 +222,15 @@ test('draws every proposal archived before this view without Markdown', () => {
   const hasMarkdown = (blocks: readonly Block[]): boolean =>
     blocks.some(
       (block) =>
-        block.kind === 'markdown' || (block.kind === 'list' && block.items.some((item) => hasMarkdown(item.under)))
+        block.kind === 'markdown'
+        || (block.kind === 'list'
+          && block.items.some((item) => hasMarkdown(item.under)))
     )
   // The view's own change, by its folder's name: others were archived later on the same day.
   const view = 'archive/2026-12-25-show-proposal-view'
-  const before = ownFiles('proposal.md').filter(({ name }) => name.startsWith('archive/') && name < view)
+  const before = ownFiles('proposal.md').filter(
+    ({ name }) => name.startsWith('archive/') && name < view
+  )
   assert.equal(before.length, 38)
   for (const { name, text } of before) {
     const { intro, sections } = parseProposal(text)

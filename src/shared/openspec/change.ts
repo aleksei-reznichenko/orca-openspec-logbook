@@ -80,7 +80,10 @@ export type Change = {
  * the rest. A name that doesn't start with such a date, a dash and something more, as a folder named
  * by hand may not, comes back whole, without a date.
  */
-export function splitArchiveName(name: string): { date?: string; name: string } {
+export function splitArchiveName(name: string): {
+  date?: string
+  name: string
+} {
   const match = /^(\d{4}-\d{2}-\d{2})-(.+)$/.exec(name)
   return match ? { date: match[1], name: match[2] } : { name }
 }
@@ -88,5 +91,9 @@ export function splitArchiveName(name: string): { date?: string; name: string } 
 /** Whether `text` is a real calendar date written `YYYY-MM-DD`, as `2026-12-19` is and `2026-13-01` isn't. */
 export function isCalendarDate(text: string): boolean {
   const day = Date.parse(`${text}T00:00:00Z`)
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) && Number.isFinite(day) && new Date(day).toISOString().startsWith(text)
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(text)
+    && Number.isFinite(day)
+    && new Date(day).toISOString().startsWith(text)
+  )
 }

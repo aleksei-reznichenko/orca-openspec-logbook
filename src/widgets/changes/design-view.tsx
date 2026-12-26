@@ -2,9 +2,21 @@ import type { OrcaNode } from 'orca'
 import { IconButton, read } from 'orca'
 import { changeKey } from '../../entities/change'
 import type { Change, Decision, DesignSection } from '../../shared/openspec'
-import { childInset, openBranchNodes, prose, proseNodes, treeNode } from '../../shared/ui'
+import {
+  childInset,
+  openBranchNodes,
+  prose,
+  proseNodes,
+  treeNode,
+} from '../../shared/ui'
 import type { SectionShape } from './document-view'
-import { documentView, listItems, oneLine, parsedOf, shownSections } from './document-view'
+import {
+  documentView,
+  listItems,
+  oneLine,
+  parsedOf,
+  shownSections,
+} from './document-view'
 import type { ChangeListState } from './state'
 import { chooseDesignRows } from './state'
 
@@ -16,17 +28,27 @@ const longestDecision = 1000
  * where it is long, its guide and divider, and its text.
  */
 export const designShape: SectionShape<DesignSection> = {
-  isEmpty: ({ blocks, decisions }) => blocks.length === 0 && decisions === undefined,
+  isEmpty: ({ blocks, decisions }) =>
+    blocks.length === 0 && decisions === undefined,
   nodes: ({ decisions = [] }) =>
     decisions.reduce(
       (sum, { title, blocks }) =>
-        sum + 6 + Math.floor(Math.min(title.length, longestDecision) / 100) + openBranchNodes + proseNodes(blocks),
+        sum
+        + 6
+        + Math.floor(Math.min(title.length, longestDecision) / 100)
+        + openBranchNodes
+        + proseNodes(blocks),
       0
     ),
 }
 
 /** A decision as its section shows it: its id, for the choice about it, whether it is open, and whether it is empty. */
-type ShownDecision = { decision: Decision; decisionId: string; open: boolean; empty: boolean }
+type ShownDecision = {
+  decision: Decision
+  decisionId: string
+  open: boolean
+  empty: boolean
+}
 
 /**
  * The design of the change keyed `key` and its sections as they show (see `shownSections`), undefined without one, and
@@ -37,7 +59,8 @@ type ShownDecision = { decision: Decision; decisionId: string; open: boolean; em
 function shownDesign(key: string, state: ChangeListState) {
   const choices = read(state.designChoices)
   const parsed = parsedOf(key, 'design')
-  const sections = parsed && shownSections({ key, parsed, shape: designShape, choices })
+  const sections =
+    parsed && shownSections({ key, parsed, shape: designShape, choices })
   const decisions = new Map<string, ShownDecision[]>()
   for (const { section, sectionId } of sections ?? []) {
     /** How many decisions of each title came before. */
@@ -47,7 +70,12 @@ function shownDesign(key: string, state: ChangeListState) {
       titles.set(decision.title, nth + 1)
       const decisionId = `${sectionId}\n${decision.title}\n${nth}`
       const empty = decision.blocks.length === 0
-      return { decision, decisionId, open: !empty && choices[`${key}\n${decisionId}`] === true, empty }
+      return {
+        decision,
+        decisionId,
+        open: !empty && choices[`${key}\n${decisionId}`] === true,
+        empty,
+      }
     })
     decisions.set(sectionId, shown)
   }
@@ -73,21 +101,43 @@ function shownDesign(key: string, state: ChangeListState) {
  *
  * Key: `<id>-design-rows-<change>`, after the change's key (see `changeKey`).
  */
-export function designToggle({ id, change, state }: { id: string; change: Change; state: ChangeListState }): OrcaNode {
+export function designToggle({
+  id,
+  change,
+  state,
+}: {
+  id: string
+  change: Change
+  state: ChangeListState
+}): OrcaNode {
   const key = changeKey(change)
   const shown = shownDesign(key, state)
   const sections = (shown.sections ?? []).filter(({ empty }) => !empty)
   if (sections.length === 0) return null
-  const decisions = [...shown.decisions.values()].flat().filter(({ empty }) => !empty)
+  const decisions = [...shown.decisions.values()]
+    .flat()
+    .filter(({ empty }) => !empty)
   const isOpen = ({ open }: { open: boolean }) => open
-  const next = !sections.every(isOpen) ? 'sections' : decisions.every(isOpen) ? 'none' : 'all'
+  const next = !sections.every(isOpen)
+    ? 'sections'
+    : decisions.every(isOpen)
+      ? 'none'
+      : 'all'
   const [icon, label, tooltip] =
     next === 'none'
       ? (['collapse', 'Collapse all sections', 'Collapse all'] as const)
       : next === 'all'
-        ? (['expand', 'Expand all sections and decisions', 'Expand all'] as const)
+        ? ([
+            'expand',
+            'Expand all sections and decisions',
+            'Expand all',
+          ] as const)
         : decisions.length > 0
-          ? (['expand', 'Expand the sections alone', 'Expand sections'] as const)
+          ? ([
+              'expand',
+              'Expand the sections alone',
+              'Expand sections',
+            ] as const)
           : (['expand', 'Expand all sections', 'Expand all'] as const)
   return (
     <IconButton
@@ -124,7 +174,15 @@ export function designToggle({ id, change, state }: { id: string; change: Change
  * column of its title, `<id>-decision-children-…`, `<id>-decision-guide-…`, `<id>-decision-end-…`,
  * `<id>-decision-end-space-…` and `<id>-decision-text-…`, for its text by block.
  */
-export function designView({ id, change, state }: { id: string; change: Change; state: ChangeListState }): OrcaNode[] {
+export function designView({
+  id,
+  change,
+  state,
+}: {
+  id: string
+  change: Change
+  state: ChangeListState
+}): OrcaNode[] {
   const key = changeKey(change)
   const { parsed, sections, decisions } = shownDesign(key, state)
 
@@ -148,10 +206,21 @@ export function designView({ id, change, state }: { id: string; change: Change; 
       children: {
         key: `${id}-decision-children-${at}`,
         guideKey: `${id}-decision-guide-${at}`,
-        ...(last ? {} : { end: { key: `${id}-decision-end-${at}`, spaceKey: `${id}-decision-end-space-${at}` } }),
+        ...(last
+          ? {}
+          : {
+              end: {
+                key: `${id}-decision-end-${at}`,
+                spaceKey: `${id}-decision-end-space-${at}`,
+              },
+            }),
         empty,
         rows: ({ labelStart }) =>
-          prose({ key: `${id}-decision-text-${at}`, blocks: decision.blocks, inset: labelStart }),
+          prose({
+            key: `${id}-decision-text-${at}`,
+            blocks: decision.blocks,
+            inset: labelStart,
+          }),
       },
     })
 
@@ -169,7 +238,11 @@ export function designView({ id, change, state }: { id: string; change: Change; 
       return [
         ...prose({ key: `${id}-design-text-${at}`, blocks, inset }),
         ...shown.flatMap((decision, i) =>
-          decisionRows(decision, { at: `${at}:${i + 1}`, inset, last: i === shown.length - 1 })
+          decisionRows(decision, {
+            at: `${at}:${i + 1}`,
+            inset,
+            last: i === shown.length - 1,
+          })
         ),
       ]
     },

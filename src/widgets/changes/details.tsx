@@ -1,7 +1,13 @@
 import type { OrcaNode } from 'orca'
 import { Box, IconButton, read, Text } from 'orca'
 import type { RowAmount } from '../../entities/change'
-import { changeKey, changeTimeText, currentGroup, rowAmountText, shownGroups } from '../../entities/change'
+import {
+  changeKey,
+  changeTimeText,
+  currentGroup,
+  rowAmountText,
+  shownGroups,
+} from '../../entities/change'
 import type { Change, Task, TaskGroup } from '../../shared/openspec'
 import { costText, isDocumentId, roundedHours } from '../../shared/openspec'
 import type { CellInfo, DashboardCell } from '../../shared/ui'
@@ -38,9 +44,10 @@ import {
  * `changeTimeText`), then, when it has one, its cost (see `costText`), a dot apart, as in "1h 13m · $12".
  */
 export function timeAndCost(change: Change): string | undefined {
-  const parts = [changeTimeText(change), change.cost === undefined ? undefined : costText(change.cost)].filter(
-    (part) => part !== undefined
-  )
+  const parts = [
+    changeTimeText(change),
+    change.cost === undefined ? undefined : costText(change.cost),
+  ].filter((part) => part !== undefined)
   return parts.length === 0 ? undefined : parts.join(' · ')
 }
 
@@ -67,7 +74,11 @@ export function spentInfo(key: string, end: RowEnd): CellInfo {
 }
 
 /** A Spent cell's heading while rows show each amount (see `spentCell`). */
-const spentHeadings: Record<RowAmount, string> = { none: 'Spent', time: 'Busy', cost: 'Cost' }
+const spentHeadings: Record<RowAmount, string> = {
+  none: 'Spent',
+  time: 'Busy',
+  cost: 'Cost',
+}
 
 /**
  * A dashboard's Spent cell, keyed `spent`, as what the rows under it end with, `end`, steps it (see `spentInfo`): while
@@ -101,12 +112,24 @@ export function spentCell({
   const amount = infoKey === undefined ? 'none' : end.amount
   const info = infoKey === undefined ? {} : { info: spentInfo(infoKey, end) }
   const heading = spentHeadings[amount]
-  if (amount === 'time') return { cell: 'spent', heading, value: time ?? '–', ...info }
-  if (amount === 'cost') return { cell: 'spent', heading, value: cost ?? '–', ...info }
+  if (amount === 'time')
+    return { cell: 'spent', heading, value: time ?? '–', ...info }
+  if (amount === 'cost')
+    return { cell: 'spent', heading, value: cost ?? '–', ...info }
   const hours = busyMs === undefined ? undefined : roundedHours(busyMs)
   const value = hours === undefined ? (time ?? '–') : rounded(hours)
-  const wide = cost !== undefined && busyMs !== undefined && Math.round(busyMs / 1000) >= 3600
-  return { cell: 'spent', heading, value, wide, ...cellAddition(cost, 'success'), ...info }
+  const wide =
+    cost !== undefined
+    && busyMs !== undefined
+    && Math.round(busyMs / 1000) >= 3600
+  return {
+    cell: 'spent',
+    heading,
+    value,
+    wide,
+    ...cellAddition(cost, 'success'),
+    ...info,
+  }
 }
 
 /**
@@ -128,8 +151,18 @@ export function tasksCell({
   end: RowEnd
 }): DashboardCell {
   const label = end.tasks ? 'Hide tasks' : 'Show tasks'
-  const info = infoKey === undefined ? {} : { info: { key: infoKey, label, onPress: toggleRowTasks, on: end.tasks } }
-  return { cell: 'tasks', heading: 'Tasks', ...countCell(checked, total), ...info }
+  const info =
+    infoKey === undefined
+      ? {}
+      : {
+          info: { key: infoKey, label, onPress: toggleRowTasks, on: end.tasks },
+        }
+  return {
+    cell: 'tasks',
+    heading: 'Tasks',
+    ...countCell(checked, total),
+    ...info,
+  }
 }
 
 /** A rounded amount, `text`, after a small muted "≈", inline in the cell's own 16px text. */
@@ -150,7 +183,9 @@ function rounded(text: string): OrcaNode {
  * them (0 for the first), so each of those groups keeps its own choice.
  */
 function groupId(change: Change, group: TaskGroup): string {
-  const sameTitle = shownGroups(change).filter((other) => other.title === group.title)
+  const sameTitle = shownGroups(change).filter(
+    (other) => other.title === group.title
+  )
   return `${group.title}\n${sameTitle.indexOf(group)}`
 }
 
@@ -160,7 +195,11 @@ function groupKey(change: Change, group: TaskGroup): string {
 }
 
 /** Whether a group is open: as the person last left it, otherwise only while it is the current one. */
-function isOpen(choices: Readonly<Record<string, boolean>>, change: Change, group: TaskGroup): boolean {
+function isOpen(
+  choices: Readonly<Record<string, boolean>>,
+  change: Change,
+  group: TaskGroup
+): boolean {
   const key = groupKey(change, group)
   return key in choices ? choices[key] : group === currentGroup(change)
 }
@@ -169,10 +208,15 @@ function isOpen(choices: Readonly<Record<string, boolean>>, change: Change, grou
  * Records a choice for each of `change`'s groups, as pressing each group's chevron would: open for
  * the groups `opens` accepts and collapsed for the rest. Call it from a press, not while rendering.
  */
-function chooseGroups(change: Change, opens: (group: TaskGroup) => boolean): void {
+function chooseGroups(
+  change: Change,
+  opens: (group: TaskGroup) => boolean
+): void {
   chooseGroupStates(
     changeKey(change),
-    Object.fromEntries(shownGroups(change).map((group) => [groupId(change, group), opens(group)]))
+    Object.fromEntries(
+      shownGroups(change).map((group) => [groupId(change, group), opens(group)])
+    )
   )
 }
 
@@ -203,7 +247,11 @@ const longestDetails = { characters: 10_000, lines: 200 }
 /** A task's full text as its details show it (see `taskText`), cut after `longestDetails`. */
 function detailsText(task: Task): string {
   const text = taskText(task)
-  const shown = text.slice(0, longestDetails.characters).split('\n').slice(0, longestDetails.lines).join('\n')
+  const shown = text
+    .slice(0, longestDetails.characters)
+    .split('\n')
+    .slice(0, longestDetails.lines)
+    .join('\n')
   return shown.length < text.length ? `${shown}…` : text
 }
 
@@ -218,7 +266,12 @@ export function taskNodes(
   { key, open, timed }: { key: string; open: boolean; timed: boolean }
 ): { nodes: number; most: number } {
   const details = detailsText(task)
-  const closed = rowNodes({ row: 'leaf', nodes: timed ? 16 : 11, texts: [task.id, taskLine(task), task.id], key })
+  const closed = rowNodes({
+    row: 'leaf',
+    nodes: timed ? 16 : 11,
+    texts: [task.id, taskLine(task), task.id],
+    key,
+  })
   const opened = rowNodes({
     row: 'leaf',
     nodes: 9 + 2 * details.split('\n').length + (timed ? 2 : 0),
@@ -233,9 +286,18 @@ export function taskNodes(
  * more once a task is checked, for the fill of its count's line, and 3 more with a busy time or a cost before its count
  * (`timed`). Its title is in its chevron's name too.
  */
-export function groupNodes(group: TaskGroup, { key, timed }: { key: string; timed: boolean }): number {
-  const nodes = 13 + (group.tasks.some(({ done }) => done) ? 6 : 0) + (timed ? 3 : 0)
-  return rowNodes({ row: 'branch', nodes, texts: [groupTitle(group), groupTitle(group)], key })
+export function groupNodes(
+  group: TaskGroup,
+  { key, timed }: { key: string; timed: boolean }
+): number {
+  const nodes =
+    13 + (group.tasks.some(({ done }) => done) ? 6 : 0) + (timed ? 3 : 0)
+  return rowNodes({
+    row: 'branch',
+    nodes,
+    texts: [groupTitle(group), groupTitle(group)],
+    key,
+  })
 }
 
 /**
@@ -243,7 +305,10 @@ export function groupNodes(group: TaskGroup, { key, timed }: { key: string; time
  * Parse tasks", and the rest. A title that doesn't start with such a number (digits and at least
  * one dot) and a space has no number, so "2024 roadmap" stays whole.
  */
-export function splitGroupTitle(title: string): { number?: string; name: string } {
+export function splitGroupTitle(title: string): {
+  number?: string
+  name: string
+} {
   const match = /^(\d+\.(?:\d+\.?)*)\s+(.+)$/.exec(title)
   return match ? { number: match[1], name: match[2] } : { name: title }
 }
@@ -268,9 +333,19 @@ function stripViews(change: Change): StripEntry[] {
   const tasks = change.artifacts.find((artifact) => artifact.id === 'tasks')
   const others = artifactViews(change)
   return [
-    ...(tasks ? [{ id: 'tasks', name: 'Tasks', disabled: unavailable(tasks) }] : []),
+    ...(tasks
+      ? [{ id: 'tasks', name: 'Tasks', disabled: unavailable(tasks) }]
+      : []),
     { id: 'spent', name: 'Spent', disabled: change.busyMs === undefined },
-    ...(others.length > 0 ? [{ id: 'artifacts', name: 'Artifacts', disabled: others.every((it) => it.disabled) }] : []),
+    ...(others.length > 0
+      ? [
+          {
+            id: 'artifacts',
+            name: 'Artifacts',
+            disabled: others.every((it) => it.disabled),
+          },
+        ]
+      : []),
   ]
 }
 
@@ -282,7 +357,11 @@ function stripViews(change: Change): StripEntry[] {
 function artifactViews(change: Change): StripEntry[] {
   return change.artifacts
     .filter((artifact) => artifact.id !== 'tasks')
-    .map((artifact) => ({ id: artifact.id, name: artifactName(artifact.id), disabled: unavailable(artifact) }))
+    .map((artifact) => ({
+      id: artifact.id,
+      name: artifactName(artifact.id),
+      disabled: unavailable(artifact),
+    }))
 }
 
 /**
@@ -332,14 +411,27 @@ export function artifactName(id: string): string {
  *
  * Key: `<id>-groups-<change>`, after the change's key (see `changeKey`).
  */
-export function groupsToggle({ id, change, state }: { id: string; change: Change; state: ChangeListState }): OrcaNode {
+export function groupsToggle({
+  id,
+  change,
+  state,
+}: {
+  id: string
+  change: Change
+  state: ChangeListState
+}): OrcaNode {
   const groups = shownGroups(change)
   if (groups.length === 0) return null
   const choices = read(state.groupChoices)
   const open = (group: TaskGroup) => isOpen(choices, change, group)
   const current = currentGroup(change)
-  const next = groups.every(open) ? 'collapse' : !current || open(current) ? 'all' : 'current'
-  const opens = (group: TaskGroup) => next === 'all' || (next === 'current' && group === current)
+  const next = groups.every(open)
+    ? 'collapse'
+    : !current || open(current)
+      ? 'all'
+      : 'current'
+  const opens = (group: TaskGroup) =>
+    next === 'all' || (next === 'current' && group === current)
   // Opening the current group opens them all when it is the only one: say so.
   const expandAll = next === 'all' || groups.length === 1
   return (
@@ -353,7 +445,13 @@ export function groupsToggle({ id, change, state }: { id: string; change: Change
             ? 'Expand all groups'
             : 'Expand the first incomplete group'
       }
-      tooltip={next === 'collapse' ? 'Collapse all' : expandAll ? 'Expand all' : 'Expand first incomplete'}
+      tooltip={
+        next === 'collapse'
+          ? 'Collapse all'
+          : expandAll
+            ? 'Expand all'
+            : 'Expand first incomplete'
+      }
       size="xs"
       variant="ghost"
       onPress={() => chooseGroups(change, opens)}
@@ -375,7 +473,15 @@ export function groupsToggle({ id, change, state }: { id: string; change: Change
  * `<id>-artifact-<change>:<entry>` for each tab's box and its list row, `<entry>` being `tasks`,
  * `artifacts` or `spent` and `<change>` the change's key (see `changeKey`), and the buttons' own.
  */
-export function artifactStrip({ id, change, state }: { id: string; change: Change; state: ChangeListState }): OrcaNode {
+export function artifactStrip({
+  id,
+  change,
+  state,
+}: {
+  id: string
+  change: Change
+  state: ChangeListState
+}): OrcaNode {
   const key = changeKey(change)
   const view = shownView(change, read(state.views)[key])
   // The last button steps what the view shows: the Tasks view's groups, the Spent view's phases, or the rows of the
@@ -513,7 +619,12 @@ export function changeDetails({
       inlinePrefix: true,
       text: open ? detailsText(task) : taskLine(task),
       ...(open
-        ? { wrap: { key: `${id}-task-details-${taskKey}`, ...(time === undefined ? {} : { after: time }) } }
+        ? {
+            wrap: {
+              key: `${id}-task-details-${taskKey}`,
+              ...(time === undefined ? {} : { after: time }),
+            },
+          }
         : {}),
       ...(time === undefined || open
         ? {}
@@ -565,7 +676,8 @@ export function changeDetails({
           key: `${id}-chevron-${key}:${n}`,
           open,
           label: `${open ? 'Collapse' : 'Expand'} ${title}`,
-          onToggle: () => chooseGroupStates(key, { [groupId(change, group)]: !open }),
+          onToggle: () =>
+            chooseGroupStates(key, { [groupId(change, group)]: !open }),
         },
       },
       prefix: number,
@@ -575,7 +687,13 @@ export function changeDetails({
         time === undefined ? (
           count
         ) : (
-          <Box key={`${id}-group-time-${key}:${n}`} direction="row" align="center" gap="xs" shrink={false}>
+          <Box
+            key={`${id}-group-time-${key}:${n}`}
+            direction="row"
+            align="center"
+            gap="xs"
+            shrink={false}
+          >
             <Text size="xs" muted>
               {`${time} ·`}
             </Text>
@@ -585,11 +703,18 @@ export function changeDetails({
       children: {
         key: `${id}-children-${key}:${n}`,
         guideKey: `${id}-guide-${key}:${n}`,
-        end: { key: `${id}-end-${key}:${n}`, spaceKey: `${id}-end-space-${key}:${n}` },
+        end: {
+          key: `${id}-end-${key}:${n}`,
+          spaceKey: `${id}-end-space-${key}:${n}`,
+        },
         rows: (at) => {
           const markInset = childInset(at.labelStart, 'mark')
           return [
-            ...group.tasks.slice(0, shown).flatMap((task, i) => taskNode(task, `${key}:${n}:${i + 1}`, markInset)),
+            ...group.tasks
+              .slice(0, shown)
+              .flatMap((task, i) =>
+                taskNode(task, `${key}:${n}:${i + 1}`, markInset)
+              ),
             ...leftOut({
               key: `${id}-tasks-left-${key}:${n}`,
               inset: markInset + markWidth,
@@ -605,7 +730,11 @@ export function changeDetails({
 
   const view = shownView(change, read(state.views)[key])
   if (view === 'spent') {
-    const tasks = new Map(change.taskGroups.flatMap((group) => group.tasks.map((task) => [task.id, task])))
+    const tasks = new Map(
+      change.taskGroups.flatMap((group) =>
+        group.tasks.map((task) => [task.id, task])
+      )
+    )
     const taskTitle = (taskId: string) => {
       const task = tasks.get(taskId)
       return task ? taskLine(task) : ''
@@ -614,25 +743,39 @@ export function changeDetails({
   }
   if (view === 'artifacts') {
     const artifact = shownArtifact(change, read(state.artifacts)[key])
-    const button = isDocumentId(artifact) ? openDocumentButton(id, change, artifact) : null
+    const button = isDocumentId(artifact)
+      ? openDocumentButton(id, change, artifact)
+      : null
     const documentViews = { proposal: proposalView, design: designView }
     return [
       artifactsRow({ id, change, artifact, button }),
       <Box key={`${id}-gap-${key}`} height={8} shrink={false} />,
       ...(isDocumentId(artifact)
         ? documentViews[artifact]({ id, change, state })
-        : [mutedLine(`${id}-view-${key}`, slot, `${artifactName(artifact)} will show here.`)]),
+        : [
+            mutedLine(
+              `${id}-view-${key}`,
+              slot,
+              `${artifactName(artifact)} will show here.`
+            ),
+          ]),
     ]
   }
   const groups = shownGroups(change)
-  if (groups.length === 0) return [mutedLine(`${id}-no-tasks-${key}`, slot, 'No tasks yet.')]
-  const timed = (tasks: readonly Task[]) => rowAmountText(amount, tasks) !== undefined
+  if (groups.length === 0)
+    return [mutedLine(`${id}-no-tasks-${key}`, slot, 'No tasks yet.')]
+  const timed = (tasks: readonly Task[]) =>
+    rowAmountText(amount, tasks) !== undefined
   const first = currentGroup(change)
   const branches = groups.map((group, index) => ({
     own: groupNodes(group, { key, timed: timed(group.tasks) }),
     rows: isOpen(choices, change, group)
       ? group.tasks.map((task, i) =>
-          taskNodes(task, { key, open: taskDetails.includes(`${key}:${index + 1}:${i + 1}`), timed: timed([task]) })
+          taskNodes(task, {
+            key,
+            open: taskDetails.includes(`${key}:${index + 1}:${i + 1}`),
+            timed: timed([task]),
+          })
         )
       : [],
     first: group === first,
@@ -640,12 +783,18 @@ export function changeDetails({
   // Every group here has tasks, so one without rows is collapsed.
   const isBranchOpen = (index: number) => branches[index].rows.length > 0
   const counts = rowsThatFit(branches, pageRoom())
-  const openGroups = counts.filter((shown, index) => shown !== undefined && isBranchOpen(index)).length
+  const openGroups = counts.filter(
+    (shown, index) => shown !== undefined && isBranchOpen(index)
+  ).length
   return [
     ...counts.flatMap((shown, index) =>
       shown === undefined
         ? []
-        : groupNode(groups[index], index + 1, { open: isBranchOpen(index), shown, others: openGroups > 1 })
+        : groupNode(groups[index], index + 1, {
+            open: isBranchOpen(index),
+            shown,
+            others: openGroups > 1,
+          })
     ),
     ...leftOut({
       key: `${id}-groups-left-${key}`,

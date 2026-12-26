@@ -20,7 +20,12 @@ export function goalAndFacts({
   facts: readonly (string | undefined)[]
 }): OrcaNode {
   const { goal } = change
-  return underTitle({ id, inset, subtitle: goal, description: factsLine(facts, { start: goal === undefined }) })
+  return underTitle({
+    id,
+    inset,
+    subtitle: goal,
+    description: factsLine(facts, { start: goal === undefined }),
+  })
 }
 
 /** Whether a change's details in a list start with its goal or its days (see `changeSummary`). */
@@ -49,9 +54,20 @@ export function changeSummary({
   const key = changeKey(change)
   const rows: OrcaNode[] = []
   if (hasGoalOrDays(change)) {
-    rows.push(goalAndFacts({ id: `${id}-about-${key}`, change, inset: labelStart, facts: changeDays(change) }))
+    rows.push(
+      goalAndFacts({
+        id: `${id}-about-${key}`,
+        change,
+        inset: labelStart,
+        facts: changeDays(change),
+      })
+    )
   }
-  if (change.totalTasks === 0) rows.push(mutedLine(`${id}-no-tasks-${key}`, labelStart, 'No tasks yet.'))
-  else if (rows.length === 0) rows.push(mutedLine(`${id}-no-goal-${key}`, labelStart, 'No goal recorded.'))
+  if (change.totalTasks === 0)
+    rows.push(mutedLine(`${id}-no-tasks-${key}`, labelStart, 'No tasks yet.'))
+  else if (rows.length === 0)
+    rows.push(
+      mutedLine(`${id}-no-goal-${key}`, labelStart, 'No goal recorded.')
+    )
   return rows
 }

@@ -27,10 +27,14 @@ export type TimingUse = { model: string; effort?: string; fast?: true } & {
  * One line of a timing log, with `at`, its time `t` in milliseconds. `ms` and `use` are what its session
  * spent since its previous line, on a line that records them.
  */
-export type TimingEvent = { t: string; s: string; e: string; at: number; ms?: number; use?: TimingUse[] } & Record<
-  string,
-  unknown
->
+export type TimingEvent = {
+  t: string
+  s: string
+  e: string
+  at: number
+  ms?: number
+  use?: TimingUse[]
+} & Record<string, unknown>
 
 /**
  * A log's timed events, oldest first: lines that aren't JSON events with a time, a session and a kind are
@@ -44,10 +48,25 @@ export function readTimingLog(text: string): TimingEvent[] {
         const event: unknown = line ? JSON.parse(line) : undefined
         if (typeof event !== 'object' || event === null) return []
         const { t, s, e, ms, use, ...rest } = event as Record<string, unknown>
-        if (typeof t !== 'string' || typeof s !== 'string' || typeof e !== 'string') return []
+        if (
+          typeof t !== 'string'
+          || typeof s !== 'string'
+          || typeof e !== 'string'
+        )
+          return []
         const at = Date.parse(t)
         if (!Number.isFinite(at)) return []
-        return [{ ...rest, t, s, e, at, ...(isCount(ms) ? { ms } : {}), ...(isUse(use) ? { use } : {}) }]
+        return [
+          {
+            ...rest,
+            t,
+            s,
+            e,
+            at,
+            ...(isCount(ms) ? { ms } : {}),
+            ...(isUse(use) ? { use } : {}),
+          },
+        ]
       } catch {
         return []
       }
@@ -67,7 +86,10 @@ function isUse(value: unknown): value is TimingUse[] {
     && value.every((row: unknown) => {
       if (typeof row !== 'object' || row === null) return false
       const fields = row as Record<string, unknown>
-      return typeof fields.model === 'string' && counts.every((count) => !(count in fields) || isCount(fields[count]))
+      return (
+        typeof fields.model === 'string'
+        && counts.every((count) => !(count in fields) || isCount(fields[count]))
+      )
     })
   )
 }
@@ -82,7 +104,10 @@ export function workingTimes(events: readonly TimingEvent[]): number[] {
   const prompted = new Set<string>()
   return events.map((event) => {
     const before = previous.get(event.s)
-    const byClock = event.e === 'prompt' || !prompted.has(event.s) || before === undefined ? 0 : event.at - before
+    const byClock =
+      event.e === 'prompt' || !prompted.has(event.s) || before === undefined
+        ? 0
+        : event.at - before
     previous.set(event.s, event.at)
     if (event.e === 'prompt') prompted.add(event.s)
     return event.ms ?? byClock
@@ -106,7 +131,9 @@ export function busyTime(events: readonly TimingEvent[]): number | undefined {
  * its phase began. A phase's own line is in none, as it counts what came before the phase, and neither
  * are the lines after a phase's last item.
  */
-export function itemEnds(events: readonly TimingEvent[]): (TimingEvent | undefined)[] {
+export function itemEnds(
+  events: readonly TimingEvent[]
+): (TimingEvent | undefined)[] {
   const ends: (TimingEvent | undefined)[] = []
   let phase: unknown
   // Where the lines since the last item, or since the phase began, start.
@@ -118,8 +145,10 @@ export function itemEnds(events: readonly TimingEvent[]): (TimingEvent | undefin
       open = ends.length
       continue
     }
-    const isTask = event.e === 'task' && Boolean(event.done) && typeof event.id === 'string'
-    const isArtifact = event.e === 'artifact' && phase !== 'apply' && phase !== 'verify'
+    const isTask =
+      event.e === 'task' && Boolean(event.done) && typeof event.id === 'string'
+    const isArtifact =
+      event.e === 'artifact' && phase !== 'apply' && phase !== 'verify'
     if (!isTask && !isArtifact) continue
     ends.fill(event, open)
     open = ends.length
@@ -134,7 +163,9 @@ export function itemEnds(events: readonly TimingEvent[]): (TimingEvent | undefin
  * before it gets its own line's, which is nothing, and one ticked more than once adds its times up. Tasks
  * never ticked have no entry.
  */
-export function taskTimes(events: readonly TimingEvent[]): Record<string, number> {
+export function taskTimes(
+  events: readonly TimingEvent[]
+): Record<string, number> {
   const ends = itemEnds(events)
   const times: Record<string, number> = {}
   for (const [index, ms] of workingTimes(events).entries()) {
@@ -152,7 +183,10 @@ export function taskTimes(events: readonly TimingEvent[]): Record<string, number
  * item's lines record. A task whose lines record none, or one that `price` can't price, has no entry, nor
  * do tasks never ticked.
  */
-export function taskCosts(events: readonly TimingEvent[], price: Price): Record<string, number> {
+export function taskCosts(
+  events: readonly TimingEvent[],
+  price: Price
+): Record<string, number> {
   const ends = itemEnds(events)
   const rows: Record<string, TimingUse[]> = {}
   for (const [index, event] of events.entries()) {
@@ -174,8 +208,12 @@ export function taskCosts(events: readonly TimingEvent[], price: Price): Record<
  * start of its archive phase, so a change archived again sorts by its last archive. A log with no archive
  * phase gives its last event's time, and one with no timed event `undefined`.
  */
-export function archiveTime(events: readonly TimingEvent[]): number | undefined {
-  const archived = events.filter((event) => event.e === 'phase' && event.phase === 'archive')
+export function archiveTime(
+  events: readonly TimingEvent[]
+): number | undefined {
+  const archived = events.filter(
+    (event) => event.e === 'phase' && event.phase === 'archive'
+  )
   return (archived.at(-1) ?? events.at(-1))?.at
 }
 
@@ -184,7 +222,10 @@ export function archiveTime(events: readonly TimingEvent[]): number | undefined 
  * as the cost a change's Spent view shows (see `TimingAmounts.cost`): `undefined` when the log records no
  * request, or one that `price` can't price.
  */
-export function logCost(events: readonly TimingEvent[], price: Price): number | undefined {
+export function logCost(
+  events: readonly TimingEvent[],
+  price: Price
+): number | undefined {
   const rows = events.flatMap((event) => event.use ?? [])
   return rows.length === 0 ? undefined : price(rows)
 }
@@ -197,7 +238,9 @@ export function logCost(events: readonly TimingEvent[], price: Price): number | 
 export function costText(dollars: number): string {
   // Cents first, so 99.5 cents, which two decimals write as "1.00", counts as a dollar.
   const cents = Math.round(dollars * 100)
-  return cents >= 100 ? `$${Math.round(dollars)}` : `$${(cents / 100).toFixed(2)}`
+  return cents >= 100
+    ? `$${Math.round(dollars)}`
+    : `$${(cents / 100).toFixed(2)}`
 }
 
 /**
@@ -221,7 +264,8 @@ export function tokensText(tokens: number): string {
 export function formatDuration(ms: number): string {
   const seconds = Math.round(ms / 1000)
   if (seconds < 60) return `${seconds}s`
-  if (seconds < 600) return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`
+  if (seconds < 600)
+    return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`
   if (seconds < 3600) return `${Math.min(59, Math.round(seconds / 60))}m`
   return `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}m`
 }
@@ -271,13 +315,19 @@ export type TimingItem = TimingAmounts & TimingItemKind
 
 /** What an item is, without its amounts (see `TimingItem`). */
 export type TimingItemKind =
-  { kind: 'task'; id: string; with?: string } | { kind: 'artifact'; file: string; op: string } | { kind: 'rest' }
+  | { kind: 'task'; id: string; with?: string }
+  | { kind: 'artifact'; file: string; op: string }
+  | { kind: 'rest' }
 
 /**
  * A phase of a change's time breakdown: its name, none for the lines before the log's first phase, its
  * wall time, the time between its starts and the next phase's, and its items in order.
  */
-export type TimingPhase = TimingAmounts & { phase?: string; wallMs: number; items: TimingItem[] }
+export type TimingPhase = TimingAmounts & {
+  phase?: string
+  wallMs: number
+  items: TimingItem[]
+}
 
 /**
  * A change's time split by phase and item, as `pnpm run timing` prints it (see `timingBreakdown`): its own
@@ -302,7 +352,10 @@ function useKey(row: TimingUse): string {
 }
 
 /** Adds `rows`, a line's `use` or a sum of them, to `sum`, by model, effort and speed, every count written out. */
-function addUse(sum: Map<string, TimingUse>, rows: readonly TimingUse[] = []): void {
+function addUse(
+  sum: Map<string, TimingUse>,
+  rows: readonly TimingUse[] = []
+): void {
   for (const row of rows) {
     const key = useKey(row)
     const into: TimingUse = sum.get(key) ?? {
@@ -310,14 +363,25 @@ function addUse(sum: Map<string, TimingUse>, rows: readonly TimingUse[] = []): v
       ...(row.effort === undefined ? {} : { effort: row.effort }),
       ...(row.fast ? { fast: true as const } : {}),
     }
-    for (const count of counts) into[count] = (into[count] ?? 0) + (row[count] ?? 0)
+    for (const count of counts)
+      into[count] = (into[count] ?? 0) + (row[count] ?? 0)
     sum.set(key, into)
   }
 }
 
 /** A phase while it is being built: its amounts, wall time and items, the items by a key of their own. */
-type PhaseSum = { name?: string; ms: number; wallMs: number; use: Map<string, TimingUse>; items: Map<string, ItemSum> }
-type ItemSum = { item: Exclude<TimingItemKind, { kind: 'rest' }>; ms: number; use: Map<string, TimingUse> }
+type PhaseSum = {
+  name?: string
+  ms: number
+  wallMs: number
+  use: Map<string, TimingUse>
+  items: Map<string, ItemSum>
+}
+type ItemSum = {
+  item: Exclude<TimingItemKind, { kind: 'rest' }>
+  ms: number
+  use: Map<string, TimingUse>
+}
 
 /**
  * `events`, oldest first, split by phase and item, as `pnpm run timing` prints them. A line counts what
@@ -330,7 +394,10 @@ type ItemSum = { item: Exclude<TimingItemKind, { kind: 'rest' }>; ms: number; us
  * form the rest, when the phase has items and they come to a second or more. `price` prices each part's
  * usage (see `TimingAmounts.cost`). `undefined` for a log without events.
  */
-export function timingBreakdown(events: readonly TimingEvent[], price: Price): TimingBreakdown | undefined {
+export function timingBreakdown(
+  events: readonly TimingEvent[],
+  price: Price
+): TimingBreakdown | undefined {
   const first = events[0]
   const last = events.at(-1)
   if (!first || !last) return undefined
@@ -369,11 +436,17 @@ export function timingBreakdown(events: readonly TimingEvent[], price: Price): T
     const end = ends[n]
     if (!end) continue
     const isTask = end.e === 'task'
-    const key = isTask ? `task ${String(end.id)}` : `artifact ${String(end.file)} ${String(end.op)}`
+    const key = isTask
+      ? `task ${String(end.id)}`
+      : `artifact ${String(end.file)} ${String(end.op)}`
     const sum: ItemSum = current.items.get(key) ?? {
       item: isTask
         ? { kind: 'task' as const, id: String(end.id) }
-        : { kind: 'artifact' as const, file: String(end.file), op: String(end.op) },
+        : {
+            kind: 'artifact' as const,
+            file: String(end.file),
+            op: String(end.op),
+          },
       ms: 0,
       use: new Map(),
     }
@@ -382,7 +455,8 @@ export function timingBreakdown(events: readonly TimingEvent[], price: Price): T
     current.items.set(key, sum)
     // The rest is for the line that ends the item, a tick: one in the same edit as the tick before it shares its row.
     if (end !== event || !isTask) continue
-    if (sum.ms === 0 && tick?.at === event.at && sum.item.kind === 'task') sum.item.with = String(tick.id)
+    if (sum.ms === 0 && tick?.at === event.at && sum.item.kind === 'task')
+      sum.item.with = String(tick.id)
     tick = event
   }
   current.wallMs += last.at - from
@@ -407,14 +481,18 @@ export function timingBreakdown(events: readonly TimingEvent[], price: Price): T
     anyPriced,
     ...(currentName === undefined ? {} : { current: currentName }),
     phases: [...phases.values()].map((phase): TimingPhase => {
-      const items = [...phase.items.values()].map((sum): TimingItem => ({ ...sum.item, ...amounts(sum.ms, sum.use) }))
+      const items = [...phase.items.values()].map(
+        (sum): TimingItem => ({ ...sum.item, ...amounts(sum.ms, sum.use) })
+      )
       const rest = restOf(phase)
       return {
         ...(phase.name === undefined ? {} : { phase: phase.name }),
         ...amounts(phase.ms, phase.use),
         wallMs: phase.wallMs,
         items:
-          phase.items.size > 0 && rest.ms >= 1000 ? [...items, { kind: 'rest', ...amounts(rest.ms, rest.use) }] : items,
+          phase.items.size > 0 && rest.ms >= 1000
+            ? [...items, { kind: 'rest', ...amounts(rest.ms, rest.use) }]
+            : items,
       }
     }),
   }
@@ -432,7 +510,8 @@ function restOf(phase: PhaseSum): { ms: number; use: Map<string, TimingUse> } {
     for (const [key, row] of item.use) {
       const from = use.get(key)
       if (!from) continue
-      for (const count of counts) from[count] = (from[count] ?? 0) - (row[count] ?? 0)
+      for (const count of counts)
+        from[count] = (from[count] ?? 0) - (row[count] ?? 0)
       if ((from.req ?? 0) <= 0) use.delete(key)
     }
   }

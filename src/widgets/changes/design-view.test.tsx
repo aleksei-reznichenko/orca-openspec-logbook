@@ -45,7 +45,8 @@ const oneChange = (design?: Found): DocumentsWorktree => ({
 })
 
 /** Shows the Design view of the change keyed `key` on its page, opened first, and lets its design land. */
-const showDesign = (view: TestPanel, key: string, beat: Beat) => showDocument(view, { key, document: 'design', beat })
+const showDesign = (view: TestPanel, key: string, beat: Beat) =>
+  showDocument(view, { key, document: 'design', beat })
 
 /** Mounts a worktree whose one change has the design `design`, and shows it. */
 async function mountShown(design: Found, beat: Beat) {
@@ -56,13 +57,21 @@ async function mountShown(design: Found, beat: Beat) {
 }
 
 /** The key of what `part` of the change "first", or of another, is: a section's by `<n>`, a decision's by `<n>:<i>`. */
-const idOf = (part: string, at: string, key = 'first') => `change-page-${part}-${key}:${at}`
+const idOf = (part: string, at: string, key = 'first') =>
+  `change-page-${part}-${key}:${at}`
 /** The chevron of the section `at`, such as `3`, or of the decision, such as `3:1`. */
 const chevronId = (at: string, key?: string) =>
-  idOf(at.includes(':') ? 'decision-chevron' : 'design-section-chevron', at, key)
-const chevron = (view: TestPanel, at: string) => view.find({ testId: chevronId(at) })
-const pressRow = (view: TestPanel, at: string, key?: string) => view.press({ testId: chevronId(at, key) })
-const button = (view: TestPanel, key = 'first') => view.find({ testId: `change-page-open-design-${key}` })
+  idOf(
+    at.includes(':') ? 'decision-chevron' : 'design-section-chevron',
+    at,
+    key
+  )
+const chevron = (view: TestPanel, at: string) =>
+  view.find({ testId: chevronId(at) })
+const pressRow = (view: TestPanel, at: string, key?: string) =>
+  view.press({ testId: chevronId(at, key) })
+const button = (view: TestPanel, key = 'first') =>
+  view.find({ testId: `change-page-open-design-${key}` })
 
 /** Every row under the Artifacts row of the change keyed `key`, in order, in words: its sections, decisions and text. */
 const rowsUnder = (view: TestPanel, key = 'first') => {
@@ -78,8 +87,14 @@ const rowsUnder = (view: TestPanel, key = 'first') => {
 const openRows = (view: TestPanel, key = 'first') =>
   view
     .findAll({ type: 'IconButton' })
-    .filter((item) => item.path.includes(`-section-chevron-${key}:`) || item.path.includes(`-decision-chevron-${key}:`))
-    .flatMap(({ label }) => (label?.startsWith('Collapse ') ? [label.slice('Collapse '.length)] : []))
+    .filter(
+      (item) =>
+        item.path.includes(`-section-chevron-${key}:`)
+        || item.path.includes(`-decision-chevron-${key}:`)
+    )
+    .flatMap(({ label }) =>
+      label?.startsWith('Collapse ') ? [label.slice('Collapse '.length)] : []
+    )
 
 const spec = `# Design
 
@@ -117,8 +132,16 @@ The panel names the file.
 - [Slow] → Fine.
 `
 
-const sections = ['Context', 'Goals / Non-Goals', 'Decisions', 'Risks / Trade-offs']
-const decisions = ['missingPage says when the warning shows', 'One request for both']
+const sections = [
+  'Context',
+  'Goals / Non-Goals',
+  'Decisions',
+  'Risks / Trade-offs',
+]
+const decisions = [
+  'missingPage says when the warning shows',
+  'One request for both',
+]
 
 // change-page, "Design view", "Decisions in a design" and "Opening and closing a design's rows"
 
@@ -142,7 +165,11 @@ test("shows a design's sections as open rows with their text, and its decisions 
     assert.deepEqual(openRows(view), sections)
     // "A heading without text"
     assert.deepEqual(
-      [chevron(view, '3:3')?.label, chevron(view, '3:3')?.props.disabled, chevron(view, '3:3')?.props.icon],
+      [
+        chevron(view, '3:3')?.label,
+        chevron(view, '3:3')?.props.disabled,
+        chevron(view, '3:3')?.props.icon,
+      ],
       ['Expand Later', true, 'next']
     )
     // A decision opens on its own, a heading in it a bold line, and closes again.
@@ -157,9 +184,15 @@ test("shows a design's sections as open rows with their text, and its decisions 
       'One request for both',
       'Later',
     ])
-    const rejected = view.findAll({ type: 'Text' }).find((item) => item.text === 'Rejected')
+    const rejected = view
+      .findAll({ type: 'Text' })
+      .find((item) => item.text === 'Rejected')
     assert.equal(rejected?.props.weight, 'semibold')
-    assert.deepEqual(openRows(view), [...sections.slice(0, 3), decisions[0], sections[3]])
+    assert.deepEqual(openRows(view), [
+      ...sections.slice(0, 3),
+      decisions[0],
+      sections[3],
+    ])
     assert.deepEqual(
       [chevron(view, '3:1')?.label, chevron(view, '3:1')?.props.tooltip],
       ['Collapse missingPage says when the warning shows', 'Collapse']
@@ -168,13 +201,19 @@ test("shows a design's sections as open rows with their text, and its decisions 
     assert.deepEqual(openRows(view), sections)
     await pressRow(view, '1')
     assert.deepEqual(openRows(view), sections.slice(1))
-    assert.deepEqual([documentRequests(host, { document: 'design' }), documentRequests(host)], [['first'], []])
+    assert.deepEqual(
+      [documentRequests(host, { document: 'design' }), documentRequests(host)],
+      [['first'], []]
+    )
   })
 })
 
 test('shows a design without sections, or without decisions, and a heading of another section as it is', async () => {
   await withDocuments(async (beat) => {
-    const { view, worktree } = await mountShown('# Design\n\nFirst.\n\nSecond.\n', beat)
+    const { view, worktree } = await mountShown(
+      '# Design\n\nFirst.\n\nSecond.\n',
+      beat
+    )
     assert.deepEqual(rowsUnder(view), ['First.', 'Second.'])
     const show = async (design: string) => {
       worktree.designs.first = design
@@ -184,10 +223,22 @@ test('shows a design without sections, or without decisions, and a heading of an
     }
     // "Decisions without headings"
     await show('## Decisions\n\n- One.\n- Two.\n')
-    assert.deepEqual([rowsUnder(view), openRows(view)], [['Decisions 2', '• One.', '• Two.'], ['Decisions']])
+    assert.deepEqual(
+      [rowsUnder(view), openRows(view)],
+      [['Decisions 2', '• One.', '• Two.'], ['Decisions']]
+    )
     // "A heading in another section" and "A section the schema's template doesn't have"
-    await show("Before.\n\n## Context\n\n### Today's code\n\nIt works.\n\n## Migration Plan\n\nNone.\n")
-    assert.deepEqual(rowsUnder(view), ['Before.', 'Context', "Today's code", 'It works.', 'Migration Plan', 'None.'])
+    await show(
+      "Before.\n\n## Context\n\n### Today's code\n\nIt works.\n\n## Migration Plan\n\nNone.\n"
+    )
+    assert.deepEqual(rowsUnder(view), [
+      'Before.',
+      'Context',
+      "Today's code",
+      'It works.',
+      'Migration Plan',
+      'None.',
+    ])
     assert.deepEqual(openRows(view), ['Context', 'Migration Plan'])
   })
 })
@@ -196,21 +247,45 @@ test('shows a design without sections, or without decisions, and a heading of an
 
 test("shows a decision's whole title, on lines of its own, one step in from its section's", async () => {
   await withDocuments(async (beat) => {
-    const title = "The dashboard is under the tabs on the lists, and above them on a change's page"
-    const { view } = await mountShown(`## Decisions\n\n### ${title}\n\nText.\n\n### B\n\nMore.\n`, beat)
+    const title =
+      "The dashboard is under the tabs on the lists, and above them on a change's page"
+    const { view } = await mountShown(
+      `## Decisions\n\n### ${title}\n\nText.\n\n### B\n\nMore.\n`,
+      beat
+    )
     await pressRow(view, '1:1')
     const row = nodes(view).find((node) => node.key === idOf('decision', '1:1'))
     // Its parts stand at the top, so the chevron is level with the first line, and the text wraps in the room left.
     assert.equal(row?.props?.align, 'start')
-    const column = boxes(row?.children).find((node) => node.key === idOf('decision-title', '1:1'))
-    assert.deepEqual(column?.props, { grow: true, width: 0, gap: 'none', paddingY: 'xs' })
-    const shown = view.findAll({ type: 'Text' }).find((item) => item.text === title)
-    assert.deepEqual([shown?.props.truncate ?? false, shown?.props.weight], [false, 'medium'])
+    const column = boxes(row?.children).find(
+      (node) => node.key === idOf('decision-title', '1:1')
+    )
+    assert.deepEqual(column?.props, {
+      grow: true,
+      width: 0,
+      gap: 'none',
+      paddingY: 'xs',
+    })
+    const shown = view
+      .findAll({ type: 'Text' })
+      .find((item) => item.text === title)
+    assert.deepEqual(
+      [shown?.props.truncate ?? false, shown?.props.weight],
+      [false, 'medium']
+    )
     // The chevron starts under the section's title, and the text under the decision's.
     const section = startOf(view, chevronId('1'))
     const decision = startOf(view, chevronId('1:1'))
-    assert.equal(decision, section + 24 - 10, "under the section's title, by eye")
-    assert.equal(startOf(view, `${idOf('decision-text', '1:1')}:1`), decision + 24, "under the decision's title")
+    assert.equal(
+      decision,
+      section + 24 - 10,
+      "under the section's title, by eye"
+    )
+    assert.equal(
+      startOf(view, `${idOf('decision-text', '1:1')}:1`),
+      decision + 24,
+      "under the decision's title"
+    )
     // Its text ends with a divider before the next decision, and the last one's with the section's.
     await pressRow(view, '1:2')
     const keys = nodes(view).map((node) => node.key)
@@ -241,13 +316,19 @@ test('takes a title of any length and form', async () => {
 
 test("ends the Decisions row with the number of its decisions, and the others with their lists' items, muted", async () => {
   await withDocuments(async (beat) => {
-    const seven = Array.from({ length: 7 }, (_, n) => `### Decision ${n}\n\n- *Alternative:* a.\n- *Alternative:* b.\n`)
+    const seven = Array.from(
+      { length: 7 },
+      (_, n) =>
+        `### Decision ${n}\n\n- *Alternative:* a.\n- *Alternative:* b.\n`
+    )
     const risks = '- [a] → b\n'.repeat(4)
     const { view } = await mountShown(
       `## Context\n\nText.\n\n## Decisions\n\n${seven.join('\n')}\n## Risks / Trade-offs\n\n${risks}`,
       beat
     )
-    const counts = ['1', '2', '3'].map((n) => text(view, idOf('design-section-count', n)))
+    const counts = ['1', '2', '3'].map((n) =>
+      text(view, idOf('design-section-count', n))
+    )
     assert.deepEqual(counts, [undefined, '7', '4'])
     assert.ok(isMuted(view, '7'))
   })
@@ -274,7 +355,10 @@ test("steps the design's rows from the strip's last button: everything open, eve
     assert.equal(toggle(view), null, 'not read yet')
     beat()
     await landed(view)
-    assert.deepEqual(stripEnd(view, 'change-page-artifacts-first').at(-1), ['Separator', toggleId])
+    assert.deepEqual(stripEnd(view, 'change-page-artifacts-first').at(-1), [
+      'Separator',
+      toggleId,
+    ])
     const press = () => view.press({ testId: toggleId })
     // "Stepping through the rows". "Later", which can't open, doesn't count.
     const everything = [...sections.slice(0, 3), ...decisions, sections[3]]
@@ -311,15 +395,26 @@ test("steps the design's rows from the strip's last button: everything open, eve
 
 test('steps a design without decisions between all of its sections and none, and shows no button with nothing to open', async () => {
   await withDocuments(async (beat) => {
-    const { view } = await mountShown('## Context\n\nText.\n\n## Decisions\n\n- One.\n', beat)
+    const { view } = await mountShown(
+      '## Context\n\nText.\n\n## Decisions\n\n- One.\n',
+      beat
+    )
     const press = () => view.press({ testId: toggleId })
     assert.deepEqual(toggle(view), collapse)
     await press()
-    assert.deepEqual([openRows(view), toggle(view)], [[], ['expand', 'Expand all sections', 'Expand all']])
+    assert.deepEqual(
+      [openRows(view), toggle(view)],
+      [[], ['expand', 'Expand all sections', 'Expand all']]
+    )
     await press()
-    assert.deepEqual([openRows(view), toggle(view)], [['Context', 'Decisions'], collapse])
+    assert.deepEqual(
+      [openRows(view), toggle(view)],
+      [['Context', 'Decisions'], collapse]
+    )
   })
-  const items = Array.from({ length: 2000 }, (_, n) => `- Item ${n + 1}`).join('\n')
+  const items = Array.from({ length: 2000 }, (_, n) => `- Item ${n + 1}`).join(
+    '\n'
+  )
   for (const design of [
     'Only a text.\n',
     '## Context\n',
@@ -350,14 +445,25 @@ test('keeps the rows the person opened or closed over an edit, a hidden panel an
     await showDesign(view, 'first', beat)
     await pressRow(view, '3:2')
     await pressRow(view, '1')
-    const chosen = ['Goals / Non-Goals', 'Decisions', 'One request for both', 'Risks / Trade-offs']
+    const chosen = [
+      'Goals / Non-Goals',
+      'Decisions',
+      'One request for both',
+      'Risks / Trade-offs',
+    ]
     assert.deepEqual(openRows(view), chosen)
     await showDesign(view, 'second', beat)
     assert.deepEqual(openRows(view, 'second'), sections)
 
     // "The design changes": one more decision, closed, and the others as they were.
-    worktree.designs.first = spec.replace('### Later\n', '### Later\n\n### One more\n\nText.\n')
-    worktree.changes = [{ ...change('first'), lastModified: '2027-01-01T00:00:00.000Z' }, change('second')]
+    worktree.designs.first = spec.replace(
+      '### Later\n',
+      '### Later\n\n### One more\n\nText.\n'
+    )
+    worktree.changes = [
+      { ...change('first'), lastModified: '2027-01-01T00:00:00.000Z' },
+      change('second'),
+    ]
     await nextRead(view, beat)
     await showDesign(view, 'first', beat)
     await landed(view)
@@ -372,7 +478,10 @@ test('keeps the rows the person opened or closed over an edit, a hidden panel an
 
     // "Hidden and shown again"
     await pressArtifact(view, 'first', 'design')
-    const { view: again } = await mountDocuments(worktree, await hideDocuments(view))
+    const { view: again } = await mountDocuments(
+      worktree,
+      await hideDocuments(view)
+    )
     beat()
     await landed(again, () => chevron(again, '1') !== null)
     assert.deepEqual(openRows(again), chosen)
@@ -396,7 +505,14 @@ test('tells rows of the same name apart', async () => {
       beat
     )
     await pressRow(view, '1:2')
-    assert.deepEqual(rowsUnder(view), ['Decisions 2', 'A', 'A', 'two', 'Decisions 1', 'A'])
+    assert.deepEqual(rowsUnder(view), [
+      'Decisions 2',
+      'A',
+      'A',
+      'two',
+      'Decisions 1',
+      'A',
+    ])
   })
 })
 
@@ -412,7 +528,10 @@ test('reads a design once its view shows, and again when its change was modified
     // "The proposal alone": its view shows, and the design's never did.
     await showDocument(view, { key: 'first', document: 'proposal', beat })
     const modify = (at: string) => {
-      worktree.changes = worktree.changes.map((item) => ({ ...item, lastModified: `2027-01-01T00:00:${at}.000Z` }))
+      worktree.changes = worktree.changes.map((item) => ({
+        ...item,
+        lastModified: `2027-01-01T00:00:${at}.000Z`,
+      }))
     }
     modify('01')
     await nextRead(view, beat)
@@ -423,12 +542,20 @@ test('reads a design once its view shows, and again when its change was modified
     assert.deepEqual(rowsUnder(view), ['Reading the design…'])
     beat(2)
     await drawn()
-    assert.deepEqual([asked(), rowsUnder(view)], [1, ['Reading the design…']], 'asked once')
+    assert.deepEqual(
+      [asked(), rowsUnder(view)],
+      [1, ['Reading the design…']],
+      'asked once'
+    )
     assert.ok(isMuted(view, 'Reading the design…'))
     const start = startOf(view, 'change-page-view-first')
     later.resolve(spec)
     await landed(view, () => chevron(view, '1') !== null)
-    assert.equal(start, startOf(view, chevronId('1')) + 24, "where a section's name starts")
+    assert.equal(
+      start,
+      startOf(view, chevronId('1')) + 24,
+      "where a section's name starts"
+    )
     await pressRow(view, '3:2')
 
     // Another file of the change was modified, such as its timing log.
@@ -450,8 +577,13 @@ test('reads a design once its view shows, and again when its change was modified
     await view.settled()
     beat()
     await drawn()
-    assert.ok(rowsUnder(view).includes('The panel names the file.'), 'kept meanwhile')
-    edited.resolve(spec.replace('The panel names the file.', 'The worker does.'))
+    assert.ok(
+      rowsUnder(view).includes('The panel names the file.'),
+      'kept meanwhile'
+    )
+    edited.resolve(
+      spec.replace('The panel names the file.', 'The worker does.')
+    )
     await landed(view)
     assert.ok(rowsUnder(view).includes('The worker does.'))
     // The proposal was read for its own view alone.
@@ -463,7 +595,8 @@ test('reads a design once its view shows, and again when its change was modified
 
 test('says why a read of a design failed, over what an earlier one found, and reads it again by itself', async () => {
   await withDocuments(async (beat) => {
-    const denied = "EACCES: permission denied, open '/repo/openspec/changes/first/design.md'"
+    const denied =
+      "EACCES: permission denied, open '/repo/openspec/changes/first/design.md'"
     const fails = () => {
       throw hostError('action_failed', denied)
     }
@@ -477,7 +610,12 @@ test('says why a read of a design failed, over what an earlier one found, and re
     await nextRead(view, beat)
     assert.equal(rowsUnder(view)[0], 'Context')
     worktree.designs.first = fails
-    worktree.changes = [{ ...worktree.changes[0], lastModified: '2027-01-01T00:00:00.000Z' } as Change]
+    worktree.changes = [
+      {
+        ...worktree.changes[0],
+        lastModified: '2027-01-01T00:00:00.000Z',
+      } as Change,
+    ]
     await nextRead(view, beat)
     const again = `Couldn't read the design again: ${denied}`
     assert.deepEqual(rowsUnder(view).slice(0, 2), [again, 'Context'])
@@ -494,16 +632,29 @@ test('says why a read of a design failed, over what an earlier one found, and re
 test('says that a change has no design yet, until one is written, or that it is too long', async () => {
   await withDocuments(async (beat) => {
     const worktree = oneChange()
-    const states = artifacts({ proposal: 'done', specs: 'ready', design: 'ready', tasks: 'blocked' })
-    const empty = { ...change('first', [], states), lastModified: '2027-01-01T00:00:00.000Z' }
+    const states = artifacts({
+      proposal: 'done',
+      specs: 'ready',
+      design: 'ready',
+      tasks: 'blocked',
+    })
+    const empty = {
+      ...change('first', [], states),
+      lastModified: '2027-01-01T00:00:00.000Z',
+    }
     worktree.changes = [empty]
     const { view } = await mountDocuments(worktree)
     await showDesign(view, 'first', beat)
-    assert.deepEqual([rowsUnder(view), button(view)], [['No design yet.'], null])
+    assert.deepEqual(
+      [rowsUnder(view), button(view)],
+      [['No design yet.'], null]
+    )
     assert.ok(isMuted(view, 'No design yet.'))
     // "Written while it shows", here with a file no newer than another of the change.
     worktree.designs.first = spec
-    worktree.changes = [{ ...change('first'), lastModified: empty.lastModified }]
+    worktree.changes = [
+      { ...change('first'), lastModified: empty.lastModified },
+    ]
     await nextRead(view, beat)
     assert.equal(rowsUnder(view)[0], 'Context')
 
@@ -540,25 +691,50 @@ test("ends the Artifacts row with a button that opens the change's design, in th
     // "From Proposal to Design"
     await showDocument(view, { key: 'first', document: 'proposal', beat })
     const row = 'change-page-artifact-row-first'
-    assert.deepEqual(stripEnd(view, row), [33, false, ['Separator', 'change-page-open-proposal-first']])
+    assert.deepEqual(stripEnd(view, row), [
+      33,
+      false,
+      ['Separator', 'change-page-open-proposal-first'],
+    ])
     await pressArtifact(view, 'first', 'design')
-    assert.deepEqual(stripEnd(view, row), [33, false, []], 'its place while it is read')
+    assert.deepEqual(
+      stripEnd(view, row),
+      [33, false, []],
+      'its place while it is read'
+    )
     beat()
     await landed(view)
-    assert.deepEqual(stripEnd(view, row), [33, false, ['Separator', 'change-page-open-design-first']])
+    assert.deepEqual(stripEnd(view, row), [
+      33,
+      false,
+      ['Separator', 'change-page-open-design-first'],
+    ])
     const { label, props } = button(view) ?? {}
-    assert.deepEqual([label, props?.tooltip, props?.icon], ['Open design.md', 'Open file', 'open-external'])
+    assert.deepEqual(
+      [label, props?.tooltip, props?.icon],
+      ['Open design.md', 'Open file', 'open-external']
+    )
     const before = rowsUnder(view)
-    const opened = () => documentRequests(host, { document: 'design', open: true })
+    const opened = () =>
+      documentRequests(host, { document: 'design', open: true })
     await view.press({ testId: 'change-page-open-design-first' })
-    assert.deepEqual([opened(), documentRequests(host, { open: true }), rowsUnder(view)], [['first'], [], before])
+    assert.deepEqual(
+      [opened(), documentRequests(host, { open: true }), rowsUnder(view)],
+      [['first'], [], before]
+    )
     // It names the worktree that shows, for the worker to refuse another (see "Another worktree focused meanwhile").
-    const requests = host.callsOf('plugin.request') as { name: string; input?: unknown }[]
-    assert.deepEqual(requests.find(({ name }) => name === 'openspec.openDocument')?.input, {
-      key: 'first',
-      document: 'design',
-      workspaceId: 'workspace-main',
-    })
+    const requests = host.callsOf('plugin.request') as {
+      name: string
+      input?: unknown
+    }[]
+    assert.deepEqual(
+      requests.find(({ name }) => name === 'openspec.openDocument')?.input,
+      {
+        key: 'first',
+        document: 'design',
+        workspaceId: 'workspace-main',
+      }
+    )
     // An archived change
     await goBack(view)
     await showTab(view, 'archived')
@@ -587,7 +763,12 @@ test("says under the Artifacts row why a design couldn't be opened, until the ne
     worktree.refuses = reason
     await press()
     await pressArtifact(view, 'first', 'proposal')
-    assert.equal(view.findAll({ type: 'Text' }).filter((item) => item.text?.startsWith("Couldn't open")).length, 0)
+    assert.equal(
+      view
+        .findAll({ type: 'Text' })
+        .filter((item) => item.text?.startsWith("Couldn't open")).length,
+      0
+    )
     beat()
     await landed(view)
     await pressArtifact(view, 'first', 'design')
@@ -606,20 +787,32 @@ test("shows a sample change's own design at once, its button disabled, asking th
       await pressEntry(view, key, 'artifacts')
       await pressArtifact(view, key, 'design')
       if (status !== 'done')
-        return assert.deepEqual([rowsUnder(view, key), button(view, key)], [['No design yet.'], null])
+        return assert.deepEqual(
+          [rowsUnder(view, key), button(view, key)],
+          [['No design yet.'], null]
+        )
       withDesign += 1
       assert.ok(rowsUnder(view, key).length > 4, key)
       assert.equal(button(view, key)?.props.disabled, true)
     }
     await showAll(view)
     const active = new Map(sampleChanges.map((item) => [item.name, item]))
-    await onPages(view, [...active.keys()], (key) => look(key, active.get(key) as Change))
+    await onPages(view, [...active.keys()], (key) =>
+      look(key, active.get(key) as Change)
+    )
     await showTab(view, 'archived')
-    const past = new Map(sampleArchivedChanges.map((item) => [`archive/${item.name}`, item]))
-    await onPages(view, [...past.keys()], (key) => look(key, past.get(key) as Change))
+    const past = new Map(
+      sampleArchivedChanges.map((item) => [`archive/${item.name}`, item])
+    )
+    await onPages(view, [...past.keys()], (key) =>
+      look(key, past.get(key) as Change)
+    )
     assert.equal(withDesign, 7)
     beat(2)
     await landed(view)
-    assert.deepEqual([changeRequests(host), documentRequests(host, { document: 'design' })], [[], []])
+    assert.deepEqual(
+      [changeRequests(host), documentRequests(host, { document: 'design' })],
+      [[], []]
+    )
   })
 })

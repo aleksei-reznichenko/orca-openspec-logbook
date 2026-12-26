@@ -129,16 +129,24 @@ const PHASES = {
   'openspec-bulk-archive-change': 'archive',
 }
 // The skills that make a change: without the name of one that exists, their phase counts on the new one.
-const MAKES = new Set(['openspec-propose', 'openspec-new-change', 'openspec-ff-change'])
+const MAKES = new Set([
+  'openspec-propose',
+  'openspec-new-change',
+  'openspec-ff-change',
+])
 const TASK = /^\s*- \[([ xX])\] (\d+(?:\.\d+)*)/gm
-const COMMAND = /<command-name>\/?([\w:-]+)<\/command-name>(?:\s*<command-args>([\s\S]*?)<\/command-args>)?/
+const COMMAND =
+  /<command-name>\/?([\w:-]+)<\/command-name>(?:\s*<command-args>([\s\S]*?)<\/command-args>)?/
 // The background tasks whose agents make calls in the session, for which the hook runs: no shell, monitor or MCP task.
 const AGENTS = new Set(['subagent', 'workflow', 'teammate'])
 // In a shell command, a call of `openspec`, also by its package's name and version, up to what of it follows here: the
 // words that make a change, and the option that names the one it is about.
 const CLI = String.raw`\bopenspec(?:[.@][\w.^~-]+)?\s(?:\\\n|[^\n;&|])*?`
 const MAKING = new RegExp(String.raw`${CLI}\bnew\s+change\b`)
-const ABOUT = new RegExp(String.raw`${CLI}--change(?:=|\s+)["']?([a-z0-9][a-z0-9-]*)`, 'g')
+const ABOUT = new RegExp(
+  String.raw`${CLI}--change(?:=|\s+)["']?([a-z0-9][a-z0-9-]*)`,
+  'g'
+)
 // The same for a call that asks how to write a proposal: `proposal` is a word of its own there, not a part of a
 // change's name.
 const PROPOSING = new RegExp(
@@ -169,7 +177,11 @@ const command = String(input.tool_input?.command ?? '')
 const clock = new Date()
 // About when the call that this run follows began, in ms. Claude Code says how long it ran, the person's wait before it
 // left out, and since it ended this process has started.
-const began = clock - (input.duration_ms === undefined ? 0 : input.duration_ms + STARTUP + performance.now())
+const began =
+  clock
+  - (input.duration_ms === undefined
+    ? 0
+    : input.duration_ms + STARTUP + performance.now())
 // Whether no call of the session runs any more: its turn ends, and it has no agent that works on in the background.
 const isOver =
   ['Stop', 'Interrupt'].includes(input.hook_event_name)
@@ -191,7 +203,10 @@ let older = []
 // What this run appends to the logs, in order, once it has saved its state.
 const appends = []
 
-if (existsSync(changesDir) && !(process.argv.includes('--plugin') && projectRunsHook())) {
+if (
+  existsSync(changesDir)
+  && !(process.argv.includes('--plugin') && projectRunsHook())
+) {
   try {
     moveOldState()
     mkdirSync(stateDir, { recursive: true })
@@ -203,14 +218,19 @@ if (existsSync(changesDir) && !(process.argv.includes('--plugin') && projectRuns
     // An interrupt's mark is one of them. A turn cancelled while it waited for the model gets none: its
     // transcript still ends in the input that the answer was for.
     if (input.hook_event_name === 'Interrupt')
-      cancelled = !awaitEnd(input.transcript_path, { interrupted: true }) && awaitsAnswer(input.transcript_path)
+      cancelled =
+        !awaitEnd(input.transcript_path, { interrupted: true })
+        && awaitsAnswer(input.transcript_path)
     withLock(run)
   } catch (error) {
     note(error?.stack ?? error)
   }
   // Also where the log failed. Claude Code hands this on with the call's result; a call that failed gets none.
   if (input.hook_event_name === 'PostToolUse' && PROPOSING.test(command)) {
-    const hookSpecificOutput = { hookEventName: 'PostToolUse', additionalContext: GOAL }
+    const hookSpecificOutput = {
+      hookEventName: 'PostToolUse',
+      additionalContext: GOAL,
+    }
     process.stdout.write(`${JSON.stringify({ hookSpecificOutput })}\n`)
   }
 }
@@ -218,26 +238,34 @@ if (existsSync(changesDir) && !(process.argv.includes('--plugin') && projectRuns
 function run(held) {
   locked = held
   const statePath = join(stateDir, 'state.json')
-  const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : { files: undefined, turns: {} }
+  const state = existsSync(statePath)
+    ? JSON.parse(readFileSync(statePath, 'utf8'))
+    : { files: undefined, turns: {} }
   state.queued ??= {}
   state.spent ??= {}
   state.pending ??= {}
   state.seen ??= {}
   state.left ??= {}
   if (!state.changes) shareOut(state)
-  for (const [id, cursor] of Object.entries(state.spent)) if (clock - cursor.at > KEPT) delete state.spent[id]
-  for (const [id, at] of Object.entries(state.seen)) if (clock - at > UNDER_WAY) delete state.seen[id]
+  for (const [id, cursor] of Object.entries(state.spent))
+    if (clock - cursor.at > KEPT) delete state.spent[id]
+  for (const [id, at] of Object.entries(state.seen))
+    if (clock - at > UNDER_WAY) delete state.seen[id]
   const session = String(input.session_id ?? '').slice(0, 8)
   state.seen[session] = clock.getTime()
   dropWaiting(state)
   const t = clock.toISOString()
-  const emit = (event, change) => write(state, { t, s: session, ...event }, change)
+  const emit = (event, change) =>
+    write(state, { t, s: session, ...event }, change)
   if (state.files === undefined) scan(state, session, emit)
   older = scanned(state)
 
   switch (input.hook_event_name) {
     case 'UserPromptSubmit': {
-      const phase = phaseOf(COMMAND.exec(input.prompt ?? '') ?? /^\s*\/([\w:-]+)(?:\s+(\S+))?/.exec(input.prompt ?? ''))
+      const phase = phaseOf(
+        COMMAND.exec(input.prompt ?? '')
+          ?? /^\s*\/([\w:-]+)(?:\s+(\S+))?/.exec(input.prompt ?? '')
+      )
       // A prompt queued earlier may have its turn by now: not this one's, sent just now.
       started(state, session, Date.parse(t) - SLACK)
       // What changed up to here is none of the work of the turn that this prompt starts, also if that one has to wait.
@@ -245,7 +273,8 @@ function run(held) {
       older = scanned(state)
       const prompt = { start: t, ...phase, size: transcriptSize() }
       const open = state.turns[session]
-      if (open) state.queued[session] ??= { ...prompt, after: latest(open.start) }
+      if (open)
+        state.queued[session] ??= { ...prompt, after: latest(open.start) }
       else {
         // One that still waits, as behind the notice that this turn is for, gets a turn after this one. Else the turn
         // that it waited for took it in.
@@ -258,7 +287,13 @@ function run(held) {
     case 'PreToolUse': {
       started(state, session)
       const phase =
-        input.tool_name === 'Skill' ? phaseOf([undefined, input.tool_input?.skill, input.tool_input?.args]) : undefined
+        input.tool_name === 'Skill'
+          ? phaseOf([
+              undefined,
+              input.tool_input?.skill,
+              input.tool_input?.args,
+            ])
+          : undefined
       if (!phase) break
       // What changed up to here is none of the skill's work, also in the change that it takes the session to.
       scan(state, session)
@@ -289,7 +324,11 @@ function run(held) {
       // A turn the hook didn't see start gets no stop, which would stretch the turn before it to here. Nor
       // does a later line count what the turn did since its last one: the cursor goes on from here.
       if (!turn) {
-        if (state.spent[session]) state.spent[session] = { offset: transcriptSize(), at: clock.getTime() }
+        if (state.spent[session])
+          state.spent[session] = {
+            offset: transcriptSize(),
+            at: clock.getTime(),
+          }
         break
       }
       typedPhase(state, session)
@@ -309,7 +348,10 @@ function run(held) {
 
 /** Adds a line to errors.log. */
 function note(text) {
-  appendFileSync(join(stateDir, 'errors.log'), `${clock.toISOString()} ${text}\n`)
+  appendFileSync(
+    join(stateDir, 'errors.log'),
+    `${clock.toISOString()} ${text}\n`
+  )
 }
 
 /**
@@ -319,7 +361,9 @@ function note(text) {
 function projectRunsHook() {
   return ['settings.json', 'settings.local.json'].some((file) => {
     try {
-      const { hooks } = JSON.parse(readFileSync(join(root, '.claude', file), 'utf8'))
+      const { hooks } = JSON.parse(
+        readFileSync(join(root, '.claude', file), 'utf8')
+      )
       return JSON.stringify(hooks ?? {}).includes('openspec-timing.mjs')
     } catch {
       return false
@@ -348,8 +392,12 @@ function moveOldState() {
  * change that was current, unless it is archived.
  */
 function shareOut(state) {
-  const [last] = Object.entries(state.spent).sort(([, a], [, b]) => b.at - a.at)[0] ?? []
-  state.changes = last && state.current && !state.current.startsWith('archive/') ? { [last]: state.current } : {}
+  const [last] =
+    Object.entries(state.spent).sort(([, a], [, b]) => b.at - a.at)[0] ?? []
+  state.changes =
+    last && state.current && !state.current.startsWith('archive/')
+      ? { [last]: state.current }
+      : {}
   delete state.current
 }
 
@@ -364,10 +412,23 @@ function begin(state, session, { start, phase, skill, change, size }) {
   const cut = state.turns[session]
   const to = isActive(change) ? change : MAKES.has(skill) ? undefined : from
   if (cut && !cut.closed && to !== from) {
-    if (!write(state, { t: endedAt(state, session, start), s: session, e: 'stop' })) delete state.spent[session]
+    if (
+      !write(state, {
+        t: endedAt(state, session, start),
+        s: session,
+        e: 'stop',
+      })
+    )
+      delete state.spent[session]
   }
   end(state, session)
-  state.turns[session] = { start, phase: Boolean(phase), doing: phase, size, from }
+  state.turns[session] = {
+    start,
+    phase: Boolean(phase),
+    doing: phase,
+    size,
+    from,
+  }
   enter(state, session, { phase, skill, change })
   write(state, { t: start, s: session, e: 'prompt' })
   if (phase) write(state, { t: start, s: session, e: 'phase', phase, skill })
@@ -381,7 +442,11 @@ function endedAt(state, session, start) {
   const from = state.spent[session]?.at ?? 0
   for (const { type, isMeta, timestamp } of newestEntries()) {
     const time = Date.parse(timestamp)
-    if (['assistant', 'user'].includes(type) && !isMeta && time < Date.parse(start))
+    if (
+      ['assistant', 'user'].includes(type)
+      && !isMeta
+      && time < Date.parse(start)
+    )
       return new Date(Math.max(time, from)).toISOString()
   }
   return start
@@ -418,7 +483,8 @@ function take(state, session, { change, phase }) {
   const turn = state.turns[session]
   const waiting = state.pending[session]
   const staysWaiting =
-    (phase ?? phaseOfTurn(state, session)) === 'archive' || (!phase && waiting?.older?.includes(change))
+    (phase ?? phaseOfTurn(state, session)) === 'archive'
+    || (!phase && waiting?.older?.includes(change))
   const from = state.changes[session]
   if (from !== change) {
     // One whose folder is gone, as after a call that gives it another name, has no log to end.
@@ -427,14 +493,16 @@ function take(state, session, { change, phase }) {
       turn.closed = false
       // On the way to an archive, the turn keeps the change that it goes on with after that.
       if (phase !== 'archive') delete turn.back
-      else if (isActive(from) && hasWorked(turn, nameOf(from))) turn.back ??= from
+      else if (isActive(from) && hasWorked(turn, nameOf(from)))
+        turn.back ??= from
     }
     state.changes[session] = change
   } else if (!phase) return
   if (!waiting || staysWaiting) return
   delete state.pending[session]
   // With them goes what the turn has there, such as its prompt.
-  for (const key of ['logs', 'did']) if (turn?.[key]) turn[key] = turn[key].map((name) => name || nameOf(change))
+  for (const key of ['logs', 'did'])
+    if (turn?.[key]) turn[key] = turn[key].map((name) => name || nameOf(change))
   appends.push(() => {
     const lines = takeWaiting([session])
     if (lines) appendFileSync(join(changesDir, change, 'timing.jsonl'), lines)
@@ -489,7 +557,9 @@ function dropWaiting(state) {
 /** Takes the lines of sessions out of pending.jsonl, and returns them as they stood there. */
 function takeWaiting(sessions) {
   const path = join(stateDir, 'pending.jsonl')
-  const lines = existsSync(path) ? readFileSync(path, 'utf8').split(/(?<=\n)/) : []
+  const lines = existsSync(path)
+    ? readFileSync(path, 'utf8').split(/(?<=\n)/)
+    : []
   const isTheirs = (line) => sessions.some((id) => line.includes(`"s":"${id}"`))
   writeFileSync(path, lines.filter((line) => !isTheirs(line)).join(''))
   return lines.filter(isTheirs).join('')
@@ -505,7 +575,9 @@ function takeAsked(state, session) {
   const skill = (held ?? state.pending[session])?.skill
   if (!skill || skill === 'openspec-explore' || MAKES.has(skill)) return
   if (!held && isActive(state.changes[session])) return
-  const about = [...command.matchAll(ABOUT)].map((match) => match[1]).find(isActive)
+  const about = [...command.matchAll(ABOUT)]
+    .map((match) => match[1])
+    .find(isActive)
   if (!about) return
   take(state, session, { change: about, phase: PHASES[skill] })
   heldPhase(state, session, about)
@@ -522,7 +594,10 @@ function heldPhase(state, session, change) {
 /** The phase that the session's turn is in: its last skill's, or that of a command which only the transcript has. */
 function phaseOfTurn(state, session) {
   const turn = state.turns[session]
-  return turn?.doing ?? (turn && !turn.phase ? phaseOf(lastCommand())?.phase : undefined)
+  return (
+    turn?.doing
+    ?? (turn && !turn.phase ? phaseOf(lastCommand())?.phase : undefined)
+  )
 }
 
 /** The name of the change whose folder this is, in openspec/changes/ or, after a date, in the archive. */
@@ -532,7 +607,9 @@ function nameOf(folder) {
 
 /** Whether a change of that name is in openspec/changes/. `archive` is none: it is the folder of the archived ones. */
 function isActive(name) {
-  return Boolean(name) && name !== 'archive' && existsSync(join(changesDir, name))
+  return (
+    Boolean(name) && name !== 'archive' && existsSync(join(changesDir, name))
+  )
 }
 
 /**
@@ -548,7 +625,13 @@ function typedPhase(state, session, archived) {
   turn.doing ??= phase.phase
   // The turn may have gone on to another change since, such as the one that the command made.
   if (state.changes[session] === turn.from) startPhase(state, session, phase)
-  const event = { t: turn.start, s: session, e: 'phase', phase: phase.phase, skill: phase.skill }
+  const event = {
+    t: turn.start,
+    s: session,
+    e: 'phase',
+    phase: phase.phase,
+    skill: phase.skill,
+  }
   write(state, event, archived ?? phase.change)
 }
 
@@ -576,8 +659,15 @@ function started(state, session, before) {
   if (!queued) return
   const first = lastTurn(before)
   const start = first ? Date.parse(first.timestamp) : Number.NEGATIVE_INFINITY
-  if (first !== undefined && start <= Math.max(Date.parse(queued.start) - SLACK, Date.parse(queued.after))) return
-  const prompt = first ? { start: new Date(start).toISOString(), ...phaseOf(commandOf(first)) } : queued
+  if (
+    first !== undefined
+    && start
+      <= Math.max(Date.parse(queued.start) - SLACK, Date.parse(queued.after))
+  )
+    return
+  const prompt = first
+    ? { start: new Date(start).toISOString(), ...phaseOf(commandOf(first)) }
+    : queued
   begin(state, session, { ...prompt, size: queued.size })
   if (isWaiting(state, session)) queued.after = prompt.start
   else delete state.queued[session]
@@ -615,8 +705,16 @@ function isWaiting(state, session) {
   let isStart = false
   for (const entry of newestEntries()) {
     const isQueues = entry.type === 'queue-operation'
-    if (!isQueues && (!['assistant', 'user'].includes(entry.type) || entry.isMeta)) continue
-    if (entry.operation === 'popAll' || (isStart && entry.operation !== 'dequeue')) return false
+    if (
+      !isQueues
+      && (!['assistant', 'user'].includes(entry.type) || entry.isMeta)
+    )
+      continue
+    if (
+      entry.operation === 'popAll'
+      || (isStart && entry.operation !== 'dequeue')
+    )
+      return false
     isStart = startsTurn(entry)
     if (!isQueues) continue
     if (entry.operation !== 'enqueue') left += 1
@@ -645,7 +743,11 @@ function lastCommand() {
   for (const entry of newestEntries()) {
     if (entry.type !== 'user' || entry.isMeta) continue
     const content = entry.message?.content
-    if (Array.isArray(content) && content.some((block) => block.type === 'tool_result')) continue
+    if (
+      Array.isArray(content)
+      && content.some((block) => block.type === 'tool_result')
+    )
+      continue
     return commandOf(entry)
   }
   return undefined
@@ -654,14 +756,20 @@ function lastCommand() {
 /** The slash command of a transcript's entry of a prompt, as a COMMAND match. */
 function commandOf(entry) {
   const content = entry.message?.content
-  const text = typeof content === 'string' ? content : (content ?? []).map((block) => block.text ?? '').join(' ')
+  const text =
+    typeof content === 'string'
+      ? content
+      : (content ?? []).map((block) => block.text ?? '').join(' ')
   return COMMAND.exec(text) ?? undefined
 }
 
 /** The session transcript's entries, newest first: none if it can't be read. It is read once per run. */
 function* newestEntries() {
   const path = input.transcript_path
-  transcript ??= path && existsSync(path) ? readFileSync(path, 'utf8').trimEnd().split('\n') : []
+  transcript ??=
+    path && existsSync(path)
+      ? readFileSync(path, 'utf8').trimEnd().split('\n')
+      : []
   for (let n = transcript.length - 1; n >= 0; n--) {
     let entry
     try {
@@ -711,10 +819,14 @@ function scan(state, session, emit) {
   const leave = (change, key, now) => {
     const looks = left[key]?.[session] ?? []
     if (change === mine || looks.at(-1)?.sig === now.sig) return
-    left[key] = { ...left[key], [session]: [...looks.slice(-9), { ...now, at: Date.now() }] }
+    left[key] = {
+      ...left[key],
+      [session]: [...looks.slice(-9), { ...now, at: Date.now() }],
+    }
   }
   // What the session had left there when the call that this run follows began.
-  const known = (key) => state.left[key]?.[session]?.filter(({ at }) => at < began).at(-1)
+  const known = (key) =>
+    state.left[key]?.[session]?.filter(({ at }) => at < began).at(-1)
   // While other sessions stay at work, a change that a merge brought is in no scan yet, only among what they left.
   const keys = [...Object.keys(before), ...Object.keys(state.left)]
   // Leaves what can't be read as it was: a file, or a folder with all that was in it.
@@ -727,15 +839,29 @@ function scan(state, session, emit) {
   const compare = (change, folder, unread) =>
     artifacts(folder, unread).flatMap((file) => {
       const key = `${change}/${file}`
-      const now = look(folder, file, state.left[key]?.[session]?.at(-1) ?? before[key], unread)
+      const now = look(
+        folder,
+        file,
+        state.left[key]?.[session]?.at(-1) ?? before[key],
+        unread
+      )
       if (!now) return []
       const isEdited = edits(file, before[key], now).length > 0
-      return [{ file, key, now, isEdited, news: isEdited ? edits(file, known(key) ?? before[key], now) : [] }]
+      return [
+        {
+          file,
+          key,
+          now,
+          isEdited,
+          news: isEdited ? edits(file, known(key) ?? before[key], now) : [],
+        },
+      ]
     })
   const active = folders(changesDir).filter((name) => name !== 'archive')
   // The change that the command makes, the one it names last if it makes some. One that is committed came with a merge,
   // unless the command commits as well.
-  const isNew = (change) => !older.includes(change) && (COMMIT.test(command) || !isCommitted(change))
+  const isNew = (change) =>
+    !older.includes(change) && (COMMIT.test(command) || !isCommitted(change))
   const made =
     state.files && emit && MAKING.test(command)
       ? active
@@ -746,7 +872,9 @@ function scan(state, session, emit) {
   // The session's own change comes first, before an edit that the call names in another one takes it there.
   const mine = state.changes[session]
   // While the turn's skill has yet to make a change, an edit of an older one is on the way.
-  const passed = (state.turns[session]?.doing === 'propose' && state.pending[session]?.older) || []
+  const passed =
+    (state.turns[session]?.doing === 'propose' && state.pending[session]?.older)
+    || []
   const rank = (change) => [made, mine].indexOf(change)
   let isMineEdited = false
   const there = new Set()
@@ -761,20 +889,36 @@ function scan(state, session, emit) {
     if (!state.files) continue
     const edited = found
       .filter(({ isEdited }) => isEdited)
-      .map((each) => ({ ...each, isNamed: Boolean(emit) && each.news.length > 0 && names(change, each.file) }))
+      .map((each) => ({
+        ...each,
+        isNamed:
+          Boolean(emit) && each.news.length > 0 && names(change, each.file),
+      }))
     const isEditedByCall = edited.some(({ isNamed }) => isNamed)
     if (change === made) take(state, session, { change, phase: 'propose' })
     // A command that also makes a change, or edits the session's own, doesn't take the session to this one.
-    else if (isEditedByCall && !made && !isMineEdited && !passed.includes(change)) take(state, session, { change })
+    else if (
+      isEditedByCall
+      && !made
+      && !isMineEdited
+      && !passed.includes(change)
+    )
+      take(state, session, { change })
     // What else the run finds in a change that the call has just taken it to, as what Git brought, is none of its work.
     const isHere = change === mine || change === made
     for (const { key, now, news, isNamed } of edited) {
-      const whose = claim(state, session, { change, isNews: news.length > 0, isNamed, isHere })
+      const whose = claim(state, session, {
+        change,
+        isNews: news.length > 0,
+        isNamed,
+        isHere,
+      })
       if (whose === 'open' || (whose === 'own' && !emit)) keep(key)
       else if (whose === 'own') for (const event of news) emit(event, change)
       if (whose === 'open') leave(change, key, now)
       // A Write or an Edit made none of the edits that it doesn't name.
-      if (whose === 'own' && change === mine && (isNamed || command)) isMineEdited = true
+      if (whose === 'own' && change === mine && (isNamed || command))
+        isMineEdited = true
     }
   }
   const gone = new Set(scanned(state))
@@ -782,16 +926,26 @@ function scan(state, session, emit) {
   for (const change of gone) {
     // Its folder in the archive has its name, after a date unless the name starts with one itself.
     const archived = folders(join(changesDir, 'archive'))
-      .filter((name) => name === change || name.replace(/^\d{4}-\d{2}-\d{2}-/, '') === change)
+      .filter(
+        (name) =>
+          name === change || name.replace(/^\d{4}-\d{2}-\d{2}-/, '') === change
+      )
       .sort()
       .pop()
-    const workers = Object.keys(state.changes).filter((id) => state.changes[id] === change)
+    const workers = Object.keys(state.changes).filter(
+      (id) => state.changes[id] === change
+    )
     const isNews = known(change)?.sig !== archived
     const isNamed = archives(state, session, change)
     const whose = archived && claim(state, session, { change, isNews, isNamed })
     // An archive that another run may log stays to be found, and one that is away stays as it was for its sessions.
-    if (archived ? whose === 'open' || (whose === 'own' && !emit) : workers.length > 0) {
-      for (const key of [change, ...keys]) if (key.split('/')[0] === change) keep(key)
+    if (
+      archived
+        ? whose === 'open' || (whose === 'own' && !emit)
+        : workers.length > 0
+    ) {
+      for (const key of [change, ...keys])
+        if (key.split('/')[0] === change) keep(key)
       if (whose === 'open') leave(change, change, { sig: archived })
       continue
     }
@@ -804,7 +958,11 @@ function scan(state, session, emit) {
       heldPhase(state, session, folder)
       for (const { file, news } of compare(change, folder, passOver)) {
         const isNamed = news.length > 0 && !isBrought(change, file, folder)
-        if (claim(state, session, { change, isNews: news.length > 0, isNamed }) !== 'own') continue
+        if (
+          claim(state, session, { change, isNews: news.length > 0, isNamed })
+          !== 'own'
+        )
+          continue
         for (const event of news) emit(event, folder)
       }
       emit({ e: 'archived', as: archived }, folder)
@@ -820,7 +978,8 @@ function scan(state, session, emit) {
     // A turn with no change to go on with, nor an idea that it was at before, gets no stop after this.
     for (const id of whose === 'own' ? [...workers, session] : workers) {
       const turn = state.turns[id]
-      if (turn) turn.closed = !isActive(state.changes[id]) && !hasWorked(turn, '')
+      if (turn)
+        turn.closed = !isActive(state.changes[id]) && !hasWorked(turn, '')
     }
   }
   state.files = files
@@ -838,14 +997,17 @@ function look(change, file, last, unread) {
   try {
     const info = statSync(path)
     sig = `${info.mtimeMs}:${info.size}`
-    if (last?.sig === sig) return { sig, hash: last.hash, ticks: last.ticks ?? [] }
+    if (last?.sig === sig)
+      return { sig, hash: last.hash, ticks: last.ticks ?? [] }
     text = readFileSync(path, 'utf8')
   } catch (error) {
     return unread(`${change}/${file}`, error)
   }
   if (file !== 'tasks.md') return { sig, hash: hash(text), ticks: [] }
   // Ticking a task edits tasks.md only in its boxes: that is a task event, not an artifact edit.
-  const ticks = [...text.matchAll(TASK)].filter((match) => match[1] !== ' ').map((match) => match[2])
+  const ticks = [...text.matchAll(TASK)]
+    .filter((match) => match[1] !== ' ')
+    .map((match) => match[2])
   return { sig, hash: hash(text.replace(/^(\s*- )\[[xX]\]/gm, '$1[ ]')), ticks }
 }
 
@@ -855,8 +1017,12 @@ function edits(file, old, now) {
   const ticks = old.ticks ?? []
   return [
     ...(old.hash === now.hash ? [] : [{ e: 'artifact', file, op: 'edited' }]),
-    ...now.ticks.filter((id) => !ticks.includes(id)).map((id) => ({ e: 'task', id, done: true })),
-    ...ticks.filter((id) => !now.ticks.includes(id)).map((id) => ({ e: 'task', id, done: false })),
+    ...now.ticks
+      .filter((id) => !ticks.includes(id))
+      .map((id) => ({ e: 'task', id, done: true })),
+    ...ticks
+      .filter((id) => !now.ticks.includes(id))
+      .map((id) => ({ e: 'task', id, done: false })),
   ]
 }
 
@@ -866,7 +1032,11 @@ function edits(file, old, now) {
  * other one under way works on that. Else it is `open` while another call may have made it, one of a session under way
  * or one of its own that still runs. With none there, no session did.
  */
-function claim(state, session, { change, isNews, isNamed, isHere = state.changes[session] === change }) {
+function claim(
+  state,
+  session,
+  { change, isNews, isNamed, isHere = state.changes[session] === change }
+) {
   const others = Object.keys(state.seen).filter((id) => id !== session)
   const isAlone = isHere && !others.some((id) => state.changes[id] === change)
   if (isNews && (isNamed || isAlone)) return 'own'
@@ -886,7 +1056,9 @@ function names(change, file) {
   if (!command) return false
   // The folder that the session is in once its command has run.
   const folder = `${slashed(input.cwd)}/`
-  const isInChanges = folder.endsWith('/openspec/changes/') || /\bopenspec\/changes\/?(?![\w./$*{-])/.test(command)
+  const isInChanges =
+    folder.endsWith('/openspec/changes/')
+    || /\bopenspec\/changes\/?(?![\w./$*{-])/.test(command)
   const isNamed =
     folder.includes(`/openspec/changes/${change}/`)
     || mentions(change, 'changes/')
@@ -900,17 +1072,26 @@ function names(change, file) {
  */
 function archives(state, session, change) {
   if (!/\barchive\b/.test(command)) return false
-  const isOfNamed = folders(join(changesDir, 'archive')).some((name) => mentions(nameOf(`archive/${name}`)))
-  return isOfNamed ? mentions(change) : phaseOfTurn(state, session) === 'archive'
+  const isOfNamed = folders(join(changesDir, 'archive')).some((name) =>
+    mentions(nameOf(`archive/${name}`))
+  )
+  return isOfNamed
+    ? mentions(change)
+    : phaseOfTurn(state, session) === 'archive'
 }
 
 /**
  * Whether this run's command has `text`, such as a change's name, after `before`, a pattern: unless given, no part of a
  * longer name, but maybe a date, as in the name of an archive's folder.
  */
-function mentions(text, before = String.raw`(?:^|[^\w-])(?:\d{4}-\d{2}-\d{2}-)?`) {
+function mentions(
+  text,
+  before = String.raw`(?:^|[^\w-])(?:\d{4}-\d{2}-\d{2}-)?`
+) {
   // What follows tells a name from a longer one that starts the same.
-  return new RegExp(`${before}${text.replace(/[^\w-]/g, String.raw`\$&`)}(?![\\w-])`).test(command)
+  return new RegExp(
+    `${before}${text.replace(/[^\w-]/g, String.raw`\$&`)}(?![\\w-])`
+  ).test(command)
 }
 
 /**
@@ -922,10 +1103,23 @@ function isBrought(change, file, folder = change) {
   if (!GIT.test(command)) return false
   const path = `${change}/${file}`
   // Git fails for a file that isn't as in its last commit, and for one that isn't in there.
-  if (git('diff', '--quiet', '--no-ext-diff', `HEAD:./${path}`, `${folder}/${file}`) === undefined) return false
+  if (
+    git(
+      'diff',
+      '--quiet',
+      '--no-ext-diff',
+      `HEAD:./${path}`,
+      `${folder}/${file}`
+    ) === undefined
+  )
+    return false
   // Git gives a commit's time in whole seconds, and where the machine is busy, the call began up to half a second
   // sooner.
-  return !COMMIT.test(command) || Number(git('log', '-1', '--format=%ct', '--', path)) * 1000 < began - 1500
+  return (
+    !COMMIT.test(command)
+    || Number(git('log', '-1', '--format=%ct', '--', path)) * 1000
+      < began - 1500
+  )
 }
 
 /**
@@ -940,7 +1134,12 @@ function isCommitted(folder) {
 function git(...args) {
   try {
     const stdio = ['ignore', 'pipe', 'ignore']
-    return execFileSync('git', args, { cwd: changesDir, encoding: 'utf8', stdio, timeout: 1000 })
+    return execFileSync('git', args, {
+      cwd: changesDir,
+      encoding: 'utf8',
+      stdio,
+      timeout: 1000,
+    })
   } catch {
     return undefined
   }
@@ -960,7 +1159,9 @@ function artifacts(change, unread) {
     }
   }
   const top = list(change).map((entry) => entry.name)
-  const found = ['proposal.md', 'design.md', 'tasks.md'].filter((file) => top.includes(file))
+  const found = ['proposal.md', 'design.md', 'tasks.md'].filter((file) =>
+    top.includes(file)
+  )
   const walk = (sub) => {
     for (const entry of list(`${change}/${sub}`)) {
       const path = `${sub}/${entry.name}`
@@ -994,13 +1195,21 @@ function write(state, event, change) {
     delete state.changes[event.s]
     // None of the changes that were there before is the one that a skill makes. That stays noted while the session
     // explores, but not once it starts a skill for an existing change.
-    const noted = event.skill === 'openspec-explore' ? state.pending[event.s]?.older : undefined
-    state.pending[event.s] = { skill: event.skill, older: MAKES.has(event.skill) ? older : noted }
+    const noted =
+      event.skill === 'openspec-explore'
+        ? state.pending[event.s]?.older
+        : undefined
+    state.pending[event.s] = {
+      skill: event.skill,
+      older: MAKES.has(event.skill) ? older : noted,
+    }
   }
   const waiting = state.pending[event.s]
   if (!kept && !waiting) return false
   if (waiting) waiting.at = clock.getTime()
-  const log = kept ? join(changesDir, target, 'timing.jsonl') : join(stateDir, 'pending.jsonl')
+  const log = kept
+    ? join(changesDir, target, 'timing.jsonl')
+    : join(stateDir, 'pending.jsonl')
   const isAside = kept && isOnTheWay(state, event.s, target)
   if (turn) {
     // The logs that have the turn's prompt, by their change's name: '' is pending. An earlier version noted only that
@@ -1012,12 +1221,17 @@ function write(state, event, change) {
       if (isAside) append(log, { t: event.t, s: event.s, e: 'prompt', ms: 0 })
       else if (event.e !== 'prompt') append(log, promptFor(state, event))
     }
-    if (event.e !== 'prompt' && !hasWorked(turn, name)) turn.did = [...(turn.did ?? []), name]
+    if (event.e !== 'prompt' && !hasWorked(turn, name))
+      turn.did = [...(turn.did ?? []), name]
   } else if (kept) {
     // As of a turn that goes on after its stop, for another hook, or of an agent that works on in the background.
     const prompt = `${JSON.stringify(promptFor(state, event))}\n`
     appends.push(() => {
-      if (!existsSync(log) || !readFileSync(log, 'utf8').includes('"e":"prompt"')) appendFileSync(log, prompt)
+      if (
+        !existsSync(log)
+        || !readFileSync(log, 'utf8').includes('"e":"prompt"')
+      )
+        appendFileSync(log, prompt)
     })
   }
   append(log, isAside ? { ...event, ms: 0 } : withAmounts(state, event))
@@ -1034,7 +1248,10 @@ function promptFor(state, event) {
   const prompt = { t: turn?.start ?? event.t, s: event.s, e: 'prompt' }
   if (turn && !turn.logged) return withAmounts(state, prompt)
   const { at, ahead = at } = state.spent[event.s] ?? { at: Date.parse(event.t) }
-  const from = Math.min(Math.max(turn ? Date.parse(turn.start) : 0, at, ahead), Date.parse(event.t))
+  const from = Math.min(
+    Math.max(turn ? Date.parse(turn.start) : 0, at, ahead),
+    Date.parse(event.t)
+  )
   return { ...prompt, t: new Date(from).toISOString(), ms: 0 }
 }
 
@@ -1052,7 +1269,10 @@ function withAmounts(state, event) {
   const turn = state.turns[event.s]
   // A session without a cursor starts one on its turn's first line, where the turn starts.
   const cursor =
-    state.spent[event.s] ?? (turn && !turn.logged ? { offset: turn.size ?? 0, at: Date.parse(turn.start) } : undefined)
+    state.spent[event.s]
+    ?? (turn && !turn.logged
+      ? { offset: turn.size ?? 0, at: Date.parse(turn.start) }
+      : undefined)
   // A line at the instant its cursor has counted up to counts nothing, as a turn's prompt and phase do on a
   // new cursor. Nothing is read for it: a new session has no transcript yet when its first prompt's hook runs.
   if (cursor && Date.parse(event.t) <= cursor.at) {
@@ -1071,20 +1291,28 @@ function withAmounts(state, event) {
     return event
   }
   state.spent[event.s] = result.cursor
-  return { ...event, ms: result.ms, ...(result.use.length > 0 ? { use: result.use } : {}) }
+  return {
+    ...event,
+    ms: result.ms,
+    ...(result.use.length > 0 ? { use: result.use } : {}),
+  }
 }
 
 /** What the event's session spent from `cursor` up to the event: { reason } when the hook can't tell. */
 function reading(cursor, event, turn) {
   // Two runs that read one cursor would each count the same stretch.
   if (!locked) return { reason: "the hook didn't get its lock within 2 s" }
-  if (!cursor) return { reason: 'it has no cursor yet in a turn that was already under way' }
+  if (!cursor)
+    return {
+      reason: 'it has no cursor yet in a turn that was already under way',
+    }
   // Not so the stop of a turn that ended before this one without any.
   const isNow = event.t === clock.toISOString()
   const isStop = isNow && event.e === 'stop'
   return spent(input.transcript_path, cursor, {
     until: Date.parse(event.t),
-    stoppedAt: isStop && input.hook_event_name === 'Stop' ? clock.getTime() : undefined,
+    stoppedAt:
+      isStop && input.hook_event_name === 'Stop' ? clock.getTime() : undefined,
     // A line a tool call writes now: that call's request may not be in the transcript yet.
     call: turn && isNow ? input.tool_use_id : undefined,
     cancelled: isStop && cancelled,
@@ -1119,7 +1347,10 @@ function withLock(fn) {
     } catch (error) {
       if (error.code !== 'EEXIST') throw error
       // A lock older than 5 s was left by a hook that died holding it.
-      if (Date.now() - statSync(lock, { throwIfNoEntry: false })?.mtimeMs > 5000)
+      if (
+        Date.now() - statSync(lock, { throwIfNoEntry: false })?.mtimeMs
+        > 5000
+      )
         rmSync(lock, { force: true, recursive: true })
       else Atomics.wait(sleep, 0, 0, 20)
     }

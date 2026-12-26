@@ -10,8 +10,17 @@ import { Callout, Text } from 'orca'
  */
 export function notFound(id: string): OrcaNode {
   return (
-    <Callout key={`${id}-gone`} tone="warning" icon="warning" title="No longer active">
-      <Text size="xs">{"This change wasn't found in the last reload. It may have been archived or removed."}</Text>
+    <Callout
+      key={`${id}-gone`}
+      tone="warning"
+      icon="warning"
+      title="No longer active"
+    >
+      <Text size="xs">
+        {
+          "This change wasn't found in the last reload. It may have been archived or removed."
+        }
+      </Text>
     </Callout>
   )
 }

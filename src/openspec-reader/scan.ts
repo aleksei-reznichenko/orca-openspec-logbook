@@ -35,7 +35,8 @@ import {
  * character in it. Only `x` or `X` counts as checked, so `[~]` reads as unchecked. The closing
  * bracket can't be followed by `(` or `[`, which keeps a link bullet such as `- [A](…)` out.
  */
-const TASK_LINE_PATTERN = /^\s*(?:[-*+]|\d{1,9}[.)])\s*\[(?:\s*([^\]\s]?)\s*\](?![([])|\s+\])\s*(.*)/
+const TASK_LINE_PATTERN =
+  /^\s*(?:[-*+]|\d{1,9}[.)])\s*\[(?:\s*([^\]\s]?)\s*\](?![([])|\s+\])\s*(.*)/
 
 /**
  * A line that ends the task above it rather than continuing its text, copied from the same file
@@ -90,7 +91,10 @@ export function parseTasks(text: string): TaskProgress {
   for (const line of text.split(/\r?\n/)) {
     const heading = GROUP_HEADING.exec(line)
     if (heading) {
-      group = { title: heading[1].replace(/[ \t]+#+[ \t]*$/, '').trim(), tasks: [] }
+      group = {
+        title: heading[1].replace(/[ \t]+#+[ \t]*$/, '').trim(),
+        tasks: [],
+      }
       groups.push(group)
       task = undefined
       continue
@@ -111,7 +115,9 @@ export function parseTasks(text: string): TaskProgress {
       }
       group.tasks.push(task)
     } else if (task && !TASK_TEXT_BREAK_PATTERN.test(line)) {
-      const head = HARD_BREAK_PATTERN.test(task.text) ? task.text.slice(0, -1).trimEnd() : task.text
+      const head = HARD_BREAK_PATTERN.test(task.text)
+        ? task.text.slice(0, -1).trimEnd()
+        : task.text
       task.text = head ? `${head}\n${line.trim()}` : line.trim()
     } else {
       task = undefined
@@ -123,12 +129,22 @@ export function parseTasks(text: string): TaskProgress {
     taskGroups: groups,
     completedTasks,
     totalTasks: tasks.length,
-    status: tasks.length === 0 ? 'no-tasks' : completedTasks === tasks.length ? 'complete' : 'in-progress',
+    status:
+      tasks.length === 0
+        ? 'no-tasks'
+        : completedTasks === tasks.length
+          ? 'complete'
+          : 'in-progress',
   }
 }
 
 /** What a change's `.openspec.yaml` declares that the scan uses. */
-export type ChangeMetadata = { schema: string; skipSpecs: boolean; created?: string; goal?: string }
+export type ChangeMetadata = {
+  schema: string
+  skipSpecs: boolean
+  created?: string
+  goal?: string
+}
 
 /** A `key: value` line at the start of a line, the way the CLI writes `.openspec.yaml`. */
 const METADATA_LINE = /^(schema|skip_specs|created)[ \t]*:(.*)$/
@@ -154,16 +170,27 @@ function readGoal(lines: readonly string[]): string | undefined {
   const end = after.findIndex((line) => /^\S/.test(line))
   const more = end === -1 ? after : after.slice(0, end)
   // Only YAML's own white space goes here: a no-break space is text, and a `#` after one starts no comment.
-  const first = (GOAL_LINE.exec(lines[start])?.[1] ?? '').replace(/^[ \t]+|[ \t]+$/g, '')
-  const oneLine = (parts: readonly string[]) => parts.join(' ').replace(/\s+/g, ' ').trim()
+  const first = (GOAL_LINE.exec(lines[start])?.[1] ?? '').replace(
+    /^[ \t]+|[ \t]+$/g,
+    ''
+  )
+  const oneLine = (parts: readonly string[]) =>
+    parts.join(' ').replace(/\s+/g, ' ').trim()
   // A block's text stands as it is, without quotes, escapes or comments.
   if (/^[|>][-+\d]*(?: |$)/.test(first)) return oneLine(more) || undefined
-  const text = oneLine(first.startsWith('"') ? [[first, ...more].map(foldedLine).join('')] : [first, ...more])
+  const text = oneLine(
+    first.startsWith('"')
+      ? [[first, ...more].map(foldedLine).join('')]
+      : [first, ...more]
+  )
   const double = /^"((?:[^"\\]|\\.)*)"(?: #.*)?$/.exec(text)
   if (double) return oneLine([unescaped(double[1])]) || undefined
   const single = /^'((?:[^']|'')*)'(?: #.*)?$/.exec(text)
   if (single) return oneLine([single[1].replaceAll("''", "'")]) || undefined
-  return oneLine([[first, ...more].join(' ').replace(/(?:^|[ \t])#[\s\S]*$/, '')]) || undefined
+  return (
+    oneLine([[first, ...more].join(' ').replace(/(?:^|[ \t])#[\s\S]*$/, '')])
+    || undefined
+  )
 }
 
 /**
@@ -199,7 +226,8 @@ function unescaped(text: string): string {
     /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U(0010[\da-fA-F]{4}|000[\da-fA-F]{5})|(.))/g,
     (all, two?: string, four?: string, eight?: string, letter = '') => {
       const code = two ?? four ?? eight
-      if (code !== undefined) return String.fromCodePoint(Number.parseInt(code, 16))
+      if (code !== undefined)
+        return String.fromCodePoint(Number.parseInt(code, 16))
       return ESCAPES[letter] ?? (/[ "/\\\t]/.test(letter) ? letter : all)
     }
   )
@@ -242,11 +270,16 @@ export function readMetadata(text: string | undefined): ChangeMetadata {
     const value = entry[2].replace(/(?:^|[ \t])#.*$/, '').trim()
     const unquoted = /^(["'])(.*)\1$/.exec(value)?.[2] ?? value
     if (entry[1] === 'schema') metadata.schema = unquoted
-    else if (entry[1] === 'created') created = isCalendarDate(unquoted) ? unquoted : undefined
+    else if (entry[1] === 'created')
+      created = isCalendarDate(unquoted) ? unquoted : undefined
     else metadata.skipSpecs = /^(?:true|True|TRUE)$/.test(value)
   }
   const goal = readGoal(lines)
-  return { ...metadata, ...(created ? { created } : {}), ...(goal ? { goal: shortened(goal) } : {}) }
+  return {
+    ...metadata,
+    ...(created ? { created } : {}),
+    ...(goal ? { goal: shortened(goal) } : {}),
+  }
 }
 
 /**
@@ -254,11 +287,27 @@ export function readMetadata(text: string | undefined): ChangeMetadata {
  * file that makes it done: specs is any `*.md` under `specs/`, outside folders and files whose name
  * starts with a dot (the CLI's glob `specs/**\/*.md` skips those).
  */
-const SPEC_DRIVEN_ARTIFACTS: readonly { id: string; requires: readonly string[]; done: (file: string) => boolean }[] = [
+const SPEC_DRIVEN_ARTIFACTS: readonly {
+  id: string
+  requires: readonly string[]
+  done: (file: string) => boolean
+}[] = [
   { id: 'proposal', requires: [], done: (file) => file === 'proposal.md' },
-  { id: 'specs', requires: ['proposal'], done: (file) => /^specs\/(?:[^/.][^/]*\/)*[^/.][^/]*\.md$/.test(file) },
-  { id: 'design', requires: ['proposal'], done: (file) => file === 'design.md' },
-  { id: 'tasks', requires: ['specs', 'design'], done: (file) => file === 'tasks.md' },
+  {
+    id: 'specs',
+    requires: ['proposal'],
+    done: (file) => /^specs\/(?:[^/.][^/]*\/)*[^/.][^/]*\.md$/.test(file),
+  },
+  {
+    id: 'design',
+    requires: ['proposal'],
+    done: (file) => file === 'design.md',
+  },
+  {
+    id: 'tasks',
+    requires: ['specs', 'design'],
+    done: (file) => file === 'tasks.md',
+  },
 ]
 
 /**
@@ -274,7 +323,9 @@ export function artifactStates(
 ): { id: string; status: ArtifactStatus }[] {
   if (metadata.schema !== 'spec-driven') return []
   const done = new Set(
-    SPEC_DRIVEN_ARTIFACTS.filter((artifact) => files.some(artifact.done)).map((artifact) => artifact.id)
+    SPEC_DRIVEN_ARTIFACTS.filter((artifact) => files.some(artifact.done)).map(
+      (artifact) => artifact.id
+    )
   )
   const skipped = metadata.skipSpecs && !done.has('specs')
   const complete = new Set(skipped ? [...done, 'specs'] : done)
@@ -293,7 +344,11 @@ export function artifactStates(
 
 /** Whether a read failed because the file or folder is gone. */
 export function isGone(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ENOENT'
+  return (
+    typeof error === 'object'
+    && error !== null
+    && (error as { code?: unknown }).code === 'ENOENT'
+  )
 }
 
 /**
@@ -341,7 +396,10 @@ function toMilliseconds(info: Stats): number {
  * point, where the CLI follows them, so nothing outside the `openspec` folder is read. An entry that
  * goes away while it is read is passed over too.
  */
-function listFiles(dir: string): { files: string[]; newest: number | undefined } {
+function listFiles(dir: string): {
+  files: string[]
+  newest: number | undefined
+} {
   const files: string[] = []
   let newest: number | undefined
   const walk = (folder: string, prefix: string): void => {
@@ -418,7 +476,15 @@ function isSameRead(a: FolderRead, b: FolderRead): boolean {
  * The `Change` of the folder `name`, from what a read of it found: an `archived` one is marked so, with
  * the time its log says it was archived.
  */
-function changeOf({ name, archived, read }: { name: string; archived: boolean; read: FolderRead }): Change {
+function changeOf({
+  name,
+  archived,
+  read,
+}: {
+  name: string
+  archived: boolean
+  read: FolderRead
+}): Change {
   const tasks = parseTasks(read.tasks ?? '')
   const metadata = readMetadata(read.metadata)
   // The hook's log of the agent's turns: a change worked on without it has none. It is parsed once,
@@ -428,7 +494,8 @@ function changeOf({ name, archived, read }: { name: string; archived: boolean; r
   const cost = events === undefined ? undefined : logCost(events, costOf)
   const times = events === undefined ? {} : taskTimes(events)
   const costs = events === undefined ? {} : taskCosts(events, costOf)
-  const archivedAt = archived && events !== undefined ? archiveTime(events) : undefined
+  const archivedAt =
+    archived && events !== undefined ? archiveTime(events) : undefined
   // Each task with its busy time and cost, when the log holds a tick of it.
   const taskGroups = tasks.taskGroups.map((group) => ({
     ...group,
@@ -451,7 +518,9 @@ function changeOf({ name, archived, read }: { name: string; archived: boolean; r
     ...(metadata.goal ? { goal: metadata.goal } : {}),
     ...(busyMs === undefined ? {} : { busyMs }),
     ...(cost === undefined ? {} : { cost }),
-    ...(archivedAt === undefined ? {} : { archivedAt: new Date(archivedAt).toISOString() }),
+    ...(archivedAt === undefined
+      ? {}
+      : { archivedAt: new Date(archivedAt).toISOString() }),
   }
 }
 
@@ -479,7 +548,8 @@ function readChange({
     const { files, newest } = listFiles(folder)
     // The listing already told a regular file from a link, a folder or a special file, so a file it found
     // is read with no `lstat` of its own (see `readListed`).
-    const listed = (file: string) => (files.includes(file) ? readListed(`${folder}/${file}`) : undefined)
+    const listed = (file: string) =>
+      files.includes(file) ? readListed(`${folder}/${file}`) : undefined
     const read: FolderRead = {
       // Sorted, as nothing promises the order a folder is listed in.
       files: files.sort(),
@@ -502,7 +572,9 @@ export function listFolders(dir: string): string[] {
   try {
     if (lstatSync(dir).isSymbolicLink()) return []
     const entries = readdirSync(dir, { withFileTypes: true })
-    return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+    return entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
   } catch (error) {
     if (isGone(error)) return []
     throw error
@@ -524,7 +596,9 @@ function readFolders({
   archived: boolean
   known?: ReadonlyMap<string, Remembered>
 }): Remembered[] {
-  const read = names.map((name) => readChange({ dir, name, archived, known: known?.get(name) }))
+  const read = names.map((name) =>
+    readChange({ dir, name, archived, known: known?.get(name) })
+  )
   return read.filter((item): item is Remembered => item !== undefined)
 }
 
@@ -545,13 +619,25 @@ function byName(read: readonly Remembered[]): Map<string, Remembered> {
  * found it is the same object as then, and the memory then holds what this read found. A read that
  * fails leaves it as it was.
  */
-export function readChanges(changesDir: string, memory?: ReaderMemory): Change[] {
+export function readChanges(
+  changesDir: string,
+  memory?: ReaderMemory
+): Change[] {
   const names = listFolders(changesDir).filter((name) => name !== 'archive')
-  const read = readFolders({ dir: changesDir, names, archived: false, known: memory?.folders })
+  const read = readFolders({
+    dir: changesDir,
+    names,
+    archived: false,
+    known: memory?.folders,
+  })
   if (memory) memory.folders = byName(read)
   return read
     .map((item) => item.change)
-    .sort((a, b) => Date.parse(b.lastModified) - Date.parse(a.lastModified) || a.name.localeCompare(b.name))
+    .sort(
+      (a, b) =>
+        Date.parse(b.lastModified) - Date.parse(a.lastModified)
+        || a.name.localeCompare(b.name)
+    )
 }
 
 /** The most archived changes one read gives: the list draws a row for each. */
@@ -572,9 +658,11 @@ const utf8 = new TextEncoder()
  * object counts as one.
  */
 function weigh(value: unknown): Weight {
-  if (typeof value === 'string') return { bytes: utf8.encode(value).byteLength, objects: 0 }
+  if (typeof value === 'string')
+    return { bytes: utf8.encode(value).byteLength, objects: 0 }
   if (typeof value === 'number') return { bytes: 8, objects: 0 }
-  if (typeof value !== 'object' || value === null) return { bytes: 1, objects: 0 }
+  if (typeof value !== 'object' || value === null)
+    return { bytes: 1, objects: 0 }
   const isList = Array.isArray(value)
   const total = { bytes: isList ? 8 : 0, objects: 1 }
   for (const [name, item] of Object.entries(value)) {
@@ -586,7 +674,8 @@ function weigh(value: unknown): Weight {
 }
 
 /** The date an archived change's folder name starts with, or `''` without one, which sorts last. */
-const archiveDateOf = (name: string): string => splitArchiveName(name).date ?? ''
+const archiveDateOf = (name: string): string =>
+  splitArchiveName(name).date ?? ''
 
 /**
  * Sorts archived changes' folder names newest first by their dates, then by name, undated ones last:
@@ -594,7 +683,8 @@ const archiveDateOf = (name: string): string => splitArchiveName(name).date ?? '
  */
 function byArchiveDate(a: string, b: string): number {
   return (
-    archiveDateOf(b).localeCompare(archiveDateOf(a)) || splitArchiveName(a).name.localeCompare(splitArchiveName(b).name)
+    archiveDateOf(b).localeCompare(archiveDateOf(a))
+    || splitArchiveName(a).name.localeCompare(splitArchiveName(b).name)
   )
 }
 
@@ -608,9 +698,13 @@ function byArchiveTime(a: Change, b: Change): number {
   const [first, second] = [a.archivedAt, b.archivedAt].map((time) =>
     time === undefined ? undefined : Date.parse(time)
   )
-  if (first !== undefined && second !== undefined && first !== second) return second - first
-  if ((first === undefined) !== (second === undefined)) return first === undefined ? 1 : -1
-  return splitArchiveName(a.name).name.localeCompare(splitArchiveName(b.name).name)
+  if (first !== undefined && second !== undefined && first !== second)
+    return second - first
+  if ((first === undefined) !== (second === undefined))
+    return first === undefined ? 1 : -1
+  return splitArchiveName(a.name).name.localeCompare(
+    splitArchiveName(b.name).name
+  )
 }
 
 /**
@@ -628,7 +722,10 @@ function byArchiveTime(a: Change, b: Change): number {
  * With a `memory` of this list, as in `readChanges`: it then holds every archived change this call
  * read, the ones its answer leaves out too, and a change it gave back is weighed only the first time.
  */
-export function readArchive(changesDir: string, memory?: ReaderMemory): { changes: Change[]; older: number } {
+export function readArchive(
+  changesDir: string,
+  memory?: ReaderMemory
+): { changes: Change[]; older: number } {
   // Looked for among the folders of `changes`, so a link in place of either one counts as missing.
   if (!listFolders(changesDir).includes('archive')) {
     if (memory) memory.folders = new Map()
@@ -639,7 +736,11 @@ export function readArchive(changesDir: string, memory?: ReaderMemory): { change
     .filter((name) => !name.startsWith('.'))
     .sort(byArchiveDate)
   let end = Math.min(names.length, ARCHIVE_LIMIT)
-  while (end < names.length && archiveDateOf(names[end]) === archiveDateOf(names[end - 1])) end++
+  while (
+    end < names.length
+    && archiveDateOf(names[end]) === archiveDateOf(names[end - 1])
+  )
+    end++
   const found = readFolders({
     dir: archiveDir,
     names: names.slice(0, end),
@@ -655,7 +756,11 @@ export function readArchive(changesDir: string, memory?: ReaderMemory): { change
     item.weight ??= weigh(item.change)
     answer.bytes += item.weight.bytes
     answer.objects += item.weight.objects
-    if (answer.bytes > ANSWER_LIMIT.bytes || answer.objects > ANSWER_LIMIT.objects) break
+    if (
+      answer.bytes > ANSWER_LIMIT.bytes
+      || answer.objects > ANSWER_LIMIT.objects
+    )
+      break
     changes.push(item.change)
   }
   return { changes, older: read.length - changes.length + names.length - end }
@@ -671,7 +776,8 @@ function changeFolder(changesDir: string, key: string): string | undefined {
   const archived = key.startsWith('archive/')
   const dir = archived ? `${changesDir}/archive` : changesDir
   const name = archived ? key.slice('archive/'.length) : key
-  if (!listFolders(dir).includes(name) || (!archived && name === 'archive')) return undefined
+  if (!listFolders(dir).includes(name) || (!archived && name === 'archive'))
+    return undefined
   return `${dir}/${name}`
 }
 
@@ -685,13 +791,22 @@ export function readDocument(
   document: DocumentId
 ): Extract<DocumentAnswer, { kind: 'document' | 'too-long' | 'no-document' }> {
   const folder = changeFolder(changesDir, key)
-  const text = folder === undefined ? undefined : readOptional(`${folder}/${documentFiles[document]}`)
+  const text =
+    folder === undefined
+      ? undefined
+      : readOptional(`${folder}/${documentFiles[document]}`)
   if (text === undefined) return { kind: 'no-document' }
-  return text.length > longestDocument ? { kind: 'too-long' } : { kind: 'document', text }
+  return text.length > longestDocument
+    ? { kind: 'too-long' }
+    : { kind: 'document', text }
 }
 
 /** The path of that file, or `undefined` where `readDocument` would find none. It isn't read. */
-export function findDocument(changesDir: string, key: string, document: DocumentId): string | undefined {
+export function findDocument(
+  changesDir: string,
+  key: string,
+  document: DocumentId
+): string | undefined {
   const folder = changeFolder(changesDir, key)
   if (folder === undefined) return undefined
   const path = `${folder}/${documentFiles[document]}`
@@ -708,9 +823,14 @@ export function findDocument(changesDir: string, key: string, document: Document
  * `timing.jsonl` in its folder (see `changeFolder`). `no-log` for a key that names no change, a change without
  * a log, or a log without a timed event.
  */
-export function readTiming(changesDir: string, key: string): Extract<TimingAnswer, { kind: 'timing' | 'no-log' }> {
+export function readTiming(
+  changesDir: string,
+  key: string
+): Extract<TimingAnswer, { kind: 'timing' | 'no-log' }> {
   const folder = changeFolder(changesDir, key)
-  const log = folder === undefined ? undefined : readOptional(`${folder}/timing.jsonl`)
-  const breakdown = log === undefined ? undefined : timingBreakdown(readTimingLog(log), costOf)
+  const log =
+    folder === undefined ? undefined : readOptional(`${folder}/timing.jsonl`)
+  const breakdown =
+    log === undefined ? undefined : timingBreakdown(readTimingLog(log), costOf)
   return breakdown ? { kind: 'timing', breakdown } : { kind: 'no-log' }
 }

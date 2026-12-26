@@ -8,7 +8,11 @@ import { indent, slot } from './layout'
  * box that keeps its width, that stands right after the text, 4px on: after its last letter when it is
  * short, and after its ellipsis when it is too long.
  */
-export function prefixedText(prefix: string | undefined, text: OrcaNode, tail?: OrcaNode): OrcaNode {
+export function prefixedText(
+  prefix: string | undefined,
+  text: OrcaNode,
+  tail?: OrcaNode
+): OrcaNode {
   const rest = tail ? (
     <Box grow width={0} direction="row" align="center" gap="xs">
       {[<Box minWidth={0}>{text}</Box>, tail]}
@@ -56,7 +60,15 @@ export type PageTitle = { line: OrcaNode; under: OrcaNode }
  *
  * Key: `<id>-badge` for the badge's box.
  */
-export function badgedTitle({ id, text, badge }: { id: string; text: string; badge: string }): OrcaNode {
+export function badgedTitle({
+  id,
+  text,
+  badge,
+}: {
+  id: string
+  text: string
+  badge: string
+}): OrcaNode {
   return (
     <Box grow width={0} direction="row" align="center" gap="sm">
       <Box minWidth={0}>
@@ -95,7 +107,8 @@ export function underTitle({
   description: string
 }): OrcaNode {
   if (subtitle === '' && description === '') return null
-  const facts = description === '' ? '' : ` · ${description}`.replaceAll(' · ', '\u00a0· ')
+  const facts =
+    description === '' ? '' : ` · ${description}`.replaceAll(' · ', '\u00a0· ')
   return (
     <Box key={`${id}-under`} direction="row" gap="none">
       {inset === 0 ? null : indent(inset)}

@@ -5,7 +5,10 @@ import { assert, test } from 'orca/testing'
 import { findClaude, findOrca, programRunner } from './programs'
 
 /** Runs `use` in a new temporary folder that holds `programs`, each a shell script, and removes it after. */
-async function withPrograms(programs: Record<string, string>, use: (root: string) => Promise<void>): Promise<void> {
+async function withPrograms(
+  programs: Record<string, string>,
+  use: (root: string) => Promise<void>
+): Promise<void> {
   const root = await mkdtemp(`${tmpdir()}/installer-`)
   try {
     for (const [path, script] of Object.entries(programs)) {
@@ -24,7 +27,10 @@ const path = (...folders: string[]) => ({ PATH: folders.join(delimiter) })
 
 test('finds claude in the first folder of PATH that has it', async () => {
   await withPrograms({ 'b/claude': '', 'c/claude': '' }, async (root) => {
-    assert.equal(findClaude(path(`${root}/a`, '', `${root}/b`, `${root}/c`), 'darwin'), `${root}/b/claude`)
+    assert.equal(
+      findClaude(path(`${root}/a`, '', `${root}/b`, `${root}/c`), 'darwin'),
+      `${root}/b/claude`
+    )
   })
 })
 
@@ -37,13 +43,23 @@ test('follows a link to claude, as its installer makes one', async () => {
 
 test("passes over what can't be run in claude's place, and folders that can't be read", async () => {
   await withPrograms(
-    { 'folder/claude/file': '', 'plain/claude': '', 'locked/claude': '', 'good/claude': '' },
+    {
+      'folder/claude/file': '',
+      'plain/claude': '',
+      'locked/claude': '',
+      'good/claude': '',
+    },
     async (root) => {
       await chmod(`${root}/plain/claude`, 0o644)
       await chmod(`${root}/locked`, 0o000)
       try {
-        const folders = ['folder', 'plain', 'locked', 'good'].map((name) => `${root}/${name}`)
-        assert.equal(findClaude(path(...folders), 'darwin'), `${root}/good/claude`)
+        const folders = ['folder', 'plain', 'locked', 'good'].map(
+          (name) => `${root}/${name}`
+        )
+        assert.equal(
+          findClaude(path(...folders), 'darwin'),
+          `${root}/good/claude`
+        )
         assert.equal(findClaude(path(...folders.slice(0, 3)), 'darwin'), null)
       } finally {
         await chmod(`${root}/locked`, 0o755)
@@ -61,14 +77,20 @@ test('finds no claude without one, or without a PATH', async () => {
 
 test('looks for claude.exe on Windows', async () => {
   await withPrograms({ 'a/claude': '', 'b/claude.exe': '' }, async (root) => {
-    assert.equal(findClaude(path(`${root}/a`, `${root}/b`), 'win32'), `${root}/b/claude.exe`)
+    assert.equal(
+      findClaude(path(`${root}/a`, `${root}/b`), 'win32'),
+      `${root}/b/claude.exe`
+    )
   })
 })
 
 test("takes the running app's own orca before one on PATH", async () => {
   await withPrograms({ 'app/bin/orca': '', 'bin/orca': '' }, async (root) => {
     const env = path(`${root}/bin`)
-    assert.equal(findOrca({ ...env, ORCA_APP_RESOURCES_PATH: `${root}/app` }, 'darwin'), `${root}/app/bin/orca`)
+    assert.equal(
+      findOrca({ ...env, ORCA_APP_RESOURCES_PATH: `${root}/app` }, 'darwin'),
+      `${root}/app/bin/orca`
+    )
     assert.equal(
       findOrca({ ...env, ORCA_APP_RESOURCES_PATH: `${root}/gone` }, 'darwin'),
       `${root}/bin/orca`,
@@ -80,30 +102,55 @@ test("takes the running app's own orca before one on PATH", async () => {
 })
 
 test("takes orca-ide on Linux, and never the screen reader's orca", async () => {
-  await withPrograms({ 'app/bin/orca-ide': '', 'ide/orca-ide': '', 'gnome/orca': '' }, async (root) => {
-    const env = path(`${root}/gnome`, `${root}/ide`)
-    assert.equal(findOrca({ ...env, ORCA_APP_RESOURCES_PATH: `${root}/app` }, 'linux'), `${root}/app/bin/orca-ide`)
-    assert.equal(findOrca(env, 'linux'), `${root}/ide/orca-ide`, 'no app named')
-    assert.equal(findOrca(path(`${root}/gnome`), 'linux'), null, 'the screen reader alone')
-  })
+  await withPrograms(
+    { 'app/bin/orca-ide': '', 'ide/orca-ide': '', 'gnome/orca': '' },
+    async (root) => {
+      const env = path(`${root}/gnome`, `${root}/ide`)
+      assert.equal(
+        findOrca({ ...env, ORCA_APP_RESOURCES_PATH: `${root}/app` }, 'linux'),
+        `${root}/app/bin/orca-ide`
+      )
+      assert.equal(
+        findOrca(env, 'linux'),
+        `${root}/ide/orca-ide`,
+        'no app named'
+      )
+      assert.equal(
+        findOrca(path(`${root}/gnome`), 'linux'),
+        null,
+        'the screen reader alone'
+      )
+    }
+  )
 })
 
 test('runs a program with its arguments as they are, in its folder and environment', async () => {
   const script = 'printf "%s|" "$@" "$NAME"; pwd; echo "a warning" >&2; exit 3'
   await withPrograms({ show: script, 'work/file': '' }, async (root) => {
     const run = programRunner({ NAME: 'from the environment' })
-    const ended = await run(`${root}/show`, ['two words', '$(id)'], { cwd: `${root}/work`, timeoutMs: 5000 })
+    const ended = await run(`${root}/show`, ['two words', '$(id)'], {
+      cwd: `${root}/work`,
+      timeoutMs: 5000,
+    })
     assert.equal(ended.code, 3)
-    assert.match(ended.stdout, /^two words\|\$\(id\)\|from the environment\|.*\/work\n$/)
+    assert.match(
+      ended.stdout,
+      /^two words\|\$\(id\)\|from the environment\|.*\/work\n$/
+    )
     assert.deepEqual([ended.stderr, ended.timedOut], ['a warning\n', false])
   })
 })
 
 test('gives a program that asks a question nothing to read, and ends with 0 for one that succeeds', async () => {
-  await withPrograms({ ask: 'read answer; echo "got [$answer]"' }, async (root) => {
-    const ended = await programRunner({})(`${root}/ask`, [], { timeoutMs: 5000 })
-    assert.deepEqual([ended.code, ended.stdout], [0, 'got []\n'])
-  })
+  await withPrograms(
+    { ask: 'read answer; echo "got [$answer]"' },
+    async (root) => {
+      const ended = await programRunner({})(`${root}/ask`, [], {
+        timeoutMs: 5000,
+      })
+      assert.deepEqual([ended.code, ended.stdout], [0, 'got []\n'])
+    }
+  )
 })
 
 test("says why a program couldn't start, and stops one that takes too long", async () => {

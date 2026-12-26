@@ -1,5 +1,10 @@
 import { atom, plugin, read, set } from 'orca'
-import type { AgentState, ChatStatus, ChatsAnswer, ForWorkspace } from '../../shared/openspec'
+import type {
+  AgentState,
+  ChatStatus,
+  ChatsAnswer,
+  ForWorkspace,
+} from '../../shared/openspec'
 import { chatStatuses } from '../../shared/openspec'
 import { footerChoice, isChatOpen } from './choices'
 import { sampleChats } from './samples'
@@ -28,7 +33,10 @@ export type ChatReadsContext = {
   isVisible: () => boolean
   isForAnotherWorktree: (answer: ForWorkspace) => boolean
 }
-let context: ChatReadsContext = { isVisible: () => false, isForAnotherWorktree: () => false }
+let context: ChatReadsContext = {
+  isVisible: () => false,
+  isForAnotherWorktree: () => false,
+}
 
 /**
  * The number of the newest read, whose answer alone lands; whether it still runs; and whether another is due: one
@@ -108,14 +116,16 @@ export async function readChats(): Promise<void> {
     } catch (error) {
       if (number !== newestRead) return
       const reason = reasonOf(error)
-      if (read(chatsData).error !== reason) set(chatsData, { ...read(chatsData), error: reason })
+      if (read(chatsData).error !== reason)
+        set(chatsData, { ...read(chatsData), error: reason })
     }
   } while (due && context.isVisible())
   reading = false
 }
 
 /** What an error says. */
-const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const reasonOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error)
 
 /**
  * Has Orca show the open chat whose terminal is `terminalId`. Where it can't, as for one closed since the last read,
@@ -138,11 +148,20 @@ export async function goToChat(terminalId: string): Promise<void> {
  * have looked before the state changed, for a chat the footer doesn't list, and before the first answer. Where the
  * worker found nowhere to read from, it is none: no chat shows there.
  */
-export function isChatNews({ sessionId, state }: { sessionId?: string; state: AgentState }): boolean {
+export function isChatNews({
+  sessionId,
+  state,
+}: {
+  sessionId?: string
+  state: AgentState
+}): boolean {
   const { answer } = read(chatsData)
   if (reading || answer === null) return true
   if (answer.kind !== 'chats') return false
-  return answer.open.find((chat) => chat.id === sessionId)?.status !== chatStatuses[state]
+  return (
+    answer.open.find((chat) => chat.id === sessionId)?.status
+    !== chatStatuses[state]
+  )
 }
 
 /**
@@ -150,12 +169,15 @@ export function isChatNews({ sessionId, state }: { sessionId?: string; state: Ag
  * message, '' once a read works. While the sample changes show (`sampleShown`), the sample chats. Null when there
  * is nothing to show: before the first read, with nowhere to read from, and without a chat to list.
  */
-export function shownChats(sampleShown: boolean): { chats?: Chats; error: string } | null {
+export function shownChats(
+  sampleShown: boolean
+): { chats?: Chats; error: string } | null {
   if (sampleShown) return { chats: sampleChats, error: '' }
   const { answer, error } = read(chatsData)
   if (answer === null) return error === '' ? null : { error }
   if (answer.kind !== 'chats') return null
-  if (answer.openCount === 0 && answer.earlierCount === 0 && error === '') return null
+  if (answer.openCount === 0 && answer.earlierCount === 0 && error === '')
+    return null
   return { chats: answer, error }
 }
 
@@ -164,8 +186,13 @@ export function shownChats(sampleShown: boolean): { chats?: Chats; error: string
  * the one it logged on last, the first of its `changes`. Of several chats on the change, it is the one that needs the
  * person, else one that works, else an idle one: the order in which the answer lists them.
  */
-export function statusOn(key: string, sampleShown: boolean): ChatStatus | undefined {
-  return shownChats(sampleShown)?.chats?.open.find(({ changes }) => changes[0] === key)?.status
+export function statusOn(
+  key: string,
+  sampleShown: boolean
+): ChatStatus | undefined {
+  return shownChats(sampleShown)?.chats?.open.find(
+    ({ changes }) => changes[0] === key
+  )?.status
 }
 
 /**
@@ -193,9 +220,14 @@ export function footerContent(
   if (!shown.chats) return { titles: [], changes: [], lines: 0 }
   const { open, openCount, earlier, earlierCount } = shown.chats
   const choice = allOpen ? { open: true, earlier: true } : read(footerChoice)
-  const branches: { chats: (Chats['open'] | Chats['earlier'])[number][]; count: number }[] = [
+  const branches: {
+    chats: (Chats['open'] | Chats['earlier'])[number][]
+    count: number
+  }[] = [
     ...(choice.open ? [{ chats: open, count: openCount }] : []),
-    ...(choice.open && choice.earlier ? [{ chats: earlier, count: earlierCount }] : []),
+    ...(choice.open && choice.earlier
+      ? [{ chats: earlier, count: earlierCount }]
+      : []),
   ]
   const listed = branches.flatMap(({ chats }) => chats)
   const opened = listed.filter(({ id }) => allOpen || isChatOpen(id))

@@ -22,20 +22,28 @@ const breakdown = (ms: number): TimingBreakdown => ({
   anyPriced: false,
   phases: [],
 })
-const timing = (ms: number): TimingAnswer => ({ kind: 'timing', breakdown: breakdown(ms) })
+const timing = (ms: number): TimingAnswer => ({
+  kind: 'timing',
+  breakdown: breakdown(ms),
+})
 
 /** The busy time of the answer that landed for `key`, or the answer's kind, and the read's error. */
 const landed = (key: string) => {
   const data = read(timingData)[key]
   const answer = data?.answer
-  return [answer?.kind === 'timing' ? answer.breakdown.ms : answer?.kind, data?.error]
+  return [
+    answer?.kind === 'timing' ? answer.breakdown.ms : answer?.kind,
+    data?.error,
+  ]
 }
 
 /**
  * Mounts the panel on the worktree's changes, none of them, answering `openspec.timing` with
  * `answer`, and records the keys asked for.
  */
-async function mountTiming(answer: (input: { key: string }) => TimingAnswer | Promise<TimingAnswer>) {
+async function mountTiming(
+  answer: (input: { key: string }) => TimingAnswer | Promise<TimingAnswer>
+) {
   const asked: string[] = []
   const host = mockHost({
     requests: {
@@ -47,7 +55,10 @@ async function mountTiming(answer: (input: { key: string }) => TimingAnswer | Pr
       },
     },
   })
-  const view = await mountPanel({ host, persisted: { plugin: { dataSource: 'worktree' } } })
+  const view = await mountPanel({
+    host,
+    persisted: { plugin: { dataSource: 'worktree' } },
+  })
   set(timingData, {})
   return { view, asked }
 }
