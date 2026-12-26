@@ -91,7 +91,8 @@ export function badgedTitle({
  * right edge: one paragraph of muted 12px text that wraps, with `subtitle`, a sentence on what the title
  * names, and right after it, after a dot, `description`, facts about it. Either can be '' and then doesn't show,
  * nor does the dot; with neither this is null. After a subtitle, the spaces before the dots don't break, so a dot
- * ends a line rather than starts one.
+ * ends a line rather than starts one. With `bright`, `subtitle` is in full color, so it stands out from the facts
+ * after it, which stay muted.
  *
  * Keys: `<id>-under` for the row and `<id>-description` for the paragraph's box.
  */
@@ -100,11 +101,13 @@ export function underTitle({
   inset = 0,
   subtitle = '',
   description,
+  bright = false,
 }: {
   id: string
   inset?: number
   subtitle?: string
   description: string
+  bright?: boolean
 }): OrcaNode {
   if (subtitle === '' && description === '') return null
   const facts =
@@ -113,9 +116,20 @@ export function underTitle({
     <Box key={`${id}-under`} direction="row" gap="none">
       {inset === 0 ? null : indent(inset)}
       <Box key={`${id}-description`} grow width={0}>
-        <Text size="xs" muted>
-          {subtitle === '' ? description : `${subtitle}${facts}`}
-        </Text>
+        {bright && subtitle !== '' ? (
+          <Text size="xs">
+            {subtitle}
+            {facts === '' ? null : (
+              <Text size="xs" muted>
+                {facts}
+              </Text>
+            )}
+          </Text>
+        ) : (
+          <Text size="xs" muted>
+            {subtitle === '' ? description : `${subtitle}${facts}`}
+          </Text>
+        )}
       </Box>
       {indent(slot / 2)}
     </Box>

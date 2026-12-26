@@ -293,10 +293,10 @@ function wrappedText({
 }
 
 /**
- * How much higher what is under a row starts with `children.snug`: half of the 4px that a row, as tall as an `xs`
- * icon button, leaves under its 12px text, whose line is 16px tall. So 2px stay between the two.
+ * How much higher what is under a row starts with `children.snug`: all of the 4px that a row, as tall as an `xs`
+ * icon button, leaves under its 12px text, whose line is 16px tall. So nothing stays between the two.
  */
-const snugRise = (slot - 16) / 4
+const snugRise = (slot - 16) / 2
 
 /**
  * One row of a tree and, while it is open, what shows under it. A node is a branch, which starts
@@ -334,8 +334,8 @@ const snugRise = (slot - 16) / 4
  * the box under the row, before whatever comes next. The divider is the last of the rows beside the
  * guide, so the guide runs down to it and meets its left end: a corner, the divider running from the
  * guide to the right edge. Without it, as for the last row of a parent that ends with its own divider,
- * so two never stand together, the rows end with the last of them. With `children.snug`, all of it starts 2px
- * higher, 2px under the text of the branch's row, for a first row that goes on from that text and has no
+ * so two never stand together, the rows end with the last of them. With `children.snug`, all of it starts 4px
+ * higher, right under the line of the branch's text, for a first row that goes on from that text and has no
  * padding, such as a change's goal; a branch whose label wraps has no such room. `children.rows` is called only while
  * the branch is open. With `children.empty`, or while an open branch's `children.rows` returns none, the
  * branch draws its row alone, its chevron disabled and pointing right, open or not. With `children.empty` false,
@@ -455,8 +455,8 @@ export function treeNode({
     body,
     ...end,
   ]
-  // With `snug`, what is under the row starts over part of the room that the row leaves under its text. Orca's Box
-  // takes no negative margin, so the row is in a box that is shorter by that part (see `snugRise`). The box is there
+  // With `snug`, what is under the row starts over the room that the row leaves under its text. Orca's Box
+  // takes no negative margin, so the row is in a box that is shorter by that room (see `snugRise`). The box is there
   // while the branch is closed too, at the row's own height: with other boxes around it, the chevron's button would
   // be a new element at each press, and lose the keyboard's focus.
   const row = children?.snug ? (

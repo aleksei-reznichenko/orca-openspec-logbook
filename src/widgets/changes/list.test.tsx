@@ -934,7 +934,7 @@ test("starts a change's details with its goal, whole and muted, where its name s
     row('changes-about-add-data-worker-under')?.children
   ).at(-1)?.props
   assert.deepEqual([endSpace?.width, endSpace?.shrink], [12, false])
-  // The row over it is 22px high, not the 24px of its button, so the goal starts 2px under the name's 16px line.
+  // The row over it is 20px high, not the 24px of its button, so the goal starts right under the name's 16px line.
   const nameRow = (key: string) => {
     const box = row(`changes-row-${key}`)
     const [inner, ...others] = boxes(box?.children)
@@ -946,7 +946,7 @@ test("starts a change's details with its goal, whole and muted, where its name s
       others.length,
     ]
   }
-  assert.deepEqual(nameRow('add-data-worker'), [22, false, 'center', false, 0])
+  assert.deepEqual(nameRow('add-data-worker'), [20, false, 'center', false, 0])
   assert.equal(
     row('changes-row-no-goal')?.props?.height,
     undefined,

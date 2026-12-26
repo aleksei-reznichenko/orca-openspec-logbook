@@ -28,7 +28,7 @@ const loadAfresh = () => readShown({ fresh: true })
 /**
  * The panel's header, the top row of every layout: the line of `title`, the title of what shows, in the room the
  * buttons leave, and at its end the buttons that refresh what shows, and that show the About page and leave it;
- * then, right under both, what the title has under its line, which ends under the middle of the last button (see
+ * then, 4px under both, what the title has under its line, which ends under the middle of the last button (see
  * `underTitle`). On the
  * About page, two developer tools come before those buttons while `pnpm run dev` runs
  * (see `devTools`): the switch to the component gallery, and the one between the sample changes and the
@@ -146,7 +146,7 @@ export function header(title: PageTitle | null): OrcaNode {
     </Row>
   )
   return (
-    <Box key="header" direction="column" gap="none">
+    <Box key="header" direction="column" gap="xs">
       {line}
       {title?.under ?? null}
     </Box>

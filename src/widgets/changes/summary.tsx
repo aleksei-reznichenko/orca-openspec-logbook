@@ -6,18 +6,21 @@ import { mutedLine, underTitle } from '../../shared/ui'
 /**
  * A change's goal and, after a dot, `facts` about it, as one muted paragraph, `inset` in: what comes under its name in
  * the header of its page and in a list alike, as "Read changes in the worker · created Dec 14", or "Created Dec 14"
- * without a goal. Null with neither. Its keys start with `id` (see `underTitle`).
+ * without a goal. With `bright`, as on its page, the goal is in full color. Null with neither. Its keys start with
+ * `id` (see `underTitle`).
  */
 export function goalAndFacts({
   id,
   change,
   inset,
   facts,
+  bright = false,
 }: {
   id: string
   change: Change
   inset: number
   facts: readonly (string | undefined)[]
+  bright?: boolean
 }): OrcaNode {
   const { goal } = change
   return underTitle({
@@ -25,6 +28,7 @@ export function goalAndFacts({
     inset,
     subtitle: goal,
     description: factsLine(facts, { start: goal === undefined }),
+    bright,
   })
 }
 

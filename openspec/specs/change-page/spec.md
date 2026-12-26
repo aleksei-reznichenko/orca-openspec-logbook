@@ -73,12 +73,12 @@ The title row's back button SHALL be a 24px "×" icon button whose tooltip reads
 - **AND** its accessible name reads "Back to Changes"
 
 ### Requirement: Goal under a change's name
-A change's page SHALL show the change's goal in the header, under its name and badge, muted and in smaller text than the name, and its facts right after the goal in the same paragraph, apart by " · ". The goal SHALL show in full, going on to further lines where it doesn't fit on one. A change without a goal SHALL show its facts right under its name.
+A change's page SHALL show the change's goal in the header, under its name and badge, in full color and in smaller text than the name, and its facts, muted, right after the goal in the same paragraph, apart by " · ". The goal SHALL show in full, going on to further lines where it doesn't fit on one. A change without a goal SHALL show its facts right under its name.
 
 #### Scenario: A change with a goal
 - **GIVEN** the active change "add-data-worker", whose goal is "Read changes in the worker"
 - **WHEN** its page shows
-- **THEN** the header shows its name and an "Active" badge, under them "Read changes in the worker", muted, and on the same line " · " and its facts
+- **THEN** the header shows its name and an "Active" badge, under them "Read changes in the worker", in full color, and on the same line " · " and its facts, muted
 
 #### Scenario: An archived change
 - **GIVEN** an archived change with a goal

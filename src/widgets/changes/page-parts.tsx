@@ -50,8 +50,8 @@ function synced(archived: boolean): string | undefined {
  * "Active" or "Archived" (see `badgedTitle`). An archived change's name comes without its date, which the
  * dashboard under the header shows.
  *
- * Under that line, from where the name starts to the panel's right edge, comes the change's goal, whole, when it
- * has one, and right after it, in the same muted paragraph, facts about the change that its dashboard doesn't
+ * Under that line, from where the name starts to the panel's right edge, comes the change's goal, whole and in full
+ * color, when it has one, and right after it, in the same paragraph, muted, facts about the change that its dashboard doesn't
  * show (see `changeFacts`), ending with when its list, the active changes or the archive, was last synced (see
  * `syncedAt`), or, for the sample changes, when they were loaded (see `samplesLoadedAt`); neither while the
  * change isn't listed (see `underTitle`).
@@ -114,6 +114,7 @@ export function changePageTitle({
         change,
         inset: slot,
         facts: [...changeFacts(change), synced(archived)],
+        bright: true,
       })
     : null
   return { line, under }
