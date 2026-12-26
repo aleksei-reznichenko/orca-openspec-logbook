@@ -56,11 +56,11 @@ export function installer(machine: Machine): (what: Installable, folder: string)
       if (commands.length === 0) return { kind: 'failed', message: "This copy wasn't installed from its Git URL." }
     }
     for (const { program, args } of commands) {
-      const find = program === 'claude' ? findClaude : findOrca
-      const file = find(machine.env, machine.platform)
+      const isClaude = program === 'claude'
+      const file = (isClaude ? findClaude : findOrca)(machine.env, machine.platform)
       if (file === null) return { kind: 'failed', message: `${program} wasn't found on this machine.` }
       const ended = await machine.run(file, args, { cwd: folder, timeoutMs: Math.max(1, deadline - Date.now()) })
-      if (program === 'orca' && ended.code === NEEDS_APPROVAL) return { kind: 'needs-approval' }
+      if (!isClaude && ended.code === NEEDS_APPROVAL) return { kind: 'needs-approval' }
       if (ended.code !== 0) return { kind: 'failed', message: reasonOf(ended) }
     }
     return { kind: 'done' }

@@ -110,6 +110,19 @@ test('tells where an installed copy comes from, and updates only one from its Gi
   })
 })
 
+test("asks Orca by the name its command has on Linux, where orca is GNOME's screen reader", async () => {
+  const answer = () => orcaList({ kind: 'git' })
+  await onMachine({ programs: ['orca', 'orca-ide'], answer }, async (machine, runs) => {
+    const { origin, commands } = await readPlugin({ ...machine, platform: 'linux' })
+    assert.deepEqual([origin, lines(commands)], ['git', ['orca-ide plugin update arigalil.openspec-logbook']])
+    assert.deepEqual(runs, [{ program: 'orca-ide', args: ['plugin', 'list', '--json'], cwd: undefined }])
+  })
+  await onMachine({ programs: ['orca'], answer }, async (machine, runs) => {
+    assert.deepEqual(await readPlugin({ ...machine, platform: 'linux' }), { origin: 'unknown', commands: [] })
+    assert.deepEqual(runs, [], 'the screen reader is never started')
+  })
+})
+
 test('takes a copy that runs from any other folder for a development copy, without asking Orca', async () => {
   for (const root of ['/repo/', '/repo/.orca/dev/', '/repo/plugins/openspec-logbook/']) {
     await onMachine({ root }, async (machine, runs) => {
