@@ -1,6 +1,13 @@
 export { deferred, drawn, withHeartbeats } from './async'
 export type { Beat, DocumentsWorktree, Found } from './documents'
-export { hideDocuments, isMuted, mountDocuments, showDocument, withDocuments, words } from './documents'
+export {
+  hideDocuments,
+  isMuted,
+  mountDocuments,
+  showDocument,
+  withDocuments,
+  words,
+} from './documents'
 export {
   agentEvent,
   archived,

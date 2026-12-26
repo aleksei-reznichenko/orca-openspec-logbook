@@ -38,8 +38,17 @@ export type ChangeMemory = {
  * view saved before the strip had two levels reads as it shows now: `time` as `spent`, and an
  * artifact's id, such as `design`, as `artifacts` with that artifact, unless one is stored already.
  */
-export function changeView({ view, artifact }: ChangeMemory): Pick<ChangeMemory, 'view' | 'artifact'> {
-  if (view === undefined || view === 'tasks' || view === 'artifacts' || view === 'spent') return { view, artifact }
+export function changeView({
+  view,
+  artifact,
+}: ChangeMemory): Pick<ChangeMemory, 'view' | 'artifact'> {
+  if (
+    view === undefined
+    || view === 'tasks'
+    || view === 'artifacts'
+    || view === 'spent'
+  )
+    return { view, artifact }
   if (view === 'time') return { view: 'spent', artifact }
   return { view: 'artifacts', artifact: artifact ?? view }
 }
@@ -70,17 +79,26 @@ export type RowAmount = 'time' | 'cost' | 'none'
  * choice for the whole panel, every list, page and set of changes, kept across panel runs and Orca restarts.
  * Null until the button is first pressed (see `rowAmount`).
  */
-export const rowAmountChoice = atom<RowAmount | null>('rowAmount', null, { persist: 'plugin', version: 1 })
+export const rowAmountChoice = atom<RowAmount | null>('rowAmount', null, {
+  persist: 'plugin',
+  version: 1,
+})
 
 /**
  * Whether the lists' rows show their changes' tasks, chosen with a list's Tasks cell's info button: one choice for
  * the whole panel, every list and set of changes, kept across panel runs and Orca restarts. They do until the button
  * is first pressed. A list with nothing to show in their place shows them whatever it says (see `rowEnd`).
  */
-export const rowTasksChoice = atom<boolean>('rowTasks', true, { persist: 'plugin', version: 1 })
+export const rowTasksChoice = atom<boolean>('rowTasks', true, {
+  persist: 'plugin',
+  version: 1,
+})
 
 /** What the panel remembers: each scope's memory, and the scopes from the one written last on. */
-export type PanelMemory = { scopes: Readonly<Record<string, ScopeMemory>>; recent: readonly string[] }
+export type PanelMemory = {
+  scopes: Readonly<Record<string, ScopeMemory>>
+  recent: readonly string[]
+}
 
 /** The most scopes the panel remembers: a scope written after that many others is forgotten. */
 export const rememberedScopes = 20
@@ -89,7 +107,11 @@ export const rememberedScopes = 20
  * The person's choices about the changes, kept across panel runs and Orca restarts. Orca unloads a
  * hidden panel, so without it every change would show as it starts again each time the panel shows.
  */
-export const panelMemory = atom<PanelMemory>('memory', { scopes: {}, recent: [] }, { persist: 'plugin', version: 1 })
+export const panelMemory = atom<PanelMemory>(
+  'memory',
+  { scopes: {}, recent: [] },
+  { persist: 'plugin', version: 1 }
+)
 
 /**
  * The worktree focused in Orca, as its last context named it: Orca's id for it, when the context
@@ -108,7 +130,9 @@ export const shownScope = derived((): string => {
   if (read(dataSource) === 'sample') return 'sample'
   const focused = read(focusedWorktree)
   if (!focused) return ''
-  return focused.id ? `worktree:${focused.id}` : `worktree-branch:${focused.branch}`
+  return focused.id
+    ? `worktree:${focused.id}`
+    : `worktree-branch:${focused.branch}`
 })
 
 const emptyScope: ScopeMemory = { changes: {} }
@@ -156,10 +180,17 @@ function writeScope(update: (memory: ScopeMemory) => ScopeMemory): void {
   const scope = read(shownScope)
   if (scope === '') return
   const { scopes, recent } = read(panelMemory)
-  const kept = [scope, ...recent.filter((item) => item !== scope)].slice(0, rememberedScopes)
+  const kept = [scope, ...recent.filter((item) => item !== scope)].slice(
+    0,
+    rememberedScopes
+  )
   set(panelMemory, {
     scopes: {
-      ...Object.fromEntries(kept.filter((item) => item !== scope && scopes[item]).map((item) => [item, scopes[item]])),
+      ...Object.fromEntries(
+        kept
+          .filter((item) => item !== scope && scopes[item])
+          .map((item) => [item, scopes[item]])
+      ),
       [scope]: update(scopes[scope] ?? emptyScope),
     },
     recent: kept,
@@ -171,7 +202,9 @@ function writeScope(update: (memory: ScopeMemory) => ScopeMemory): void {
  * `changeKey`), among the changes that show. A change left with no choice is forgotten. Call it from a
  * press, not while rendering.
  */
-export function rememberChanges(updates: Readonly<Record<string, (memory: ChangeMemory) => ChangeMemory>>): void {
+export function rememberChanges(
+  updates: Readonly<Record<string, (memory: ChangeMemory) => ChangeMemory>>
+): void {
   writeScope((memory) => {
     const changes = { ...memory.changes }
     for (const [key, update] of Object.entries(updates)) {
@@ -184,7 +217,10 @@ export function rememberChanges(updates: Readonly<Record<string, (memory: Change
 }
 
 /** Remembers the choices `update` makes of the change keyed `key`, as `rememberChanges` does. */
-export function rememberChange(key: string, update: (memory: ChangeMemory) => ChangeMemory): void {
+export function rememberChange(
+  key: string,
+  update: (memory: ChangeMemory) => ChangeMemory
+): void {
   rememberChanges({ [key]: update })
 }
 
@@ -194,7 +230,13 @@ export function rememberChange(key: string, update: (memory: ChangeMemory) => Ch
  * change whose page shows, so its page shows them again if the change comes back. Writes only when it
  * forgets something, as each read calls it.
  */
-export function forgetGone({ found, archived }: { found: readonly string[]; archived: boolean }): void {
+export function forgetGone({
+  found,
+  archived,
+}: {
+  found: readonly string[]
+  archived: boolean
+}): void {
   const kept = new Set([...found, read(shownPage)])
   const gone = Object.keys(read(shownMemory).changes).filter(
     (key) => readChangeKey(key).archived === archived && !kept.has(key)
@@ -202,7 +244,9 @@ export function forgetGone({ found, archived }: { found: readonly string[]; arch
   if (gone.length === 0) return
   writeScope((memory) => ({
     ...memory,
-    changes: Object.fromEntries(Object.entries(memory.changes).filter(([key]) => !gone.includes(key))),
+    changes: Object.fromEntries(
+      Object.entries(memory.changes).filter(([key]) => !gone.includes(key))
+    ),
   }))
 }
 
@@ -226,12 +270,16 @@ const pageBeforeScope = atom('')
  * each set of changes shows its own page again when it shows again. '' while the Changes view shows.
  */
 export const shownPage = derived((): string =>
-  read(shownScope) === '' ? read(pageBeforeScope) : (read(shownMemory).page ?? '')
+  read(shownScope) === ''
+    ? read(pageBeforeScope)
+    : (read(shownMemory).page ?? '')
 )
 
 /** Remembers `key` as the page left open in the shown scope; '' for none. */
 function writePage(key: string): void {
-  writeScope(({ page: _, ...memory }) => (key === '' ? memory : { ...memory, page: key }))
+  writeScope(({ page: _, ...memory }) =>
+    key === '' ? memory : { ...memory, page: key }
+  )
 }
 
 /**
@@ -257,7 +305,11 @@ export function movePage(from: string, to: string): void {
   }
   writeScope((memory) => {
     const { [from]: choices, ...changes } = memory.changes
-    return { ...memory, changes: choices ? { ...changes, [to]: choices } : changes, page: to }
+    return {
+      ...memory,
+      changes: choices ? { ...changes, [to]: choices } : changes,
+      page: to,
+    }
   })
 }
 

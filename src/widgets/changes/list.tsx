@@ -1,5 +1,15 @@
 import type { IconName, OrcaNode } from 'orca'
-import { Box, Button, Callout, EmptyState, IconButton, read, Separator, Spinner, Text } from 'orca'
+import {
+  Box,
+  Button,
+  Callout,
+  EmptyState,
+  IconButton,
+  read,
+  Separator,
+  Spinner,
+  Text,
+} from 'orca'
 import type { ListState, RowAmount } from '../../entities/change'
 import {
   archiveMonth,
@@ -76,7 +86,14 @@ function monthDivider(key: string, run: MonthRun): OrcaNode {
   const cost = costTotal(run.changes)
   const time = `${spent === '–' ? '' : ` · ${spent}`}${cost === undefined ? '' : ` · ${cost}`}`
   return (
-    <Box key={key} direction="row" align="center" gap="sm" height={rowHeight} shrink={false}>
+    <Box
+      key={key}
+      direction="row"
+      align="center"
+      gap="sm"
+      height={rowHeight}
+      shrink={false}
+    >
       <Box grow width={0}>
         <Separator />
       </Box>
@@ -94,9 +111,15 @@ function monthDivider(key: string, run: MonthRun): OrcaNode {
  * Whether a change shows its details: as the person last left them, otherwise only while it is the
  * current change, so the list opens on the work to do next and follows it across reloads.
  */
-function showsDetails(choices: Readonly<Record<string, boolean>>, changes: readonly Change[], change: Change): boolean {
+function showsDetails(
+  choices: Readonly<Record<string, boolean>>,
+  changes: readonly Change[],
+  change: Change
+): boolean {
   const key = changeKey(change)
-  return Object.hasOwn(choices, key) ? choices[key] : change === currentChange(changes)
+  return Object.hasOwn(choices, key)
+    ? choices[key]
+    : change === currentChange(changes)
 }
 
 /**
@@ -104,7 +127,8 @@ function showsDetails(choices: Readonly<Record<string, boolean>>, changes: reado
  * while the largest is nothing.
  */
 function shareOfLargest(change: Change, amount: 'time' | 'cost'): number {
-  const largest = read(largestAmounts)[change.archived ? 'archive' : 'active'][amount] ?? 0
+  const largest =
+    read(largestAmounts)[change.archived ? 'archive' : 'active'][amount] ?? 0
   const own = (amount === 'time' ? change.busyMs : change.cost) ?? 0
   return largest > 0 ? own / largest : 0
 }
@@ -131,11 +155,19 @@ function amountStatus({
   const count = total === 0 ? undefined : countWords(checked, total)
   const text = rowAmountText(amount, [change])
   if (amount === 'none' || text === undefined) {
-    return count === undefined ? null : shareBadge({ key: `${id}-count-${key}`, text: count })
+    return count === undefined
+      ? null
+      : shareBadge({ key: `${id}-count-${key}`, text: count })
   }
   const share = shareOfLargest(change, amount)
   return (
-    <Box key={`${id}-time-${key}`} direction="row" align="center" gap="xs" shrink={false}>
+    <Box
+      key={`${id}-time-${key}`}
+      direction="row"
+      align="center"
+      gap="xs"
+      shrink={false}
+    >
       {count === undefined ? null : (
         <Text size="xs" muted>
           {`${count} ·`}
@@ -177,10 +209,20 @@ export function changeStatus({
   const count =
     change.totalTasks === 0
       ? null
-      : countBadge({ key: `${id}-count-${key}`, checked: change.completedTasks, total: change.totalTasks })
+      : countBadge({
+          key: `${id}-count-${key}`,
+          checked: change.completedTasks,
+          total: change.totalTasks,
+        })
   if (time === undefined) return count
   return (
-    <Box key={`${id}-time-${key}`} direction="row" align="center" gap="xs" shrink={false}>
+    <Box
+      key={`${id}-time-${key}`}
+      direction="row"
+      align="center"
+      gap="xs"
+      shrink={false}
+    >
       <Text size="xs" muted>
         {count === null ? time : `${time} ·`}
       </Text>
@@ -190,9 +232,14 @@ export function changeStatus({
 }
 
 /** An open chat's mark, and the one that takes its place at every other beat, if any, by how it is doing. */
-const chatMarks: Readonly<Record<ChatStatus, { mark: LeafMark; offBeat?: LeafMark }>> = {
+const chatMarks: Readonly<
+  Record<ChatStatus, { mark: LeafMark; offBeat?: LeafMark }>
+> = {
   working: { mark: { dot: 'warning' } },
-  'needs-you': { mark: { dot: 'warning', pulse: 'full' }, offBeat: { dot: 'warning', pulse: 'small' } },
+  'needs-you': {
+    mark: { dot: 'warning', pulse: 'full' },
+    offBeat: { dot: 'warning', pulse: 'small' },
+  },
   idle: { mark: { dot: 'muted' } },
 }
 
@@ -208,7 +255,9 @@ export function chatMark(status: ChatStatus): LeafMark {
 
 /** How the open chat on `change` is doing (see `statusOn`), or `undefined` without one, as for any archived change. */
 function chatStatusOf(change: Change): ChatStatus | undefined {
-  return change.archived ? undefined : statusOn(changeKey(change), read(dataSource) === 'sample')
+  return change.archived
+    ? undefined
+    : statusOn(changeKey(change), read(dataSource) === 'sample')
 }
 
 /**
@@ -233,7 +282,10 @@ function countThatFit(changes: readonly Change[]): number {
     - 13 * changes.length
     // The strips that fill a line (see `progressLine`): a count's, once a task is checked, or, while the lists hide
     // their tasks, a busy time's or a cost's (see `amountStatus`).
-    - 5 * count((change) => change.completedTasks > 0 || change.busyMs !== undefined)
+    - 5
+      * count(
+        (change) => change.completedTasks > 0 || change.busyMs !== undefined
+      )
     // A busy time or a cost before the count, or after it, a box and a text (see `changeStatus`).
     - 3 * count((change) => change.busyMs !== undefined)
     // A chat's mark at most: a box around the name, the mark's own, and an image in two boxes (see `treeNode`'s `tail`
@@ -245,7 +297,10 @@ function countThatFit(changes: readonly Change[]): number {
     // The guide and the divider, then the goal and days, 6 (see `underTitle`), and "No tasks yet." or "No goal
     // recorded.", 4 (see `mutedLine`).
     const about = hasGoalOrDays(change)
-    room -= openBranchNodes + (about ? 6 : 0) + (change.totalTasks === 0 || !about ? 4 : 0)
+    room -=
+      openBranchNodes
+      + (about ? 6 : 0)
+      + (change.totalTasks === 0 || !about ? 4 : 0)
     if (room < 0) return Math.max(index, 1)
   }
   return changes.length
@@ -275,11 +330,16 @@ export function changesToggle({
   if (changes.length === 0) return null
   const choices = read(state.detailChoices)
   const fitting = changes.slice(0, countThatFit(changes))
-  const collapse = fitting.every((change) => showsDetails(choices, changes, change))
+  const collapse = fitting.every((change) =>
+    showsDetails(choices, changes, change)
+  )
   const [label, tooltip] = collapse
     ? ['Collapse all changes', 'Collapse all']
     : fitting.length < changes.length
-      ? [`Expand the first ${fitting.length} changes`, `Expand first ${fitting.length}`]
+      ? [
+          `Expand the first ${fitting.length} changes`,
+          `Expand first ${fitting.length}`,
+        ]
       : ['Expand all changes', 'Expand all']
   return (
     <IconButton
@@ -291,7 +351,12 @@ export function changesToggle({
       variant="ghost"
       onPress={() =>
         chooseDetails(
-          Object.fromEntries(changes.map((change, index) => [changeKey(change), !collapse && index < fitting.length]))
+          Object.fromEntries(
+            changes.map((change, index) => [
+              changeKey(change),
+              !collapse && index < fitting.length,
+            ])
+          )
         )
       }
     />
@@ -303,17 +368,36 @@ export function changesToggle({
  * `icon` above its `title` and `description`, and under them a button labeled `button` that calls
  * `onPress`, such as one that shows the other list.
  */
-export type EmptyList = { icon: IconName; title: string; description: string; button: string; onPress: () => void }
+export type EmptyList = {
+  icon: IconName
+  title: string
+  description: string
+  button: string
+  onPress: () => void
+}
 
 /**
  * The empty state `empty` describes, in place of a list without changes.
  *
  * Keys: `<id>-empty`, and `<id>-empty-switch` for its button.
  */
-function emptyState(id: string, { icon, title, description, button, onPress }: EmptyList): OrcaNode {
+function emptyState(
+  id: string,
+  { icon, title, description, button, onPress }: EmptyList
+): OrcaNode {
   return (
-    <EmptyState key={`${id}-empty`} icon={icon} title={title} description={description}>
-      <Button key={`${id}-empty-switch`} size="xs" variant="outline" onPress={onPress}>
+    <EmptyState
+      key={`${id}-empty`}
+      icon={icon}
+      title={title}
+      description={description}
+    >
+      <Button
+        key={`${id}-empty-switch`}
+        size="xs"
+        variant="outline"
+        onPress={onPress}
+      >
         {button}
       </Button>
     </EmptyState>
@@ -395,7 +479,9 @@ export function changeList({
           },
         },
         text: name,
-        ...(chatStatus ? { tail: { key: `${id}-dot-${key}`, mark: chatMark(chatStatus) } } : {}),
+        ...(chatStatus
+          ? { tail: { key: `${id}-dot-${key}`, mark: chatMark(chatStatus) } }
+          : {}),
         trailing: changeStatus({ id, key, change, end }),
         end: [
           <IconButton
@@ -424,7 +510,12 @@ export function changeList({
   const months = monthStarts(changes)
   const rows = changes.flatMap((change, index) => {
     const month = months.get(index)
-    return [...(month === undefined ? [] : [monthDivider(`${id}-month-${month.key}`, month)]), ...changeRows(change)]
+    return [
+      ...(month === undefined
+        ? []
+        : [monthDivider(`${id}-month-${month.key}`, month)]),
+      ...changeRows(change),
+    ]
   })
 
   const olderLine =
@@ -433,7 +524,9 @@ export function changeList({
           mutedLine(
             `${id}-older`,
             slot,
-            older === 1 ? "1 older archived change isn't shown." : `${older} older archived changes aren't shown.`
+            older === 1
+              ? "1 older archived change isn't shown."
+              : `${older} older archived changes aren't shown.`
           ),
         ]
       : []
@@ -449,7 +542,10 @@ export function changeList({
 }
 
 /** A list's empty state while there is nowhere to read the worktree's changes from: why. */
-const emptyReasons: Record<Exclude<ChangesAnswer['kind'], 'changes'>, string> = {
+const emptyReasons: Record<
+  Exclude<ChangesAnswer['kind'], 'changes'>,
+  string
+> = {
   'no-worktree': 'Open a worktree to see its changes.',
   'no-openspec': 'This worktree has no openspec folder.',
   remote: "Changes in remote worktrees can't be read yet.",
@@ -501,13 +597,22 @@ export function changesContent({
     kind === undefined ? null : kind === 'changes' ? (
       changeList({ id, changes, older, state, end, onOpen, empty })
     ) : (
-      <EmptyState key={`${id}-empty`} title="Nothing to show yet" description={emptyReasons[kind]} />
+      <EmptyState
+        key={`${id}-empty`}
+        title="Nothing to show yet"
+        description={emptyReasons[kind]}
+      />
     )
   if (error === '') return content
   return (
     <Box key={`${id}-failed`} gap="sm">
       {[
-        <Callout key={`${id}-error`} tone="warning" icon="warning" title={failed}>
+        <Callout
+          key={`${id}-error`}
+          tone="warning"
+          icon="warning"
+          title={failed}
+        >
           <Text size="xs">{error}</Text>
         </Callout>,
         ...(content ? [content] : []),

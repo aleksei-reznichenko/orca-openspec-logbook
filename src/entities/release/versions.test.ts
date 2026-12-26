@@ -4,7 +4,13 @@ import { read, set } from 'orca'
 import type { MockRequests } from 'orca/testing'
 import { assert, mockHost, test } from 'orca/testing'
 import type { InstallAnswer, VersionsAnswer } from '../../shared/openspec'
-import { aboutRequests, deferred, hookAt, mountPanel, versions } from '../../testing'
+import {
+  aboutRequests,
+  deferred,
+  hookAt,
+  mountPanel,
+  versions,
+} from '../../testing'
 import { pluginName, pluginSentence, repositoryUrl } from './about'
 import {
   availableUpdate,
@@ -22,7 +28,10 @@ import {
 
 test("names the plugin as its manifest does, which the panel can't read", () => {
   const manifest = JSON.parse(
-    readFileSync(fileURLToPath(new URL('../../../orca-plugin.json', import.meta.url)), 'utf8')
+    readFileSync(
+      fileURLToPath(new URL('../../../orca-plugin.json', import.meta.url)),
+      'utf8'
+    )
   )
   assert.deepEqual(
     [pluginName, pluginSentence, repositoryUrl],
@@ -38,33 +47,65 @@ test('compares versions by their numbers, and says nothing of what is no version
     ['0.99.99', '1.0.0'],
   ]
   for (const [one, other] of older) {
-    assert.deepEqual([isOlder(one, other), isOlder(other, one), isOlder(one, one)], [true, false, false], one)
+    assert.deepEqual(
+      [isOlder(one, other), isOlder(other, one), isOlder(one, one)],
+      [true, false, false],
+      one
+    )
   }
   for (const other of ['', 'unknown', '0.5', 'v0.5.0', '0.5.0-beta.1']) {
-    assert.deepEqual([isOlder('0.5.0', other), isOlder(other, '0.5.0')], [null, null], other)
+    assert.deepEqual(
+      [isOlder('0.5.0', other), isOlder(other, '0.5.0')],
+      [null, null],
+      other
+    )
   }
 })
 
 /** The warning, and how the plugin and the hook stand, with the plugin at `own` and the last check's `answer`. */
 function known(own: string, { latest, ...installed }: VersionsAnswer) {
   set(pluginVersion, own)
-  set(knownVersions, { askedAt: 0, latest: latest ?? '', failed: latest === null, installed })
+  set(knownVersions, {
+    askedAt: 0,
+    latest: latest ?? '',
+    failed: latest === null,
+    installed,
+  })
   return [read(availableUpdate), read(standing).plugin, read(standing).hook]
 }
 
 // about-page, "Warning of an outdated version"
 
 test('warns of an outdated plugin from its Git URL, and of an outdated hook, by the latest release', () => {
-  assert.deepEqual(known('0.5.0', versions('0.5.1', { hook: hookAt('0.5.1') })), ['0.5.1', 'outdated', 'latest'])
-  assert.deepEqual(known('0.5.1', versions('0.5.1')), ['0.5.1', 'latest', 'outdated'], 'the hook alone')
-  assert.deepEqual(known('0.5.1', versions('0.5.1', { hook: hookAt('0.5.1') })), ['', 'latest', 'latest'])
+  assert.deepEqual(
+    known('0.5.0', versions('0.5.1', { hook: hookAt('0.5.1') })),
+    ['0.5.1', 'outdated', 'latest']
+  )
+  assert.deepEqual(
+    known('0.5.1', versions('0.5.1')),
+    ['0.5.1', 'latest', 'outdated'],
+    'the hook alone'
+  )
+  assert.deepEqual(
+    known('0.5.1', versions('0.5.1', { hook: hookAt('0.5.1') })),
+    ['', 'latest', 'latest']
+  )
 })
 
 test("warns of no plugin that isn't updated from here, but of its hook", () => {
-  for (const origin of ['catalog', 'folder', 'development', 'unknown'] as const) {
+  for (const origin of [
+    'catalog',
+    'folder',
+    'development',
+    'unknown',
+  ] as const) {
     const upToDate = versions('0.5.1', { origin, hook: hookAt('0.5.1') })
     assert.deepEqual(known('0.5.0', upToDate), ['', null, 'latest'], origin)
-    assert.deepEqual(known('0.5.0', versions('0.5.1', { origin })), ['0.5.1', null, 'outdated'], origin)
+    assert.deepEqual(
+      known('0.5.0', versions('0.5.1', { origin })),
+      ['0.5.1', null, 'outdated'],
+      origin
+    )
   }
 })
 
@@ -76,13 +117,21 @@ test("warns of no hook that isn't installed, is turned off, or can't be read", (
     { kind: 'unknown', message: 'broken' },
     { kind: 'installed', version: 'unknown' },
   ] as const) {
-    assert.deepEqual(known('0.5.1', versions('0.5.1', { hook })), ['', 'latest', null], hook.kind)
+    assert.deepEqual(
+      known('0.5.1', versions('0.5.1', { hook })),
+      ['', 'latest', null],
+      hook.kind
+    )
   }
 })
 
 test('warns of nothing before a check found a release or the worker said the version', () => {
   assert.deepEqual(known('0.5.0', versions(null)), ['', null, null])
-  assert.deepEqual(known('', versions('0.5.1', { hook: hookAt('0.5.1') })), ['', null, 'latest'])
+  assert.deepEqual(known('', versions('0.5.1', { hook: hookAt('0.5.1') })), [
+    '',
+    null,
+    'latest',
+  ])
 })
 
 test('finds the check due a day after the last, and after a clock that was set back', () => {
@@ -91,14 +140,19 @@ test('finds the check due a day after the last, and after a clock that was set b
     set(knownVersions, { ...read(knownVersions), askedAt: Date.now() - ago })
     return isCheckDue()
   }
-  assert.deepEqual([due(0), due(day - 1000), due(day), due(9 * day), due(-day)], [false, false, true, true, true])
+  assert.deepEqual(
+    [due(0), due(day - 1000), due(day), due(9 * day), due(-day)],
+    [false, false, true, true, true]
+  )
   set(knownVersions, { ...read(knownVersions), askedAt: 0 })
   assert.equal(isCheckDue(), true, 'before the first')
 })
 
 /** Mounts the panel over a worker that answers the About page's requests with `requests`. */
 async function mountOver(requests: MockRequests) {
-  const host = mockHost({ requests: { 'openspec.mode': { dev: true }, ...requests } })
+  const host = mockHost({
+    requests: { 'openspec.mode': { dev: true }, ...requests },
+  })
   return mountPanel({ host })
 }
 
@@ -111,7 +165,9 @@ test('keeps what a check found, and through one that fails', async () => {
       throw new Error('no worker')
     },
   ]
-  const view = await mountOver({ 'openspec.versions': () => (answers.shift() ?? (() => versions(null)))() })
+  const view = await mountOver({
+    'openspec.versions': () => (answers.shift() ?? (() => versions(null)))(),
+  })
   const shown = () => {
     const { latest, failed, installed } = read(knownVersions)
     return [latest, failed, installed?.hook.kind, read(checking)]
@@ -121,31 +177,53 @@ test('keeps what a check found, and through one that fails', async () => {
   assert.deepEqual(shown(), ['0.5.1', false, 'installed', false])
   assert.ok(read(knownVersions).askedAt >= before)
   await checkVersions()
-  assert.deepEqual(shown(), ['0.5.1', true, 'missing', false], 'the release found before stays')
+  assert.deepEqual(
+    shown(),
+    ['0.5.1', true, 'missing', false],
+    'the release found before stays'
+  )
   set(knownVersions, { ...read(knownVersions), askedAt: 0 })
   await checkVersions()
-  assert.deepEqual(shown(), ['0.5.1', true, 'missing', false], 'and the hook, with no answer at all')
-  assert.ok(read(knownVersions).askedAt >= before, 'a failed check counts as one')
+  assert.deepEqual(
+    shown(),
+    ['0.5.1', true, 'missing', false],
+    'and the hook, with no answer at all'
+  )
+  assert.ok(
+    read(knownVersions).askedAt >= before,
+    'a failed check counts as one'
+  )
   await view.unmount()
 })
 
 test("lands only the newest check's answer", async () => {
-  const [first, second] = [deferred<VersionsAnswer>(), deferred<VersionsAnswer>()]
+  const [first, second] = [
+    deferred<VersionsAnswer>(),
+    deferred<VersionsAnswer>(),
+  ]
   const pending = [first, second]
-  const view = await mountOver({ 'openspec.versions': () => pending.shift()?.promise ?? versions(null) })
+  const view = await mountOver({
+    'openspec.versions': () => pending.shift()?.promise ?? versions(null),
+  })
   const checks = [checkVersions(), checkVersions()]
   first.resolve(versions('0.5.1', { hook: { kind: 'missing' } }))
   await checks[0]
   assert.deepEqual([read(knownVersions).latest, read(checking)], ['', true])
   second.resolve(versions('0.5.2'))
   await checks[1]
-  assert.deepEqual([read(knownVersions).latest, read(checking)], ['0.5.2', false])
+  assert.deepEqual(
+    [read(knownVersions).latest, read(checking)],
+    ['0.5.2', false]
+  )
   await view.unmount()
 })
 
 test('installs one of the two at a time, and then reads what is installed', async () => {
   const gate = deferred<InstallAnswer>()
-  const answers = [versions('0.5.1'), versions('0.5.1', { hook: hookAt('0.5.1') })]
+  const answers = [
+    versions('0.5.1'),
+    versions('0.5.1', { hook: hookAt('0.5.1') }),
+  ]
   const view = await mountOver({
     'openspec.versions': () => answers.shift() ?? versions(null),
     'openspec.install': () => gate.promise,
@@ -153,18 +231,31 @@ test('installs one of the two at a time, and then reads what is installed', asyn
   await checkVersions()
   const updating = install('hook')
   await install('plugin')
-  assert.deepEqual([read(installing), aboutRequests(view.host)], ['hook', ['versions', 'install hook']])
+  assert.deepEqual(
+    [read(installing), aboutRequests(view.host)],
+    ['hook', ['versions', 'install hook']]
+  )
   gate.resolve({ kind: 'done' })
   await updating
-  assert.deepEqual([read(installing), read(outcomes)], [null, { hook: { kind: 'done' } }])
-  assert.deepEqual(aboutRequests(view.host), ['versions', 'install hook', 'versions'])
+  assert.deepEqual(
+    [read(installing), read(outcomes)],
+    [null, { hook: { kind: 'done' } }]
+  )
+  assert.deepEqual(aboutRequests(view.host), [
+    'versions',
+    'install hook',
+    'versions',
+  ])
   assert.deepEqual(read(knownVersions).installed?.hook, hookAt('0.5.1'))
   await view.unmount()
 })
 
 test('installs nothing while a check runs, whose answer may change what a press would run', async () => {
   const gate = deferred<VersionsAnswer>()
-  const view = await mountOver({ 'openspec.versions': () => gate.promise, 'openspec.install': { kind: 'done' } })
+  const view = await mountOver({
+    'openspec.versions': () => gate.promise,
+    'openspec.install': { kind: 'done' },
+  })
   const check = checkVersions()
   await install('hook')
   assert.deepEqual(aboutRequests(view.host), ['versions'])
@@ -181,13 +272,24 @@ test('keeps why an installation failed, until the next press', async () => {
     },
     () => ({ kind: 'needs-approval' }),
   ]
-  const view = await mountOver({ 'openspec.install': () => (answers.shift() ?? (() => ({ kind: 'done' })))() })
+  const view = await mountOver({
+    'openspec.install': () => (answers.shift() ?? (() => ({ kind: 'done' })))(),
+  })
   await install('hook')
-  assert.deepEqual(read(outcomes), { hook: { kind: 'failed', message: 'offline' } })
+  assert.deepEqual(read(outcomes), {
+    hook: { kind: 'failed', message: 'offline' },
+  })
   await install('hook')
-  assert.deepEqual(read(outcomes).hook, { kind: 'failed', message: 'no worker' })
+  assert.deepEqual(read(outcomes).hook, {
+    kind: 'failed',
+    message: 'no worker',
+  })
   await install('plugin')
   assert.deepEqual(read(outcomes).plugin, { kind: 'needs-approval' })
-  assert.deepEqual(aboutRequests(view.host), ['install hook', 'install hook', 'install plugin'], 'no check after them')
+  assert.deepEqual(
+    aboutRequests(view.host),
+    ['install hook', 'install hook', 'install plugin'],
+    'no check after them'
+  )
   await view.unmount()
 })

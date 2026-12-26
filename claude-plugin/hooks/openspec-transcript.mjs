@@ -47,7 +47,8 @@ import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
 /** The tools that ask the person something: their wait runs to their result. */
 const QUESTIONS = new Set(['AskUserQuestion', 'ExitPlanMode'])
 /** How the text of a local command, of a "!" shell command or of their output starts. */
-const LOCAL = /^<(?:command-name|local-command-std(?:out|err)|bash-(?:input|stdout|stderr))>/
+const LOCAL =
+  /^<(?:command-name|local-command-std(?:out|err)|bash-(?:input|stdout|stderr))>/
 /** How much older than a Stop's clock the transcript's newest entry may be, in ms. */
 const FRESH = 5000
 /** How long a Stop waits for its turn's last answer to be written, and how often it looks, in ms. */
@@ -75,12 +76,15 @@ export function spent(path, cursor, options = {}) {
   } catch (error) {
     return { reason: `its transcript can't be read (${error?.code ?? error})` }
   }
-  return bytes ? walk(bytes, cursor, options) : { reason: 'its transcript is shorter than when it was last read' }
+  return bytes
+    ? walk(bytes, cursor, options)
+    : { reason: 'its transcript is shorter than when it was last read' }
 }
 
 /** As `spent()`, for a transcript already read: `bytes` holds the whole file. */
 export function spentIn(bytes, cursor, options = {}) {
-  if (bytes.length < cursor.offset) return { reason: 'its transcript is shorter than when it was last read' }
+  if (bytes.length < cursor.offset)
+    return { reason: 'its transcript is shorter than when it was last read' }
   return walk(bytes.subarray(cursor.offset), cursor, options)
 }
 
@@ -89,7 +93,10 @@ export function spentIn(bytes, cursor, options = {}) {
  * and says whether it does: in an answer or, for a turn the person `interrupted`, in the interrupt's mark.
  * A transcript that can't be read isn't waited for.
  */
-export function awaitEnd(path, { interrupted = false, patience = PATIENCE } = {}) {
+export function awaitEnd(
+  path,
+  { interrupted = false, patience = PATIENCE } = {}
+) {
   const sleep = new Int32Array(new SharedArrayBuffer(4))
   for (let waited = 0; ; waited += PAUSE) {
     const ended = endsTurn(path, interrupted)
@@ -104,7 +111,10 @@ export function awaitEnd(path, { interrupted = false, patience = PATIENCE } = {}
  */
 export function awaitsAnswer(path) {
   const entry = newest(path)
-  return entry?.type === 'user' && (Boolean(entry.origin) || results(entry).length > 0)
+  return (
+    entry?.type === 'user'
+    && (Boolean(entry.origin) || results(entry).length > 0)
+  )
 }
 
 /**
@@ -114,7 +124,9 @@ export function awaitsAnswer(path) {
 function endsTurn(path, interrupted) {
   const entry = newest(path)
   if (!entry) return entry === null ? false : undefined
-  return interrupted ? entry.type === 'user' && isInterrupt(entry) : entry.type === 'assistant'
+  return interrupted
+    ? entry.type === 'user' && isInterrupt(entry)
+    : entry.type === 'assistant'
 }
 
 /**
@@ -131,7 +143,8 @@ function newest(path) {
   for (let n = lines.length - 1; n >= 0; n--) {
     const entry = parsed(lines[n])
     const kind = kindOf(entry)
-    if ((kind === 'assistant' || kind === 'user') && !isPassedOver(entry)) return entry
+    if ((kind === 'assistant' || kind === 'user') && !isPassedOver(entry))
+      return entry
   }
   return null
 }
@@ -149,7 +162,13 @@ function bytesFrom(path, offset) {
     const bytes = Buffer.alloc(size - from)
     let filled = 0
     while (filled < bytes.length) {
-      const count = readSync(file, bytes, filled, bytes.length - filled, from + filled)
+      const count = readSync(
+        file,
+        bytes,
+        filled,
+        bytes.length - filled,
+        from + filled
+      )
       if (count === 0) break
       filled += count
     }
@@ -160,8 +179,17 @@ function bytesFrom(path, offset) {
 }
 
 /** Walks the entries in `bytes`, the transcript from the cursor's offset on (see the header). */
-function walk(bytes, cursor, { until = Number.POSITIVE_INFINITY, stoppedAt, call, cancelled, since } = {}) {
-  const calls = new Map(Object.entries(cursor.calls ?? {}).map(([key, value]) => [key, { ...value }]))
+function walk(
+  bytes,
+  cursor,
+  { until = Number.POSITIVE_INFINITY, stoppedAt, call, cancelled, since } = {}
+) {
+  const calls = new Map(
+    Object.entries(cursor.calls ?? {}).map(([key, value]) => [
+      key,
+      { ...value },
+    ])
+  )
   const rows = new Map()
   let { at, id } = cursor
   let ahead = Math.max(cursor.ahead ?? at, at)
@@ -177,14 +205,24 @@ function walk(bytes, cursor, { until = Number.POSITIVE_INFINITY, stoppedAt, call
     const stamp = Date.parse(entry?.timestamp)
     if (kind === 'call-started') {
       if (typeof entry.toolUseId === 'string')
-        calls.set(entry.toolUseId, { ...calls.get(entry.toolUseId), started: stamp })
-    } else if ((kind === 'assistant' || kind === 'user') && !isPassedOver(entry)) {
+        calls.set(entry.toolUseId, {
+          ...calls.get(entry.toolUseId),
+          started: stamp,
+        })
+    } else if (
+      (kind === 'assistant' || kind === 'user')
+      && !isPassedOver(entry)
+    ) {
       if (stamp > until) break
       if (stamp >= at) {
         const from = Math.max(at, ahead)
-        const step = kind === 'assistant' ? answer(entry, stamp, calls) : input(entry, { stamp, calls, from })
+        const step =
+          kind === 'assistant'
+            ? answer(entry, stamp, calls)
+            : input(entry, { stamp, calls, from })
         if (step.reason) return { reason: step.reason }
-        if (step.counts === 'time') ms += Math.max(0, stamp - from - (step.waited ?? 0))
+        if (step.counts === 'time')
+          ms += Math.max(0, stamp - from - (step.waited ?? 0))
         at = stamp
         if (step.request && step.request !== id) {
           id = step.request
@@ -195,10 +233,13 @@ function walk(bytes, cursor, { until = Number.POSITIVE_INFINITY, stoppedAt, call
     read = Math.min(end + 1, bytes.length)
   }
   if (stoppedAt !== undefined && stoppedAt - at > FRESH)
-    return { reason: `its transcript's newest entry is ${Math.round((stoppedAt - at) / 1000)} s older than the stop` }
+    return {
+      reason: `its transcript's newest entry is ${Math.round((stoppedAt - at) / 1000)} s older than the stop`,
+    }
   // An answer that isn't written was still being made: that is work up to the clock. It is one when the
   // call's request isn't written, and when the turn was cancelled while it waited for the model.
-  const unwritten = cancelled || (call !== undefined && calls.get(call)?.at === undefined)
+  const unwritten =
+    cancelled || (call !== undefined && calls.get(call)?.at === undefined)
   if (unwritten && Number.isFinite(until)) {
     ms += Math.max(0, until - Math.max(at, ahead, since ?? at))
     ahead = Math.max(ahead, until)
@@ -206,7 +247,11 @@ function walk(bytes, cursor, { until = Number.POSITIVE_INFINITY, stoppedAt, call
   return {
     ms: Math.round(ms),
     use: [...rows.values()].map((row) =>
-      Object.fromEntries(Object.entries(row).filter(([key, value]) => !COUNTS.includes(key) || value > 0))
+      Object.fromEntries(
+        Object.entries(row).filter(
+          ([key, value]) => !COUNTS.includes(key) || value > 0
+        )
+      )
     ),
     cursor: {
       offset: cursor.offset + read,
@@ -220,12 +265,18 @@ function walk(bytes, cursor, { until = Number.POSITIVE_INFINITY, stoppedAt, call
 
 /** The type of an entry of the main conversation that has a time: undefined for any other line. */
 function kindOf(entry) {
-  return Number.isFinite(Date.parse(entry?.timestamp)) && !entry.isSidechain ? entry.type : undefined
+  return Number.isFinite(Date.parse(entry?.timestamp)) && !entry.isSidechain
+    ? entry.type
+    : undefined
 }
 
 /** Whether an entry is one to pass over: a meta entry or a compact summary that answers no call. */
 function isPassedOver(entry) {
-  return entry.type === 'user' && Boolean(entry.isMeta || entry.isCompactSummary) && results(entry).length === 0
+  return (
+    entry.type === 'user'
+    && Boolean(entry.isMeta || entry.isCompactSummary)
+    && results(entry).length === 0
+  )
 }
 
 /**
@@ -236,7 +287,12 @@ function answer(entry, stamp, calls) {
   const message = entry.message ?? {}
   if (message.model === '<synthetic>') return { counts: 'nothing' }
   for (const block of blocks(message.content))
-    if (block?.type === 'tool_use') calls.set(block.id, { ...calls.get(block.id), at: stamp, name: block.name })
+    if (block?.type === 'tool_use')
+      calls.set(block.id, {
+        ...calls.get(block.id),
+        at: stamp,
+        name: block.name,
+      })
   return { counts: 'time', request: message.id }
 }
 
@@ -247,7 +303,11 @@ function answer(entry, stamp, calls) {
 function input(entry, { stamp, calls, from }) {
   const answered = results(entry)
   if (answered.length > 0) {
-    const waited = answered.reduce((sum, block) => sum + wait(calls.get(block.tool_use_id), { entry, stamp, from }), 0)
+    const waited = answered.reduce(
+      (sum, block) =>
+        sum + wait(calls.get(block.tool_use_id), { entry, stamp, from }),
+      0
+    )
     for (const block of answered) calls.delete(block.tool_use_id)
     return { counts: 'time', waited }
   }
@@ -258,35 +318,54 @@ function input(entry, { stamp, calls, from }) {
   }
   if (isInterrupt(entry)) return { counts: 'time' }
   if (LOCAL.test(textOf(entry))) return { counts: 'nothing' }
-  return { reason: `its transcript has an input of no known kind, at ${entry.timestamp}` }
+  return {
+    reason: `its transcript has an input of no known kind, at ${entry.timestamp}`,
+  }
 }
 
 /** The tool results an input holds. */
 function results(entry) {
-  return blocks(entry.message?.content).filter((block) => block?.type === 'tool_result')
+  return blocks(entry.message?.content).filter(
+    (block) => block?.type === 'tool_result'
+  )
 }
 
 /** How long of the time from `from` to its result at `stamp` a call waited for the person, in ms. */
 function wait(call, { entry, stamp, from }) {
   const decision = entry.permissionDecision
   // A call whose request wasn't read has no time to wait from.
-  if (call?.at === undefined || typeof decision?.source !== 'string' || !decision.source.startsWith('user')) return 0
+  if (
+    call?.at === undefined
+    || typeof decision?.source !== 'string'
+    || !decision.source.startsWith('user')
+  )
+    return 0
   // Up to its start, or to its result for a question, which has none. Without a start, an approved call
   // can't tell.
   const end = QUESTIONS.has(call.name) ? stamp : call.started
-  return end === undefined ? 0 : Math.max(0, Math.min(end, stamp) - Math.max(call.at, from))
+  return end === undefined
+    ? 0
+    : Math.max(0, Math.min(end, stamp) - Math.max(call.at, from))
 }
 
 /** Adds a request's tokens to the row of its model, effort and speed, if it records them. */
 function count(rows, entry) {
   const { model, usage } = entry.message
-  if (typeof model !== 'string' || typeof usage !== 'object' || usage === null) return
+  if (typeof model !== 'string' || typeof usage !== 'object' || usage === null)
+    return
   const effort = typeof entry.effort === 'string' ? entry.effort : undefined
   const fast = usage.speed === 'fast'
   const key = JSON.stringify([model, effort, fast])
   if (!rows.has(key)) {
-    const kind = { model, ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) }
-    rows.set(key, { ...kind, ...Object.fromEntries(COUNTS.map((name) => [name, 0])) })
+    const kind = {
+      model,
+      ...(effort ? { effort } : {}),
+      ...(fast ? { fast } : {}),
+    }
+    rows.set(key, {
+      ...kind,
+      ...Object.fromEntries(COUNTS.map((name) => [name, 0])),
+    })
   }
   const row = rows.get(key)
   row.req += 1

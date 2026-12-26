@@ -28,7 +28,9 @@ import {
  * `changeKey`), the component gallery or the About page.
  */
 export type Route =
-  { page: Tab } | { page: 'active-change' | 'archived-change'; key: string } | { page: 'gallery' | 'about' }
+  | { page: Tab }
+  | { page: 'active-change' | 'archived-change'; key: string }
+  | { page: 'gallery' | 'about' }
 
 /**
  * The route, from what the person chose: the gallery or the About page while either shows, over everything
@@ -51,7 +53,9 @@ export const route = derived((): Route => {
 const changesList = changeListState()
 
 /** Each page, drawn in its layout (see layouts.tsx) for its route, with what it is given. */
-export const routeTable: { [P in Route['page']]: (route: Route & { page: P }) => OrcaNode } = {
+export const routeTable: {
+  [P in Route['page']]: (route: Route & { page: P }) => OrcaNode
+} = {
   active: () =>
     tabsLayout({
       tab: 'active',
@@ -66,11 +70,17 @@ export const routeTable: { [P in Route['page']]: (route: Route & { page: P }) =>
   archived: () =>
     tabsLayout({
       tab: 'archived',
-      ...archivedPage({ state: changesList, onOpen: open, onShowActive: () => showTab('active') }),
+      ...archivedPage({
+        state: changesList,
+        onOpen: open,
+        onShowActive: () => showTab('active'),
+      }),
     }),
   specs: () => tabsLayout({ tab: 'specs', ...specsPage() }),
-  'active-change': ({ key }) => changeLayout(activeChangePage({ key, state: changesList, onBack: back })),
-  'archived-change': ({ key }) => changeLayout(archivedChangePage({ key, state: changesList, onBack: back })),
+  'active-change': ({ key }) =>
+    changeLayout(activeChangePage({ key, state: changesList, onBack: back })),
+  'archived-change': ({ key }) =>
+    changeLayout(archivedChangePage({ key, state: changesList, onBack: back })),
   gallery: () => bareLayout({ page: 'gallery', title: null, ...galleryPage() }),
   about: () => bareLayout({ page: 'about', ...aboutPage() }),
 }

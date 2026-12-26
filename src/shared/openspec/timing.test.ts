@@ -18,9 +18,13 @@ import {
 } from './timing'
 
 /** A log of `[time, session, kind, more]` lines, the times as `HH:MM` on one day and `more` a line's other fields. */
-function log(...events: [string, string, string, Record<string, unknown>?][]): string {
+function log(
+  ...events: [string, string, string, Record<string, unknown>?][]
+): string {
   return events
-    .map(([time, s, e, more]) => JSON.stringify({ t: `2026-12-19T${time}:00.000Z`, s, e, ...more }))
+    .map(([time, s, e, more]) =>
+      JSON.stringify({ t: `2026-12-19T${time}:00.000Z`, s, e, ...more })
+    )
     .join('\n')
 }
 
@@ -32,8 +36,13 @@ const spent = (count: number) => ({ ms: minutes(count) })
 
 test("prices a log's requests, or gives no cost without one, or with one the rates can't price", () => {
   // 1M output tokens at $20 and 1M read from the cache at $0.20, over two lines.
-  const opus = (out: number, read = 0) => ({ use: [{ model: 'claude-opus-5-5', req: 1, out, read }] })
-  const priced = log(['10:00', 'a', 'prompt', opus(600_000)], ['10:10', 'a', 'stop', opus(400_000, 1_000_000)])
+  const opus = (out: number, read = 0) => ({
+    use: [{ model: 'claude-opus-5-5', req: 1, out, read }],
+  })
+  const priced = log(
+    ['10:00', 'a', 'prompt', opus(600_000)],
+    ['10:10', 'a', 'stop', opus(400_000, 1_000_000)]
+  )
   assert.equal(logCost(readTimingLog(priced), costOf)?.toFixed(2), '20.20')
   assert.equal(
     logCost(readTimingLog(log(['10:00', 'a', 'prompt', spent(1)])), costOf),
@@ -41,8 +50,17 @@ test("prices a log's requests, or gives no cost without one, or with one the rat
     'no request recorded'
   )
   assert.equal(logCost(readTimingLog(''), costOf), undefined)
-  const unknown = log(['10:20', 'a', 'stop', { use: [{ model: 'claude-unknown', req: 1, out: 10 }] }])
-  assert.equal(logCost(readTimingLog(`${priced}\n${unknown}`), costOf), undefined, 'a request of a model without rates')
+  const unknown = log([
+    '10:20',
+    'a',
+    'stop',
+    { use: [{ model: 'claude-unknown', req: 1, out: 10 }] },
+  ])
+  assert.equal(
+    logCost(readTimingLog(`${priced}\n${unknown}`), costOf),
+    undefined,
+    'a request of a model without rates'
+  )
 })
 
 test("adds up the working time that two turns' lines record", () => {
@@ -86,7 +104,14 @@ test('counts each of two sessions that work at the same time', () => {
 
 test('counts a turn under way up to its last line', () => {
   assert.equal(
-    busyTime(readTimingLog(log(['10:00', 'a', 'prompt', spent(0)], ['10:12', 'a', 'task', spent(9)]))),
+    busyTime(
+      readTimingLog(
+        log(
+          ['10:00', 'a', 'prompt', spent(0)],
+          ['10:12', 'a', 'task', spent(9)]
+        )
+      )
+    ),
     minutes(9)
   )
 })
@@ -127,30 +152,67 @@ test('counts two turns by the clock, each from its prompt to the last event its 
     ['11:05', 'a', 'stop']
   )
   assert.equal(busyTime(readTimingLog(text)), minutes(25))
-  assert.deepEqual(workingTimes(readTimingLog(text)), [0, minutes(5), minutes(15), 0, minutes(5)])
+  assert.deepEqual(workingTimes(readTimingLog(text)), [
+    0,
+    minutes(5),
+    minutes(15),
+    0,
+    minutes(5),
+  ])
 })
 
 test('counts a turn under way by the clock up to its last event', () => {
-  assert.equal(busyTime(readTimingLog(log(['10:00', 'a', 'prompt'], ['10:12', 'a', 'task']))), minutes(12))
-  assert.equal(busyTime(readTimingLog(log(['10:00', 'a', 'prompt']))), 0, 'a prompt alone is a turn of no time')
+  assert.equal(
+    busyTime(
+      readTimingLog(log(['10:00', 'a', 'prompt'], ['10:12', 'a', 'task']))
+    ),
+    minutes(12)
+  )
+  assert.equal(
+    busyTime(readTimingLog(log(['10:00', 'a', 'prompt']))),
+    0,
+    'a prompt alone is a turn of no time'
+  )
 })
 
 test('counts lines of both kinds, each by its own rule', () => {
-  const text = log(['10:00', 'a', 'prompt'], ['10:10', 'a', 'artifact'], ['10:30', 'a', 'stop', spent(5)])
+  const text = log(
+    ['10:00', 'a', 'prompt'],
+    ['10:10', 'a', 'artifact'],
+    ['10:30', 'a', 'stop', spent(5)]
+  )
   assert.equal(busyTime(readTimingLog(text)), minutes(15))
 })
 
 test('counts each of two sessions that work at the same time by the clock', () => {
-  const text = log(['10:00', 'a', 'prompt'], ['10:20', 'b', 'prompt'], ['10:30', 'a', 'stop'], ['10:40', 'b', 'stop'])
+  const text = log(
+    ['10:00', 'a', 'prompt'],
+    ['10:20', 'b', 'prompt'],
+    ['10:30', 'a', 'stop'],
+    ['10:40', 'b', 'stop']
+  )
   assert.equal(busyTime(readTimingLog(text)), minutes(50))
 })
 
 test("counts nothing by the clock for a session's events before its first prompt", () => {
-  const text = log(['10:00', 'a', 'artifact'], ['10:10', 'a', 'task'], ['10:20', 'a', 'prompt'], ['10:25', 'a', 'stop'])
+  const text = log(
+    ['10:00', 'a', 'artifact'],
+    ['10:10', 'a', 'task'],
+    ['10:20', 'a', 'prompt'],
+    ['10:25', 'a', 'stop']
+  )
   assert.equal(busyTime(readTimingLog(text)), minutes(5))
   // Another session's prompt doesn't start this one's turn.
   assert.equal(
-    busyTime(readTimingLog(log(['10:00', 'b', 'prompt'], ['10:10', 'a', 'task'], ['10:20', 'a', 'stop']))),
+    busyTime(
+      readTimingLog(
+        log(
+          ['10:00', 'b', 'prompt'],
+          ['10:10', 'a', 'task'],
+          ['10:20', 'a', 'stop']
+        )
+      )
+    ),
     0
   )
 })
@@ -161,7 +223,12 @@ test('reads an `ms` or a `use` that is not well formed as not recorded', () => {
     ['10:00', 'a', 'prompt'],
     ['10:10', 'a', 'task', { ms: -1 }],
     ['10:20', 'a', 'task', { ms: '9000' }],
-    ['10:30', 'a', 'task', { ms: minutes(1), use: [{ effort: 'high', req: 1 }] }],
+    [
+      '10:30',
+      'a',
+      'task',
+      { ms: minutes(1), use: [{ effort: 'high', req: 1 }] },
+    ],
     ['10:40', 'a', 'task', { ms: minutes(1), use: [{ ...row, out: -300 }] }],
     ['10:50', 'a', 'stop', { ms: minutes(1), use: [row] }]
   )
@@ -174,7 +241,11 @@ test('reads an `ms` or a `use` that is not well formed as not recorded', () => {
     events.map((event) => event.use),
     [undefined, undefined, undefined, undefined, undefined, [row]]
   )
-  assert.equal(busyTime(readTimingLog(text)), minutes(10 + 10 + 3), 'the lines without a time count by the clock')
+  assert.equal(
+    busyTime(readTimingLog(text)),
+    minutes(10 + 10 + 3),
+    'the lines without a time count by the clock'
+  )
 })
 
 test('reads the events oldest first, whatever order the lines are in', () => {
@@ -259,7 +330,9 @@ test('splits the busy time between the tasks ticked done, each getting the time 
 
 test("prices each ticked task's requests by the same split as its time, and leaves out those without a price", () => {
   // A million output tokens at $20 a million, so each request's price is its `out` in dollars over a million.
-  const opus = (out: number) => ({ use: [{ model: 'claude-opus-5-5', req: 1, out: out * 50_000 }] })
+  const opus = (out: number) => ({
+    use: [{ model: 'claude-opus-5-5', req: 1, out: out * 50_000 }],
+  })
   const text = log(
     ['10:00', 'a', 'prompt', opus(1)],
     ['10:01', 'a', 'phase', { phase: 'apply', ...opus(2) }],
@@ -269,11 +342,23 @@ test("prices each ticked task's requests by the same split as its time, and leav
     // 1.2's lines record no request: no cost.
     ['10:12', 'a', 'task', { id: '1.2', done: true }],
     // 1.3's request is of a model the rates don't have: no cost either.
-    ['10:15', 'a', 'task', { id: '1.3', done: true, use: [{ model: 'claude-unknown', req: 1, out: 10 }] }],
+    [
+      '10:15',
+      'a',
+      'task',
+      {
+        id: '1.3',
+        done: true,
+        use: [{ model: 'claude-unknown', req: 1, out: 10 }],
+      },
+    ],
     ['10:20', 'a', 'stop', opus(5)]
   )
   assert.deepEqual(
-    Object.entries(taskCosts(readTimingLog(text), costOf)).map(([id, cost]) => [id, cost.toFixed(2)]),
+    Object.entries(taskCosts(readTimingLog(text), costOf)).map(([id, cost]) => [
+      id,
+      cost.toFixed(2),
+    ]),
     [['1.1', '7.00']]
   )
   assert.deepEqual(taskCosts(readTimingLog(''), costOf), {}, 'no log, no costs')
@@ -316,7 +401,10 @@ test("adds another session's lines to the task ticked next", () => {
     ['10:08', 'b', 'stop', spent(3)],
     ['10:10', 'a', 'task', { id: '1.2', done: true, ...spent(5) }]
   )
-  assert.deepEqual(taskTimes(readTimingLog(text)), { '1.1': minutes(5), '1.2': minutes(8) })
+  assert.deepEqual(taskTimes(readTimingLog(text)), {
+    '1.1': minutes(5),
+    '1.2': minutes(8),
+  })
 })
 
 test('counts a tick that records no working time by the clock, beside one that records it', () => {
@@ -325,7 +413,10 @@ test('counts a tick that records no working time by the clock, beside one that r
     ['10:04', 'a', 'task', { id: '1.1', done: true }],
     ['10:30', 'a', 'task', { id: '1.2', done: true, ...spent(2) }]
   )
-  assert.deepEqual(taskTimes(readTimingLog(text)), { '1.1': minutes(4), '1.2': minutes(2) })
+  assert.deepEqual(taskTimes(readTimingLog(text)), {
+    '1.1': minutes(4),
+    '1.2': minutes(2),
+  })
 })
 
 test('gives each line the line that ends its item, and none to a phase line or to a line after the last item', () => {
@@ -346,38 +437,80 @@ test('gives each line the line that ends its item, and none to a phase line or t
       ['10:10', 'a', 'stop']
     )
   )
-  const ends = itemEnds(events).map((end) => (end ? events.indexOf(end) : undefined))
-  assert.deepEqual(ends, [undefined, undefined, 2, 3, undefined, undefined, undefined, 9, 9, 9, undefined])
+  const ends = itemEnds(events).map((end) =>
+    end ? events.indexOf(end) : undefined
+  )
+  assert.deepEqual(ends, [
+    undefined,
+    undefined,
+    2,
+    3,
+    undefined,
+    undefined,
+    undefined,
+    9,
+    9,
+    9,
+    undefined,
+  ])
   assert.deepEqual(itemEnds([]), [])
 })
 
 /** An archive phase's start at `HH:MM`, as the hook logs it. */
 function archivePhase(time: string): string {
-  return JSON.stringify({ t: `2026-12-19T${time}:00.000Z`, s: 'a', e: 'phase', phase: 'archive' })
+  return JSON.stringify({
+    t: `2026-12-19T${time}:00.000Z`,
+    s: 'a',
+    e: 'phase',
+    phase: 'archive',
+  })
 }
 
 const at = (time: string) => Date.parse(`2026-12-19T${time}:00.000Z`)
 
 test('gives the start of the archive phase as the archive time, not the events after it', () => {
-  const text = [log(['13:40', 'a', 'prompt']), archivePhase('13:57'), log(['13:58', 'a', 'stop'])].join('\n')
+  const text = [
+    log(['13:40', 'a', 'prompt']),
+    archivePhase('13:57'),
+    log(['13:58', 'a', 'stop']),
+  ].join('\n')
   assert.equal(archiveTime(readTimingLog(text)), at('13:57'))
 })
 
 test('gives the latest start of the archive phase of a change archived twice', () => {
-  const text = [archivePhase('13:57'), log(['10:20', 'a', 'stop']), archivePhase('10:15')].join('\n')
+  const text = [
+    archivePhase('13:57'),
+    log(['10:20', 'a', 'stop']),
+    archivePhase('10:15'),
+  ].join('\n')
   assert.equal(archiveTime(readTimingLog(text)), at('13:57'))
 })
 
 test('gives the last event as the archive time of a log without an archive phase', () => {
-  const apply = JSON.stringify({ t: '2026-12-19T15:00:00.000Z', s: 'a', e: 'phase', phase: 'apply' })
-  const text = [apply, log(['16:40', 'a', 'stop'], ['16:00', 'a', 'prompt'])].join('\n')
+  const apply = JSON.stringify({
+    t: '2026-12-19T15:00:00.000Z',
+    s: 'a',
+    e: 'phase',
+    phase: 'apply',
+  })
+  const text = [
+    apply,
+    log(['16:40', 'a', 'stop'], ['16:00', 'a', 'prompt']),
+  ].join('\n')
   assert.equal(archiveTime(readTimingLog(text)), at('16:40'))
 })
 
 test('gives no archive time for a log without a timed event, passing over lines that are not one', () => {
   assert.equal(archiveTime(readTimingLog('')), undefined)
   assert.equal(
-    archiveTime(readTimingLog(['not json', JSON.stringify({ t: 'yesterday', s: 'a', e: 'phase' })].join('\n'))),
+    archiveTime(
+      readTimingLog(
+        [
+          'not json',
+          JSON.stringify({ t: 'yesterday', s: 'a', e: 'phase' }),
+        ].join('\n')
+      )
+    ),
     undefined
   )
   const unreadable = ['not json', archivePhase('09:00'), '42'].join('\n')
@@ -396,7 +529,11 @@ const shape = (text: string) =>
     items: items.map(({ use: _use, cost: _cost, ...item }) => item),
   }))
 /** A line's fields when it records `count` output tokens on `model`. */
-const tokens = (count: number, model = 'claude-opus-5-5', more: Record<string, unknown> = {}) => ({
+const tokens = (
+  count: number,
+  model = 'claude-opus-5-5',
+  more: Record<string, unknown> = {}
+) => ({
   use: [{ model, req: 1, out: count, ...more }],
 })
 
@@ -404,7 +541,12 @@ test('splits a change by phase and item', () => {
   const text = log(
     ['10:00', 'a', 'prompt', spent(0)],
     ['10:01', 'a', 'phase', { phase: 'explore', ...spent(0) }],
-    ['10:04', 'a', 'artifact', { file: 'proposal.md', op: 'created', ...spent(3) }],
+    [
+      '10:04',
+      'a',
+      'artifact',
+      { file: 'proposal.md', op: 'created', ...spent(3) },
+    ],
     ['10:05', 'a', 'phase', { phase: 'apply', ...spent(0) }],
     ['10:09', 'a', 'task', { id: '1.1', done: true, ...spent(4) }],
     ['10:10', 'a', 'stop', spent(1)]
@@ -414,7 +556,14 @@ test('splits a change by phase and item', () => {
     {
       phase: 'explore',
       ms: minutes(3),
-      items: [{ kind: 'artifact', file: 'proposal.md', op: 'created', ms: minutes(3) }],
+      items: [
+        {
+          kind: 'artifact',
+          file: 'proposal.md',
+          op: 'created',
+          ms: minutes(3),
+        },
+      ],
     },
     {
       phase: 'apply',
@@ -451,7 +600,11 @@ test('adds a phase started again to its first span, in its first place', () => {
     ['10:15', 'a', 'stop', spent(6)]
   )
   assert.deepEqual(
-    breakdown(text)?.phases.map(({ phase, ms, wallMs }) => ({ phase, ms, wallMs })),
+    breakdown(text)?.phases.map(({ phase, ms, wallMs }) => ({
+      phase,
+      ms,
+      wallMs,
+    })),
     [
       { phase: 'apply', ms: minutes(10), wallMs: minutes(12) },
       { phase: 'verify', ms: minutes(2), wallMs: minutes(3) },
@@ -499,7 +652,10 @@ test('shows no rest under a second, nor in a phase without items', () => {
     ['10:09', 'a', 'stop', spent(2)]
   )
   assert.deepEqual(
-    shape(text)?.map(({ phase, items }) => ({ phase, items: items.map((item) => item.kind) })),
+    shape(text)?.map(({ phase, items }) => ({
+      phase,
+      items: items.map((item) => item.kind),
+    })),
     [
       { phase: 'apply', items: ['task'] },
       { phase: 'verify', items: [] },
@@ -524,7 +680,9 @@ test("gives each phase the wall time from its line to the next phase's, adding u
   )
   assert.equal(wallMs, minutes(80))
   // Lines before the first phase count to a phase of their own, so the sum still holds.
-  const early = breakdown(`${log(['09:50', 'a', 'prompt', spent(0)], ['09:55', 'a', 'stop', spent(5)])}\n${text}`)
+  const early = breakdown(
+    `${log(['09:50', 'a', 'prompt', spent(0)], ['09:55', 'a', 'stop', spent(5)])}\n${text}`
+  )
   assert.deepEqual(
     early?.phases.map((phase) => phase.wallMs),
     [minutes(10), minutes(43), minutes(37)]
@@ -533,7 +691,10 @@ test("gives each phase the wall time from its line to the next phase's, adding u
 })
 
 test("gives a change's wall time from its log's first line to its last", () => {
-  const text = log(['12:24', 'a', 'prompt', spent(0)], ['13:23', 'a', 'stop', spent(30)])
+  const text = log(
+    ['12:24', 'a', 'prompt', spent(0)],
+    ['13:23', 'a', 'stop', spent(30)]
+  )
   assert.equal(breakdown(text)?.wallMs, minutes(59))
 })
 
@@ -556,7 +717,12 @@ test('gives no cost to a part, nor to the change, with a request on a model the 
     ['10:01', 'a', 'prompt', spent(0)],
     ['10:05', 'a', 'stop', { ...spent(4), ...tokens(1_000_000) }],
     ['10:06', 'a', 'phase', { phase: 'verify', ...spent(0) }],
-    ['10:08', 'a', 'stop', { ...spent(2), ...tokens(1_000, 'some-other-model') }]
+    [
+      '10:08',
+      'a',
+      'stop',
+      { ...spent(2), ...tokens(1_000, 'some-other-model') },
+    ]
   )
   const result = breakdown(text)
   assert.equal(result?.phases[0]?.cost, 20)
@@ -569,8 +735,23 @@ test('gives no cost to an item with a request in fast mode', () => {
   const text = log(
     ['10:00', 'a', 'phase', { phase: 'apply', ...spent(0) }],
     ['10:01', 'a', 'prompt', spent(0)],
-    ['10:05', 'a', 'task', { id: '1.1', done: true, ...spent(4), ...tokens(1_000, 'claude-opus-5-5', { fast: true }) }],
-    ['10:07', 'a', 'task', { id: '1.2', done: true, ...spent(2), ...tokens(1_000_000) }]
+    [
+      '10:05',
+      'a',
+      'task',
+      {
+        id: '1.1',
+        done: true,
+        ...spent(4),
+        ...tokens(1_000, 'claude-opus-5-5', { fast: true }),
+      },
+    ],
+    [
+      '10:07',
+      'a',
+      'task',
+      { id: '1.2', done: true, ...spent(2), ...tokens(1_000_000) },
+    ]
   )
   const items = breakdown(text)?.phases[0]?.items
   assert.equal(items?.[0]?.cost, undefined)
@@ -594,23 +775,31 @@ test('gives no breakdown for a log without events', () => {
 })
 
 test('writes a cost in whole dollars from $1 on, and in cents under it', () => {
-  assert.deepEqual([0, 0.004, 0.5, 0.994, 0.995, 1, 1.49, 1.5, 12.345, 340.86].map(costText), [
-    '$0.00',
-    '$0.00',
-    '$0.50',
-    '$0.99',
-    '$1',
-    '$1',
-    '$1',
-    '$2',
-    '$12',
-    '$341',
-  ])
+  assert.deepEqual(
+    [0, 0.004, 0.5, 0.994, 0.995, 1, 1.49, 1.5, 12.345, 340.86].map(costText),
+    ['$0.00', '$0.00', '$0.50', '$0.99', '$1', '$1', '$1', '$2', '$12', '$341']
+  )
 })
 
 test('writes tokens in at most three digits, in thousands and millions', () => {
   assert.deepEqual(
-    [0, 940, 999, 1000, 34_259, 422_853, 999_499, 999_600, 1_492_100, 2_000_000, 9_960_000, 12_345_678].map(tokensText),
-    ['0', '940', '999', '1k', '34k', '423k', '999k', '1M', '1.5M', '2M', '10M', '12M']
+    [
+      0, 940, 999, 1000, 34_259, 422_853, 999_499, 999_600, 1_492_100,
+      2_000_000, 9_960_000, 12_345_678,
+    ].map(tokensText),
+    [
+      '0',
+      '940',
+      '999',
+      '1k',
+      '34k',
+      '423k',
+      '999k',
+      '1M',
+      '1.5M',
+      '2M',
+      '10M',
+      '12M',
+    ]
   )
 })

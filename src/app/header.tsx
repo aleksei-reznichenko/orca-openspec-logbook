@@ -5,7 +5,13 @@ import { availableUpdate, checkVersions } from '../entities/release'
 import { refresh, refreshing } from '../shared/lib'
 import type { PageTitle } from '../shared/ui'
 import { devTools } from './dev-tools'
-import { openGallery, readShown, showAbout, switchAbout, switchData } from './navigation'
+import {
+  openGallery,
+  readShown,
+  showAbout,
+  switchAbout,
+  switchData,
+} from './navigation'
 
 /**
  * What Refresh loads while the sample changes show, archived or not: nothing, as they never change. It
@@ -44,7 +50,13 @@ export function header(title: PageTitle | null): OrcaNode {
       <Box key="header-title" grow width={0}>
         {title?.line ?? null}
       </Box>
-      <Box key="header-buttons" direction="row" align="center" gap="none" shrink={false}>
+      <Box
+        key="header-buttons"
+        direction="row"
+        align="center"
+        gap="none"
+        shrink={false}
+      >
         {/* Shows the component gallery in the About page's place. The gallery has no switch of its own:
             the About button leads back. */}
         {devToolsShown ? (
@@ -65,7 +77,11 @@ export function header(title: PageTitle | null): OrcaNode {
             icon="database"
             size="xs"
             variant={sampleShown ? 'ghost' : 'solid'}
-            label={sampleShown ? "Show this worktree's changes" : 'Show sample changes'}
+            label={
+              sampleShown
+                ? "Show this worktree's changes"
+                : 'Show sample changes'
+            }
             onPress={switchData}
           />
         ) : null}
@@ -73,7 +89,14 @@ export function header(title: PageTitle | null): OrcaNode {
             spinner takes the button's place. Refresh reads the worktree's changes again while
             they show, the archived ones too where they do (see `showsArchive`), past what the worker
             remembers of them, and on the About page it checks the versions again. */}
-        <Box key="refresh-slot" width={24} height={24} align="center" justify="center" shrink={false}>
+        <Box
+          key="refresh-slot"
+          width={24}
+          height={24}
+          align="center"
+          justify="center"
+          shrink={false}
+        >
           {read(refreshing) ? (
             <Spinner label="Refreshing" labelHidden />
           ) : (
@@ -81,7 +104,15 @@ export function header(title: PageTitle | null): OrcaNode {
               icon="refresh"
               size="xs"
               label="Refresh"
-              onPress={() => refresh(aboutShown ? checkVersions : sampleShown ? loadSampleChanges : loadAfresh)}
+              onPress={() =>
+                refresh(
+                  aboutShown
+                    ? checkVersions
+                    : sampleShown
+                      ? loadSampleChanges
+                      : loadAfresh
+                )
+              }
             />
           )}
         </Box>
@@ -97,7 +128,9 @@ export function header(title: PageTitle | null): OrcaNode {
           justify="center"
           shrink={false}
           radius="md"
-          {...(warns ? { border: 'warning', background: aboutShown ? 'warning' : 'none' } : {})}
+          {...(warns
+            ? { border: 'warning', background: aboutShown ? 'warning' : 'none' }
+            : {})}
         >
           <IconButton
             key="about-button"

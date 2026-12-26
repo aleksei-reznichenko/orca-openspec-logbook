@@ -71,15 +71,27 @@ const sampleTree: readonly TreeItem[] = [
         label: 'changes',
         icon: 'folder',
         children: [
-          { key: 'add-view-switcher', label: 'add-view-switcher', icon: 'file-text', description: '0/8' },
-          { key: 'add-openspec-panel', label: 'add-openspec-panel', icon: 'file-text', description: '16/16' },
+          {
+            key: 'add-view-switcher',
+            label: 'add-view-switcher',
+            icon: 'file-text',
+            description: '0/8',
+          },
+          {
+            key: 'add-openspec-panel',
+            label: 'add-openspec-panel',
+            icon: 'file-text',
+            description: '16/16',
+          },
         ],
       },
       {
         key: 'specs',
         label: 'specs',
         icon: 'folder',
-        children: [{ key: 'sidebar-panel', label: 'sidebar-panel', icon: 'file-text' }],
+        children: [
+          { key: 'sidebar-panel', label: 'sidebar-panel', icon: 'file-text' },
+        ],
       },
     ],
   },
@@ -100,13 +112,18 @@ function visibleItems(
 ): { item: TreeItem; level: number }[] {
   return items.flatMap((item) => [
     { item, level },
-    ...(item.children && open.includes(item.key) ? visibleItems(item.children, open, level + 1) : []),
+    ...(item.children && open.includes(item.key)
+      ? visibleItems(item.children, open, level + 1)
+      : []),
   ])
 }
 
 function toggleHandTreeItem(key: string) {
   const open = read(handTreeOpen)
-  set(handTreeOpen, open.includes(key) ? open.filter((item) => item !== key) : [...open, key])
+  set(
+    handTreeOpen,
+    open.includes(key) ? open.filter((item) => item !== key) : [...open, key]
+  )
 }
 
 function handBuiltTree(): OrcaNode {
@@ -120,7 +137,12 @@ function handBuiltTree(): OrcaNode {
         return (
           // Each level indents 12px, as Orca's Tree does. A button takes only text, so the
           // description sits outside it, muted, at the right end of the row.
-          <Box key={`hand-${item.key}`} direction="row" align="center" gap="none">
+          <Box
+            key={`hand-${item.key}`}
+            direction="row"
+            align="center"
+            gap="none"
+          >
             {level > 1 ? <Box width={(level - 1) * 12} shrink={false} /> : null}
             <Box grow width={0}>
               <Row justify="between" gap="sm">
@@ -129,7 +151,11 @@ function handBuiltTree(): OrcaNode {
                   // A button has no selected state; a filled one stands in for the selected file.
                   variant={!folder && selected === item.key ? 'solid' : 'ghost'}
                   icon={folder ? (expanded ? 'expand' : 'next') : item.icon}
-                  onPress={() => (folder ? toggleHandTreeItem(item.key) : set(handTreeSelected, item.key))}
+                  onPress={() =>
+                    folder
+                      ? toggleHandTreeItem(item.key)
+                      : set(handTreeSelected, item.key)
+                  }
                 >
                   {item.label}
                 </Button>
@@ -166,17 +192,29 @@ const chevronTreeDetails = atom<readonly string[]>([])
 /** Done: a complete count such as "16/16". No count, or "0/8", is not done. */
 function isDone(item: TreeItem): boolean {
   const count = /^(\d+)\/(\d+)$/.exec(item.description ?? '')
-  return count !== null && Number(count[2]) > 0 && Number(count[1]) === Number(count[2])
+  return (
+    count !== null
+    && Number(count[2]) > 0
+    && Number(count[1]) === Number(count[2])
+  )
 }
 
 function toggleChevronTreeItem(key: string) {
   const open = read(chevronTreeOpen)
-  set(chevronTreeOpen, open.includes(key) ? open.filter((item) => item !== key) : [...open, key])
+  set(
+    chevronTreeOpen,
+    open.includes(key) ? open.filter((item) => item !== key) : [...open, key]
+  )
 }
 
 function toggleChevronTreeDetails(key: string) {
   const details = read(chevronTreeDetails)
-  set(chevronTreeDetails, details.includes(key) ? details.filter((item) => item !== key) : [...details, key])
+  set(
+    chevronTreeDetails,
+    details.includes(key)
+      ? details.filter((item) => item !== key)
+      : [...details, key]
+  )
 }
 
 function chevronLinkTree(): OrcaNode {
@@ -193,8 +231,15 @@ function chevronLinkTree(): OrcaNode {
           return [
             // Each level indents 12px, as Orca's Tree does. Every row is 24px, the height of the
             // icon button that starts it.
-            <Box key={`chevron-${item.key}`} direction="row" align="center" gap="none">
-              {level > 1 ? <Box width={(level - 1) * 12} shrink={false} /> : null}
+            <Box
+              key={`chevron-${item.key}`}
+              direction="row"
+              align="center"
+              gap="none"
+            >
+              {level > 1 ? (
+                <Box width={(level - 1) * 12} shrink={false} />
+              ) : null}
               {folder ? (
                 <IconButton
                   icon={expanded ? 'expand' : 'next'}
@@ -204,7 +249,13 @@ function chevronLinkTree(): OrcaNode {
                   onPress={() => toggleChevronTreeItem(item.key)}
                 />
               ) : (
-                <Box width={24} height={24} align="center" justify="center" shrink={false}>
+                <Box
+                  width={24}
+                  height={24}
+                  align="center"
+                  justify="center"
+                  shrink={false}
+                >
                   {isDone(item) ? (
                     <Text size="xs" tone="success">
                       ●
@@ -221,7 +272,11 @@ function chevronLinkTree(): OrcaNode {
                   {/* A Link takes the size of the Text around it, so the name stays 12px. */}
                   <Text size="xs" truncate>
                     <Link
-                      onPress={() => (folder ? toggleChevronTreeItem(item.key) : set(chevronTreeOpened, item.label))}
+                      onPress={() =>
+                        folder
+                          ? toggleChevronTreeItem(item.key)
+                          : set(chevronTreeOpened, item.label)
+                      }
                     >
                       {item.label}
                     </Link>
@@ -260,7 +315,12 @@ function chevronLinkTree(): OrcaNode {
             // An open file's details: a placeholder for now, lined up with the file's name.
             ...(detailsOpen
               ? [
-                  <Box key={`chevron-${item.key}-details`} direction="row" gap="none" paddingY="xs">
+                  <Box
+                    key={`chevron-${item.key}-details`}
+                    direction="row"
+                    gap="none"
+                    paddingY="xs"
+                  >
                     <Box width={(level - 1) * 12 + 24} shrink={false} />
                     <Text size="xs" muted>
                       Details will show up here.
@@ -286,8 +346,18 @@ function chevronLinkTree(): OrcaNode {
 function toListRowItems(items: readonly TreeItem[]): ListRowTreeItem[] {
   return items.map((item) =>
     item.children
-      ? { key: item.key, label: item.label, count: item.description, children: toListRowItems(item.children) }
-      : { key: item.key, label: item.label, count: item.description, done: isDone(item) }
+      ? {
+          key: item.key,
+          label: item.label,
+          count: item.description,
+          children: toListRowItems(item.children),
+        }
+      : {
+          key: item.key,
+          label: item.label,
+          count: item.description,
+          done: isDone(item),
+        }
   )
 }
 const listTreeItems = toListRowItems(sampleTree)
@@ -300,7 +370,10 @@ const listTableState = listRowTableState()
 // Orca's Table: cells are data only (text, numbers, a boolean drawn as a check mark, a relative
 // time), so there is no coloured dot and no 12px name. It sorts (the panel orders the rows), selects
 // a row on click, and moves between rows with the keyboard. Newest first to begin with.
-const changesTableSort = atom<TableSort>({ column: 'updated', direction: 'desc' })
+const changesTableSort = atom<TableSort>({
+  column: 'updated',
+  direction: 'desc',
+})
 
 function sortedChanges(sort: TableSort) {
   const value = (change: (typeof sampleChanges)[number]) =>
@@ -326,16 +399,34 @@ function changesTable(): OrcaNode {
       columns={[
         { key: 'done', label: 'Done', width: 'xs' },
         { key: 'name', label: 'Name', minWidth: 'sm', sortable: true },
-        { key: 'tasks', label: 'Tasks', align: 'end', width: 'xs', sortable: true },
-        { key: 'updated', label: 'Updated', align: 'end', width: 'xs', sortable: true },
+        {
+          key: 'tasks',
+          label: 'Tasks',
+          align: 'end',
+          width: 'xs',
+          sortable: true,
+        },
+        {
+          key: 'updated',
+          label: 'Updated',
+          align: 'end',
+          width: 'xs',
+          sortable: true,
+        },
       ]}
       rows={sortedChanges(sort).map((change) => ({
         key: change.name,
         cells: {
-          done: change.totalTasks > 0 && change.completedTasks === change.totalTasks,
+          done:
+            change.totalTasks > 0
+            && change.completedTasks === change.totalTasks,
           name: change.name,
           tasks: `${change.completedTasks}/${change.totalTasks}`,
-          updated: { type: 'relative', at: Date.parse(change.lastModified), format: 'short' },
+          updated: {
+            type: 'relative',
+            at: Date.parse(change.lastModified),
+            format: 'short',
+          },
         },
       }))}
       sort={sort}
@@ -406,12 +497,22 @@ export const iconNames = [
 // Compile-time checks: every name is an icon (the `satisfies` above), and no icon is missing (when
 // Orca's typings gain one, the line below stops compiling).
 // biome-ignore lint/correctness/noUnusedVariables: nothing reads it; it is there for the type check alone
-const iconNamesComplete: [Exclude<IconName, (typeof iconNames)[number]>] extends [never] ? true : false = true
+const iconNamesComplete: [
+  Exclude<IconName, (typeof iconNames)[number]>,
+] extends [never]
+  ? true
+  : false = true
 
 const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
   {
     name: 'Tree',
-    sample: () => <Tree label="Sample tree" defaultExpanded={['openspec', 'changes']} items={sampleTree} />,
+    sample: () => (
+      <Tree
+        label="Sample tree"
+        defaultExpanded={['openspec', 'changes']}
+        items={sampleTree}
+      />
+    ),
   },
   {
     // Not part of Orca's catalog: list rows arranged as a tree, for comparison with the one above.
@@ -429,7 +530,13 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
     // Not part of Orca's catalog: the tree above with list rows in place of links.
     name: 'Tree, chevron and list row',
     extra: true,
-    sample: () => listRowTree({ id: 'list', items: listTreeItems, state: listTreeState, empty: 'No items.' }),
+    sample: () =>
+      listRowTree({
+        id: 'list',
+        items: listTreeItems,
+        state: listTreeState,
+        empty: 'No items.',
+      }),
   },
   {
     // Not part of Orca's catalog: the sample changes as list rows, to compare with Orca's Table below.
@@ -494,7 +601,10 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           <Text weight="medium">medium</Text>
           <Text weight="semibold">semibold</Text>
         </Row>
-        <Text truncate>Truncated: a long line that runs past the edge of a narrow sidebar panel</Text>
+        <Text truncate>
+          Truncated: a long line that runs past the edge of a narrow sidebar
+          panel
+        </Text>
       </Stack>
     ),
   },
@@ -543,7 +653,13 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
         <IconButton icon="settings" label="Solid" variant="solid" size="xs" />
         <IconButton icon="delete" label="Danger" tone="danger" size="xs" />
         <IconButton icon="more" label="Size sm" variant="ghost" size="sm" />
-        <IconButton icon="close" label="Disabled" variant="ghost" size="xs" disabled />
+        <IconButton
+          icon="close"
+          label="Disabled"
+          variant="ghost"
+          size="xs"
+          disabled
+        />
       </Row>
     ),
   },
@@ -599,9 +715,24 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
     name: 'ListItem',
     sample: () => (
       <List label="Sample list items">
-        <ListItem title="With title" description="And a description" icon="file-text" onPress={() => undefined} />
-        <ListItem title="Current" icon="folder" current onPress={() => undefined} />
-        <ListItem title="Disabled" icon="book" disabled onPress={() => undefined} />
+        <ListItem
+          title="With title"
+          description="And a description"
+          icon="file-text"
+          onPress={() => undefined}
+        />
+        <ListItem
+          title="Current"
+          icon="folder"
+          current
+          onPress={() => undefined}
+        />
+        <ListItem
+          title="Disabled"
+          icon="book"
+          disabled
+          onPress={() => undefined}
+        />
       </List>
     ),
   },
@@ -673,7 +804,11 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
   {
     name: 'EmptyState',
     sample: () => (
-      <EmptyState title="Nothing here yet" description="Changes will show up here." icon="folder">
+      <EmptyState
+        title="Nothing here yet"
+        description="Changes will show up here."
+        icon="folder"
+      >
         <Button size="xs" variant="outline" icon="add">
           New change
         </Button>
@@ -684,7 +819,9 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
     name: 'Link',
     sample: () => (
       <Text size="xs">
-        Read the <Link href="https://github.com/stablyai/orca">Orca repository</Link> on GitHub.
+        Read the{' '}
+        <Link href="https://github.com/stablyai/orca">Orca repository</Link> on
+        GitHub.
       </Text>
     ),
   },
@@ -701,13 +838,19 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
   },
   {
     name: 'Textarea',
-    sample: () => <Textarea label="Notes" rows={3} placeholder="Cmd+Enter submits" />,
+    sample: () => (
+      <Textarea label="Notes" rows={3} placeholder="Cmd+Enter submits" />
+    ),
   },
   {
     name: 'Checkbox',
     sample: () => (
       <Stack gap="xs">
-        <Checkbox label="Checked" description="With a description" defaultChecked />
+        <Checkbox
+          label="Checked"
+          description="With a description"
+          defaultChecked
+        />
         <Checkbox label="Unchecked" />
         <Checkbox label="Disabled" disabled />
       </Stack>
@@ -751,7 +894,12 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           <Input label="Name" labelHidden placeholder="add-view-switcher" />
         </Field>
         <Field label="With an error" error="Name is already taken">
-          <Input label="With an error" labelHidden defaultValue="add-openspec-panel" invalid />
+          <Input
+            label="With an error"
+            labelHidden
+            defaultValue="add-openspec-panel"
+            invalid
+          />
         </Field>
       </Stack>
     ),
@@ -789,7 +937,11 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
     name: 'Collapsible',
     sample: () => (
       <Stack gap="none">
-        <Collapsible title="Open at first" description="With a description" defaultOpen>
+        <Collapsible
+          title="Open at first"
+          description="With a description"
+          defaultOpen
+        >
           <Text size="xs">Content of an open section.</Text>
         </Collapsible>
         <Collapsible title="Closed at first">
@@ -815,7 +967,13 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
     sample: () => (
       <Grid columns={3} gap="xs">
         {['1', '2', '3', '4', '5', '6'].map((cell) => (
-          <Box key={`grid-${cell}`} border radius="sm" padding="xs" align="center">
+          <Box
+            key={`grid-${cell}`}
+            border
+            radius="sm"
+            padding="xs"
+            align="center"
+          >
             <Text size="xs">{cell}</Text>
           </Box>
         ))}
@@ -856,7 +1014,10 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
             cells: {
               name: 'add-data-worker',
               tasks: '2/11',
-              updated: { type: 'relative', at: loadedAt - 3 * 24 * 60 * minute },
+              updated: {
+                type: 'relative',
+                at: loadedAt - 3 * 24 * 60 * minute,
+              },
             },
           },
         ]}
@@ -889,7 +1050,14 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
   },
   {
     name: 'Image',
-    sample: () => <Image src="assets/sample.png" alt="A sample gradient" size="sm" rounded />,
+    sample: () => (
+      <Image
+        src="assets/sample.png"
+        alt="A sample gradient"
+        size="sm"
+        rounded
+      />
+    ),
   },
   {
     name: 'KeyValue',
@@ -941,7 +1109,8 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
           short: <RelativeTime at={loadedAt - 5 * minute} format="short" />
         </Text>
         <Text size="xs">
-          duration: <RelativeTime at={loadedAt - 5 * minute} format="duration" muted />
+          duration:{' '}
+          <RelativeTime at={loadedAt - 5 * minute} format="duration" muted />
         </Text>
       </Stack>
     ),
@@ -949,7 +1118,16 @@ const samples: { name: string; sample: () => OrcaNode; extra?: boolean }[] = [
   {
     name: 'Box',
     sample: () => (
-      <Box direction="row" gap="md" padding="sm" border radius="md" background="muted" align="center" justify="between">
+      <Box
+        direction="row"
+        gap="md"
+        padding="sm"
+        border
+        radius="md"
+        background="muted"
+        align="center"
+        justify="between"
+      >
         <Text size="xs">Deploys</Text>
         <Badge tone="success">Healthy</Badge>
       </Box>
@@ -976,4 +1154,6 @@ export function galleryPage(): { body: OrcaNode } {
 }
 
 /** The catalog components shown, without the extra comparison samples. */
-export const galleryNames = samples.filter(({ extra }) => !extra).map(({ name }) => name)
+export const galleryNames = samples
+  .filter(({ extra }) => !extra)
+  .map(({ name }) => name)

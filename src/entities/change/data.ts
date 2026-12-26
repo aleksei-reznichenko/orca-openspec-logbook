@@ -9,7 +9,12 @@ import type {
   Unchanged,
 } from '../../shared/openspec'
 import { splitArchiveName } from '../../shared/openspec'
-import { dropDocumentReads, forgetDocuments, moveDocuments, startDocumentViews } from './documents'
+import {
+  dropDocumentReads,
+  forgetDocuments,
+  moveDocuments,
+  startDocumentViews,
+} from './documents'
 import { changeKey, isArchiveOf, readChangeKey } from './keys'
 import { forgetGone, movePage, shownPage } from './memory'
 import { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
@@ -20,7 +25,10 @@ import { isForAnotherWorktree, reasonOf } from './worktree'
  * The active and archived changes the panel shows: the sample ones, or the focused worktree's while
  * those show, as the last read found them.
  */
-export const panelData = atom<{ changes: readonly Change[]; archive: readonly Change[] }>({
+export const panelData = atom<{
+  changes: readonly Change[]
+  archive: readonly Change[]
+}>({
   changes: sampleChanges,
   archive: sampleArchivedChanges,
 })
@@ -48,7 +56,10 @@ const archiveData = atom<ArchiveData>({ answer: null, error: '' })
  * brought the list or confirmed it `unchanged`; `null` until one has. Only the minute is kept, and set
  * only when it differs, so the reads that learn nothing draw the panel again at most once a minute.
  */
-export const syncedAt = atom<{ changes: number | null; archive: number | null }>({ changes: null, archive: null })
+export const syncedAt = atom<{
+  changes: number | null
+  archive: number | null
+}>({ changes: null, archive: null })
 
 /**
  * When the sample changes were last loaded, as milliseconds since the epoch: as the panel showed on
@@ -129,7 +140,10 @@ let soughtPage = ''
  * and nothing of the list held; else the version of the list in `held`, the answer the panel holds,
  * when it has one; and else nothing, so the request goes without an input, as it always has.
  */
-function listInput(held: ChangesAnswer | ArchiveAnswer | null, fresh: boolean): ListInput | undefined {
+function listInput(
+  held: ChangesAnswer | ArchiveAnswer | null,
+  fresh: boolean
+): ListInput | undefined {
   if (fresh) return { fresh: true }
   const have = held?.kind === 'changes' ? held.version : undefined
   return have === undefined ? undefined : { have }
@@ -166,18 +180,23 @@ type ReadOptions = { fresh?: boolean }
  * list lacks it (see `lookForPage`). It counts as finished before that, but ends only once the look has. Every
  * read that lands also settles where an archived change's open page belongs (see `settleArchivedPage`).
  */
-export async function readWorktree({ fresh = false }: ReadOptions = {}): Promise<void> {
+export async function readWorktree({
+  fresh = false,
+}: ReadOptions = {}): Promise<void> {
   const number = ++newestRead
   worktreeReading = true
   const input = listInput(read(worktreeData).answer, fresh)
   let answer: (ChangesAnswer | Unchanged) & ForWorkspace
   try {
-    answer = await (input ? plugin.request('openspec.changes', input) : plugin.request('openspec.changes'))
+    answer = await (input
+      ? plugin.request('openspec.changes', input)
+      : plugin.request('openspec.changes'))
   } catch (error) {
     if (number !== newestRead) return
     finishWorktreeRead()
     const reason = reasonOf(error)
-    if (read(worktreeData).error !== reason) set(worktreeData, { ...read(worktreeData), error: reason })
+    if (read(worktreeData).error !== reason)
+      set(worktreeData, { ...read(worktreeData), error: reason })
     settleArchivedPage()
     return
   }
@@ -186,15 +205,23 @@ export async function readWorktree({ fresh = false }: ReadOptions = {}): Promise
   if (isForAnotherWorktree(answer)) return
   noteSynced('changes')
   const held = read(worktreeData)
-  if (answer.kind === 'unchanged' || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)) {
-    if (held.answer?.kind === 'changes') forgetGone({ found: held.answer.changes.map(changeKey), archived: false })
+  if (
+    answer.kind === 'unchanged'
+    || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)
+  ) {
+    if (held.answer?.kind === 'changes')
+      forgetGone({ found: held.answer.changes.map(changeKey), archived: false })
     if (held.error !== '') set(worktreeData, { ...held, error: '' })
     settleArchivedPage()
     await lookForPage({ fresh })
     return
   }
-  if (answer.kind === 'changes') forgetGone({ found: answer.changes.map(changeKey), archived: false })
-  set(panelData, { ...read(panelData), changes: answer.kind === 'changes' ? answer.changes : [] })
+  if (answer.kind === 'changes')
+    forgetGone({ found: answer.changes.map(changeKey), archived: false })
+  set(panelData, {
+    ...read(panelData),
+    changes: answer.kind === 'changes' ? answer.changes : [],
+  })
   set(worktreeData, { answer, error: '' })
   settleArchivedPage()
   await lookForPage({ fresh })
@@ -233,7 +260,9 @@ function endLook({ failed }: { failed: boolean }): void {
   const key = soughtPage
   soughtPage = ''
   if (key === '' || key !== read(shownPage)) return
-  const found = failed ? undefined : read(panelData).archive.find(({ name }) => isArchiveOf(name, key))
+  const found = failed
+    ? undefined
+    : read(panelData).archive.find(({ name }) => isArchiveOf(name, key))
   if (found) followChange(key, changeKey(found))
   else noteMissing(key)
 }
@@ -271,7 +300,9 @@ function settleArchivedPage(): void {
     return
   }
   const folder = key.slice('archive/'.length)
-  const found = changes.find(({ name }) => name === folder) ?? changes.find(({ name }) => isArchiveOf(folder, name))
+  const found =
+    changes.find(({ name }) => name === folder)
+    ?? changes.find(({ name }) => isArchiveOf(folder, name))
   if (found && wouldBeListed(folder)) followChange(key, changeKey(found))
   else noteMissing(key)
 }
@@ -283,7 +314,11 @@ function settleArchivedPage(): void {
  */
 function followChange(from: string, to: string): void {
   const { [from]: time, ...times } = read(timingData)
-  if (time) set(timingData, { ...times, [to]: { ...time, reading: false, readAt: null } })
+  if (time)
+    set(timingData, {
+      ...times,
+      [to]: { ...time, reading: false, readAt: null },
+    })
   moveDocuments(from, to)
   movePage(from, to)
   noteMissing('')
@@ -305,8 +340,12 @@ export function readOpenPage(): void {
   if (key === '' || read(dataSource) === 'sample') return
   const { archived } = readChangeKey(key)
   const { changes, archive } = read(panelData)
-  if ((archived ? archiveListState() : activeListState()).kind !== 'changes') return
-  if ((archived ? archive : changes).some((change) => changeKey(change) === key)) return
+  if ((archived ? archiveListState() : activeListState()).kind !== 'changes')
+    return
+  if (
+    (archived ? archive : changes).some((change) => changeKey(change) === key)
+  )
+    return
   if (archived ? archiveReading : worktreeReading) return
   void (archived ? readArchived() : readWorktree())
 }
@@ -319,8 +358,15 @@ export function readOpenPage(): void {
  */
 export function isSought(key: string): boolean {
   if (read(dataSource) === 'sample') return false
-  const list = readChangeKey(key).archived ? archiveListState() : activeListState()
-  return isUnread(list) || (list.kind === 'changes' && list.error === '' && read(missingPage) !== key)
+  const list = readChangeKey(key).archived
+    ? archiveListState()
+    : activeListState()
+  return (
+    isUnread(list)
+    || (list.kind === 'changes'
+      && list.error === ''
+      && read(missingPage) !== key)
+  )
 }
 
 /**
@@ -328,18 +374,23 @@ export function isSought(key: string): boolean {
  * that lands ends a look for an active change's open page, if one runs (see `endLook`), and one that works settles
  * where an archived change's belongs (see `settleArchivedPage`).
  */
-export async function readArchived({ fresh = false }: ReadOptions = {}): Promise<void> {
+export async function readArchived({
+  fresh = false,
+}: ReadOptions = {}): Promise<void> {
   const number = ++newestArchiveRead
   archiveReading = true
   const input = listInput(read(archiveData).answer, fresh)
   let answer: (ArchiveAnswer | Unchanged) & ForWorkspace
   try {
-    answer = await (input ? plugin.request('openspec.archive', input) : plugin.request('openspec.archive'))
+    answer = await (input
+      ? plugin.request('openspec.archive', input)
+      : plugin.request('openspec.archive'))
   } catch (error) {
     if (number !== newestArchiveRead) return
     archiveReading = false
     const reason = reasonOf(error)
-    if (read(archiveData).error !== reason) set(archiveData, { ...read(archiveData), error: reason })
+    if (read(archiveData).error !== reason)
+      set(archiveData, { ...read(archiveData), error: reason })
     endLook({ failed: true })
     return
   }
@@ -352,15 +403,23 @@ export async function readArchived({ fresh = false }: ReadOptions = {}): Promise
   }
   noteSynced('archive')
   const held = read(archiveData)
-  if (answer.kind === 'unchanged' || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)) {
-    if (held.answer?.kind === 'changes') forgetGone({ found: held.answer.changes.map(changeKey), archived: true })
+  if (
+    answer.kind === 'unchanged'
+    || (answer.kind !== 'changes' && answer.kind === held.answer?.kind)
+  ) {
+    if (held.answer?.kind === 'changes')
+      forgetGone({ found: held.answer.changes.map(changeKey), archived: true })
     if (held.error !== '') set(archiveData, { ...held, error: '' })
     endLook({ failed: false })
     settleArchivedPage()
     return
   }
-  if (answer.kind === 'changes') forgetGone({ found: answer.changes.map(changeKey), archived: true })
-  set(panelData, { ...read(panelData), archive: answer.kind === 'changes' ? answer.changes : [] })
+  if (answer.kind === 'changes')
+    forgetGone({ found: answer.changes.map(changeKey), archived: true })
+  set(panelData, {
+    ...read(panelData),
+    archive: answer.kind === 'changes' ? answer.changes : [],
+  })
   set(archiveData, { answer, error: '' })
   endLook({ failed: false })
   settleArchivedPage()
@@ -397,7 +456,11 @@ export function forgetWorktree(): void {
 }
 
 /** What a list of changes can show: see `activeListState` and `archiveListState`. */
-export type ListState = { kind?: ChangesAnswer['kind']; older: number; error: string }
+export type ListState = {
+  kind?: ChangesAnswer['kind']
+  older: number
+  error: string
+}
 
 /** Whether a list's changes haven't been read yet: no read has answered, nor failed. */
 export function isUnread({ kind, error }: ListState): boolean {
@@ -410,7 +473,8 @@ export function isUnread({ kind, error }: ListState): boolean {
  * always there.
  */
 export function activeListState(): ListState {
-  if (read(dataSource) === 'sample') return { kind: 'changes', older: 0, error: '' }
+  if (read(dataSource) === 'sample')
+    return { kind: 'changes', older: 0, error: '' }
   const { answer, error } = read(worktreeData)
   return { kind: answer?.kind, older: 0, error }
 }
@@ -420,12 +484,15 @@ export function activeListState(): ListState {
  * older archived changes the worker left out.
  */
 export function archiveListState(): ListState {
-  if (read(dataSource) === 'sample') return { kind: 'changes', older: 0, error: '' }
+  if (read(dataSource) === 'sample')
+    return { kind: 'changes', older: 0, error: '' }
   const active = read(worktreeData)
   const { answer, error } = read(archiveData)
   // Both lists are in one folder, so what keeps the active changes from being read keeps the archived
   // ones too: no need to wait for the archive's own answer to say so.
-  const kind = answer?.kind ?? (active.answer?.kind === 'changes' ? undefined : active.answer?.kind)
+  const kind =
+    answer?.kind
+    ?? (active.answer?.kind === 'changes' ? undefined : active.answer?.kind)
   return { kind, older: answer && 'older' in answer ? answer.older : 0, error }
 }
 
@@ -435,7 +502,12 @@ export function archiveListState(): ListState {
  * and the change's busy time when the last read began, `readAt`, which says whether the answer is still
  * current (see `refreshTimes`): `null` once something asks for it to be read again.
  */
-export type TimingRead = { answer?: TimingAnswer; error: string; reading: boolean; readAt: number | undefined | null }
+export type TimingRead = {
+  answer?: TimingAnswer
+  error: string
+  reading: boolean
+  readAt: number | undefined | null
+}
 
 /** What reading each change's time found, by its key, while the worktree's changes show. */
 export const timingData = atom<Readonly<Record<string, TimingRead>>>({})
@@ -452,18 +524,32 @@ let timingReads = 0
  * change to be read again (`readAt: null`), as the focus event that empties `timingData` may not come.
  * It never rejects.
  */
-export async function readChangeTime(key: string, busyMs: number | undefined): Promise<void> {
+export async function readChangeTime(
+  key: string,
+  busyMs: number | undefined
+): Promise<void> {
   const number = ++timingReads
   newestTimingReads.set(key, number)
   const known = read(timingData)[key]
   set(timingData, {
     ...read(timingData),
-    [key]: { ...known, error: known?.error ?? '', reading: true, readAt: busyMs },
+    [key]: {
+      ...known,
+      error: known?.error ?? '',
+      reading: true,
+      readAt: busyMs,
+    },
   })
-  const land = (result: Pick<TimingRead, 'answer' | 'error'>, readAt: TimingRead['readAt'] = busyMs) => {
+  const land = (
+    result: Pick<TimingRead, 'answer' | 'error'>,
+    readAt: TimingRead['readAt'] = busyMs
+  ) => {
     if (newestTimingReads.get(key) !== number) return
     const now = read(timingData)[key]
-    set(timingData, { ...read(timingData), [key]: { ...now, ...result, reading: false, readAt } })
+    set(timingData, {
+      ...read(timingData),
+      [key]: { ...now, ...result, reading: false, readAt },
+    })
   }
   try {
     const answer = await plugin.request('openspec.timing', { key })
@@ -513,7 +599,12 @@ export function refreshTimes(): void {
 export function staleTimes(): void {
   set(
     timingData,
-    Object.fromEntries(Object.entries(read(timingData)).map(([key, data]) => [key, { ...data, readAt: null }]))
+    Object.fromEntries(
+      Object.entries(read(timingData)).map(([key, data]) => [
+        key,
+        { ...data, readAt: null },
+      ])
+    )
   )
 }
 
@@ -525,7 +616,9 @@ export function staleTimes(): void {
 export function timingOf(key: string): TimingRead | undefined {
   if (read(dataSource) === 'sample') {
     const breakdown = sampleTimings[key]
-    const answer: TimingAnswer = breakdown ? { kind: 'timing', breakdown } : { kind: 'no-log' }
+    const answer: TimingAnswer = breakdown
+      ? { kind: 'timing', breakdown }
+      : { kind: 'no-log' }
     return { answer, error: '', reading: false, readAt: breakdown?.ms }
   }
   return read(timingData)[key]

@@ -24,7 +24,12 @@ const headingHeight = 16
 const wideShare = '33%'
 
 /** The info button after a cell's heading (see `dashboard`), outlined while `on`. */
-export type CellInfo = { key: string; label: string; onPress: () => void; on?: boolean }
+export type CellInfo = {
+  key: string
+  label: string
+  onPress: () => void
+  on?: boolean
+}
 
 /** A small text at the right end of a cell's value (see `dashboard`), in Orca's `tone`. */
 export type CellAddition = { text: string; tone: Tone }
@@ -44,7 +49,10 @@ export type DashboardCell = {
 }
 
 /** A cell's addition (see `CellAddition`) of `text` in `tone`, to spread into the cell: none without `text`. */
-export function cellAddition(text: string | undefined, tone: Tone): Pick<DashboardCell, 'addition'> {
+export function cellAddition(
+  text: string | undefined,
+  tone: Tone
+): Pick<DashboardCell, 'addition'> {
   return text === undefined ? {} : { addition: { text, tone } }
 }
 
@@ -53,7 +61,10 @@ export function cellAddition(text: string | undefined, tone: Tone): Pick<Dashboa
  * muted, which the cell's own Text draws inline, so it still ends in an ellipsis when too long. Without
  * a tone, `text` as it is.
  */
-export function tonedValue(text: string, tone: Tone | 'muted' | undefined): OrcaNode {
+export function tonedValue(
+  text: string,
+  tone: Tone | 'muted' | undefined
+): OrcaNode {
   if (tone === undefined) return text
   if (tone === 'muted') {
     return (
@@ -74,9 +85,15 @@ export function tonedValue(text: string, tone: Tone | 'muted' | undefined): Orca
  * `countLabel`): the number alone once every one is done, else yellow, Orca's warning tone, with "+" and the
  * number left as its addition, in the same yellow.
  */
-export function countCell(count: number, of: number): Pick<DashboardCell, 'value' | 'addition'> {
+export function countCell(
+  count: number,
+  of: number
+): Pick<DashboardCell, 'value' | 'addition'> {
   if (count === of) return { value: countLabel(count, of) }
-  return { value: tonedValue(countLabel(count, of), 'warning'), addition: { text: `+${of - count}`, tone: 'warning' } }
+  return {
+    value: tonedValue(countLabel(count, of), 'warning'),
+    addition: { text: `+${of - count}`, tone: 'warning' },
+  }
 }
 
 /**
@@ -136,87 +153,111 @@ export function dashboard({
 }: {
   id: string
   cells: readonly DashboardCell[]
-  progress: { key: string; checked: number; total: number; start?: string; middle?: string } | null
+  progress: {
+    key: string
+    checked: number
+    total: number
+    start?: string
+    middle?: string
+  } | null
   tabs: 'above' | 'below'
   inset?: number
 }): OrcaNode {
   const space = <Box height={8} shrink={false} />
-  const spacer = (name: string, width: number) => <Box key={`${id}-dashboard-${name}`} width={width} shrink={false} />
+  const spacer = (name: string, width: number) => (
+    <Box key={`${id}-dashboard-${name}`} width={width} shrink={false} />
+  )
   return (
     <Box key={`${id}-dashboard`} gap="none">
       {tabs === 'above' ? space : null}
       <Box key={`${id}-dashboard-cells`} direction="row" gap="none">
         {inset === undefined ? null : indent(inset)}
         <Box grow width={0} direction="row" gap="none" height={56}>
-          {cells.flatMap(({ cell, heading, value, info, addition, wide }, index) => [
-            ...(index > 0 ? [spacer(`before-line-${cell}`, beforeLine)] : []),
-            ...(index > 0 || inset !== undefined
-              ? [
-                  <Separator key={`${id}-dashboard-line-${cell}`} orientation="vertical" />,
-                  spacer(`after-line-${cell}`, afterLine),
-                ]
-              : []),
-            <Box
-              key={`${id}-dashboard-${cell}`}
-              grow
-              width={0}
-              minWidth={wide ? wideShare : 0}
-              paddingY="sm"
-              gap="none"
-            >
-              {info === undefined ? (
-                <Text size="xs" muted truncate>
-                  {heading}
-                </Text>
-              ) : (
-                <Box direction="row" align="center" gap="xs" height={headingHeight}>
+          {cells.flatMap(
+            ({ cell, heading, value, info, addition, wide }, index) => [
+              ...(index > 0 ? [spacer(`before-line-${cell}`, beforeLine)] : []),
+              ...(index > 0 || inset !== undefined
+                ? [
+                    <Separator
+                      key={`${id}-dashboard-line-${cell}`}
+                      orientation="vertical"
+                    />,
+                    spacer(`after-line-${cell}`, afterLine),
+                  ]
+                : []),
+              <Box
+                key={`${id}-dashboard-${cell}`}
+                grow
+                width={0}
+                minWidth={wide ? wideShare : 0}
+                paddingY="sm"
+                gap="none"
+              >
+                {info === undefined ? (
                   <Text size="xs" muted truncate>
                     {heading}
                   </Text>
-                  <Box shrink={false}>
-                    <IconButton
-                      key={info.key}
-                      icon="info"
-                      label={info.label}
-                      size="xs"
-                      variant={info.on ? 'outline' : 'ghost'}
-                      onPress={info.onPress}
-                    />
-                  </Box>
-                </Box>
-              )}
-              {addition === undefined ? (
-                <Text size="md" truncate>
-                  {value}
-                </Text>
-              ) : (
-                <Box direction="row" align="end" gap="xs">
-                  <Box shrink={false}>
-                    <Text size="md" truncate>
-                      {value}
-                    </Text>
-                  </Box>
+                ) : (
                   <Box
-                    key={`${id}-dashboard-addition-${cell}`}
-                    grow
-                    width={0}
-                    minWidth={0}
                     direction="row"
-                    justify="end"
+                    align="center"
+                    gap="xs"
+                    height={headingHeight}
                   >
-                    <Text size="md" tone={addition.tone} truncate>
-                      <Text size="xs" tone={addition.tone}>
-                        {addition.text}
-                      </Text>
+                    <Text size="xs" muted truncate>
+                      {heading}
                     </Text>
+                    <Box shrink={false}>
+                      <IconButton
+                        key={info.key}
+                        icon="info"
+                        label={info.label}
+                        size="xs"
+                        variant={info.on ? 'outline' : 'ghost'}
+                        onPress={info.onPress}
+                      />
+                    </Box>
                   </Box>
-                </Box>
-              )}
-            </Box>,
-          ])}
+                )}
+                {addition === undefined ? (
+                  <Text size="md" truncate>
+                    {value}
+                  </Text>
+                ) : (
+                  <Box direction="row" align="end" gap="xs">
+                    <Box shrink={false}>
+                      <Text size="md" truncate>
+                        {value}
+                      </Text>
+                    </Box>
+                    <Box
+                      key={`${id}-dashboard-addition-${cell}`}
+                      grow
+                      width={0}
+                      minWidth={0}
+                      direction="row"
+                      justify="end"
+                    >
+                      <Text size="md" tone={addition.tone} truncate>
+                        <Text size="xs" tone={addition.tone}>
+                          {addition.text}
+                        </Text>
+                      </Text>
+                    </Box>
+                  </Box>
+                )}
+              </Box>,
+            ]
+          )}
         </Box>
       </Box>
-      {progress ? <Box key={`${id}-dashboard-before-progress`} height={8} shrink={false} /> : null}
+      {progress ? (
+        <Box
+          key={`${id}-dashboard-before-progress`}
+          height={8}
+          shrink={false}
+        />
+      ) : null}
       {progress ? progressRow(progress) : null}
       {tabs === 'below' ? space : null}
     </Box>

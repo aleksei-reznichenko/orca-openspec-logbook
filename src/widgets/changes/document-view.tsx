@@ -1,10 +1,29 @@
 import type { OrcaNode } from 'orca'
 import { Box, IconButton, read, Text } from 'orca'
 import type { ParsedDocument } from '../../entities/change'
-import { changeKey, dataSource, documentOf, noteDocumentView, openDocument, openErrorOf } from '../../entities/change'
-import type { Block, Change, DocumentId, Sectioned } from '../../shared/openspec'
+import {
+  changeKey,
+  dataSource,
+  documentOf,
+  noteDocumentView,
+  openDocument,
+  openErrorOf,
+} from '../../entities/change'
+import type {
+  Block,
+  Change,
+  DocumentId,
+  Sectioned,
+} from '../../shared/openspec'
 import { documentFiles } from '../../shared/openspec'
-import { mutedLine, openBranchNodes, prose, proseNodes, slot, treeNode } from '../../shared/ui'
+import {
+  mutedLine,
+  openBranchNodes,
+  prose,
+  proseNodes,
+  slot,
+  treeNode,
+} from '../../shared/ui'
 
 /**
  * The most layout nodes a document may take, with everything in it open (see `partNodes`): one that would take
@@ -19,7 +38,8 @@ const mostNodes = 2500
 const longestTitle = 200
 
 /** What a section's row, or another of a document, says on its one line, cut after `most`, where no panel is wide enough for it. */
-export const oneLine = (text: string, most = longestTitle) => (text.length > most ? `${text.slice(0, most)}…` : text)
+export const oneLine = (text: string, most = longestTitle) =>
+  text.length > most ? `${text.slice(0, most)}…` : text
 
 /** A section of any document. What else one holds is for its own view to draw. */
 type AnySection = { title: string; blocks: readonly Block[] }
@@ -36,7 +56,12 @@ export type SectionShape<Section> = {
 export function listItems(blocks: readonly Block[]): number {
   return blocks.reduce(
     (sum, block) =>
-      sum + (block.kind === 'list' ? block.items.length : block.kind === 'markdown' ? (block.items ?? 0) : 0),
+      sum
+      + (block.kind === 'list'
+        ? block.items.length
+        : block.kind === 'markdown'
+          ? (block.items ?? 0)
+          : 0),
     0
   )
 }
@@ -51,13 +76,19 @@ export function partNodes<Section extends AnySection>(
   { nodes }: SectionShape<Section>
 ): number {
   return sections.reduce(
-    (sum, section) => sum + 11 + openBranchNodes + proseNodes(section.blocks) + nodes(section),
+    (sum, section) =>
+      sum + 11 + openBranchNodes + proseNodes(section.blocks) + nodes(section),
     proseNodes(intro)
   )
 }
 
 /** A section of a document as its view shows it: its id, for the choice about it, whether it is open, and whether it is empty. */
-export type ShownSection<Section> = { section: Section; sectionId: string; open: boolean; empty: boolean }
+export type ShownSection<Section> = {
+  section: Section
+  sectionId: string
+  open: boolean
+  empty: boolean
+}
 
 /**
  * The sections of a document of the change keyed `key`, in order: each with the id its choice is remembered by,
@@ -85,12 +116,20 @@ export function shownSections<Section extends AnySection>({
     titles.set(section.title, nth + 1)
     const sectionId = `${section.title}\n${nth}`
     const empty = shape.isEmpty(section)
-    return { section, sectionId, open: !empty && (choices[`${key}\n${sectionId}`] ?? true), empty }
+    return {
+      section,
+      sectionId,
+      open: !empty && (choices[`${key}\n${sectionId}`] ?? true),
+      empty,
+    }
   })
 }
 
 /** What `document` of the change keyed `key` is parsed to, or undefined while its view has none to draw. */
-export function parsedOf<Id extends DocumentId>(key: string, document: Id): ParsedDocument[Id] | undefined {
+export function parsedOf<Id extends DocumentId>(
+  key: string,
+  document: Id
+): ParsedDocument[Id] | undefined {
   const answer = documentOf(key, document)?.answer
   return answer?.kind === 'document' ? answer.parsed : undefined
 }
@@ -104,7 +143,11 @@ export function parsedOf<Id extends DocumentId>(key: string, document: Id): Pars
  *
  * Key: `<id>-open-<document>-<change>`.
  */
-export function openDocumentButton(id: string, change: Change, document: DocumentId): OrcaNode {
+export function openDocumentButton(
+  id: string,
+  change: Change,
+  document: DocumentId
+): OrcaNode {
   const key = changeKey(change)
   const known = documentOf(key, document)
   const hasFile = known?.answer
@@ -167,7 +210,12 @@ export function documentView<Section extends AnySection>({
   sections: readonly ShownSection<Section>[] | undefined
   count: (section: Section) => number
   choose: (sectionId: string, open: boolean) => void
-  rows: (shown: { section: Section; sectionId: string; at: string; inset: number }) => OrcaNode[]
+  rows: (shown: {
+    section: Section
+    sectionId: string
+    at: string
+    inset: number
+  }) => OrcaNode[]
 }): OrcaNode[] {
   const key = changeKey(change)
   noteDocumentView(change, document)
@@ -176,56 +224,93 @@ export function documentView<Section extends AnySection>({
   const above = [
     ...(openError === ''
       ? []
-      : [mutedLine(`${id}-${document}-open-error-${key}`, slot, `Couldn't open the ${document}: ${openError}`)]),
+      : [
+          mutedLine(
+            `${id}-${document}-open-error-${key}`,
+            slot,
+            `Couldn't open the ${document}: ${openError}`
+          ),
+        ]),
     ...(known?.answer && known.error !== ''
-      ? [mutedLine(`${id}-${document}-error-${key}`, slot, `Couldn't read the ${document} again: ${known.error}`)]
+      ? [
+          mutedLine(
+            `${id}-${document}-error-${key}`,
+            slot,
+            `Couldn't read the ${document} again: ${known.error}`
+          ),
+        ]
       : []),
   ]
-  const line = (text: string) => [...above, mutedLine(`${id}-view-${key}`, slot, text)]
+  const line = (text: string) => [
+    ...above,
+    mutedLine(`${id}-view-${key}`, slot, text),
+  ]
 
   if (!known?.answer)
-    return line(known?.error ? `Couldn't read the ${document}: ${known.error}` : `Reading the ${document}…`)
-  if (known.answer.kind === 'too-long') return line(`The ${document} is too long to show here.`)
+    return line(
+      known?.error
+        ? `Couldn't read the ${document}: ${known.error}`
+        : `Reading the ${document}…`
+    )
+  if (known.answer.kind === 'too-long')
+    return line(`The ${document} is too long to show here.`)
   if (!parsed) return line(`No ${document} yet.`)
   if (!sections) {
     const blocks = [{ kind: 'markdown' as const, content: parsed.text }]
-    return [...above, ...prose({ key: `${id}-${document}-whole-${key}`, blocks, inset: 0 })]
+    return [
+      ...above,
+      ...prose({ key: `${id}-${document}-whole-${key}`, blocks, inset: 0 }),
+    ]
   }
 
-  const branches = sections.flatMap(({ section, sectionId, open, empty }, index) => {
-    const at = `${key}:${index + 1}`
-    const title = oneLine(section.title)
-    const items = count(section)
-    return treeNode({
-      key: `${id}-${name}-${at}`,
-      lead: {
-        chevron: {
-          key: `${id}-${name}-chevron-${at}`,
-          open,
-          label: `${open ? 'Collapse' : 'Expand'} ${title}`,
-          onToggle: () => choose(sectionId, !open),
+  const branches = sections.flatMap(
+    ({ section, sectionId, open, empty }, index) => {
+      const at = `${key}:${index + 1}`
+      const title = oneLine(section.title)
+      const items = count(section)
+      return treeNode({
+        key: `${id}-${name}-${at}`,
+        lead: {
+          chevron: {
+            key: `${id}-${name}-chevron-${at}`,
+            open,
+            label: `${open ? 'Collapse' : 'Expand'} ${title}`,
+            onToggle: () => choose(sectionId, !open),
+          },
         },
-      },
-      text: title,
-      ...(items === 0
-        ? {}
-        : {
-            trailing: (
-              <Box key={`${id}-${name}-count-${at}`} shrink={false}>
-                <Text size="xs" muted>
-                  {`${items}`}
-                </Text>
-              </Box>
-            ),
-          }),
-      children: {
-        key: `${id}-${name}-children-${at}`,
-        guideKey: `${id}-${name}-guide-${at}`,
-        end: { key: `${id}-${name}-end-${at}`, spaceKey: `${id}-${name}-end-space-${at}` },
-        empty,
-        rows: ({ labelStart: inset }) => rows({ section, sectionId, at, inset }),
-      },
-    })
-  })
-  return [...above, ...prose({ key: `${id}-${document}-intro-${key}`, blocks: parsed.intro, inset: 0 }), ...branches]
+        text: title,
+        ...(items === 0
+          ? {}
+          : {
+              trailing: (
+                <Box key={`${id}-${name}-count-${at}`} shrink={false}>
+                  <Text size="xs" muted>
+                    {`${items}`}
+                  </Text>
+                </Box>
+              ),
+            }),
+        children: {
+          key: `${id}-${name}-children-${at}`,
+          guideKey: `${id}-${name}-guide-${at}`,
+          end: {
+            key: `${id}-${name}-end-${at}`,
+            spaceKey: `${id}-${name}-end-space-${at}`,
+          },
+          empty,
+          rows: ({ labelStart: inset }) =>
+            rows({ section, sectionId, at, inset }),
+        },
+      })
+    }
+  )
+  return [
+    ...above,
+    ...prose({
+      key: `${id}-${document}-intro-${key}`,
+      blocks: parsed.intro,
+      inset: 0,
+    }),
+    ...branches,
+  ]
 }

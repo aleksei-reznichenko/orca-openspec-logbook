@@ -13,7 +13,14 @@ import type { Change } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
 import { countCell, dashboard, slot } from '../../shared/ui'
 import type { ChangeListState, RowEnd } from '../../widgets/changes'
-import { canHideTasks, changesContent, changesToggle, rowEnd, spentCell, tasksCell } from '../../widgets/changes'
+import {
+  canHideTasks,
+  changesContent,
+  changesToggle,
+  rowEnd,
+  spentCell,
+  tasksCell,
+} from '../../widgets/changes'
 
 /**
  * The archived changes' dashboard (see `dashboard`), under the tabs that switch the lists:
@@ -47,10 +54,25 @@ function archivedDashboard(changes: readonly Change[], end: RowEnd): OrcaNode {
       infoKey: spent === '–' ? undefined : 'changes-spent-info',
       end,
     }),
-    { cell: 'changes', heading: 'Changes', ...countCell(changes.filter(isDone).length, changes.length) },
-    tasksCell({ checked, total, infoKey: canHideTasks(changes) ? 'changes-tasks-info' : undefined, end }),
+    {
+      cell: 'changes',
+      heading: 'Changes',
+      ...countCell(changes.filter(isDone).length, changes.length),
+    },
+    tasksCell({
+      checked,
+      total,
+      infoKey: canHideTasks(changes) ? 'changes-tasks-info' : undefined,
+      end,
+    }),
   ]
-  return dashboard({ id: 'changes', cells, progress: null, tabs: 'above', inset: slot / 2 })
+  return dashboard({
+    id: 'changes',
+    cells,
+    progress: null,
+    tabs: 'above',
+    inset: slot / 2,
+  })
 }
 
 /**

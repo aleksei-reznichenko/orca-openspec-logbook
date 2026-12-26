@@ -48,7 +48,10 @@ export function rowNodes({
   key?: string
 }): number {
   const characters = texts.reduce((sum, text) => sum + (text?.length ?? 0), 0)
-  const bytes = texts.reduce((sum, text) => sum + utf8.encode(text).length, keysPerRow[row] * utf8.encode(key).length)
+  const bytes = texts.reduce(
+    (sum, text) => sum + utf8.encode(text).length,
+    keysPerRow[row] * utf8.encode(key).length
+  )
   const over = Math.max(
     (characters - freeLength.characters) / nodeLength.characters,
     (bytes - freeLength.bytes) / nodeLength.bytes
@@ -76,20 +79,32 @@ export function sessionsNodes({ allOpen }: { allOpen: boolean }): number {
   if (!content) return 0
   // A chat's title is also in the names of its two buttons, and a change's name in that of its button and, with a time,
   // in one key more than a leaf has it.
-  const chats = content.titles.map((title) => rowNodes({ row: 'branch', nodes: 23, texts: [title, title, title] }))
-  const changes = content.changes.map((key) => rowNodes({ row: 'leaf', nodes: 24, texts: [key, key, key], key }))
-  return [...chats, ...changes].reduce((sum, nodes) => sum + nodes, 73 + 4 * content.lines)
+  const chats = content.titles.map((title) =>
+    rowNodes({ row: 'branch', nodes: 23, texts: [title, title, title] })
+  )
+  const changes = content.changes.map((key) =>
+    rowNodes({ row: 'leaf', nodes: 24, texts: [key, key, key], key })
+  )
+  return [...chats, ...changes].reduce(
+    (sum, nodes) => sum + nodes,
+    73 + 4 * content.lines
+  )
 }
 
 /** The nodes that a change's page and the Sessions footer under it, as it shows now, leave to the rows of its view. */
-export const pageRoom = (): number => mostInLayout - pageNodes - sessionsNodes({ allOpen: false })
+export const pageRoom = (): number =>
+  mostInLayout - pageNodes - sessionsNodes({ allOpen: false })
 
 /**
  * A branch of a view's tree (see `treeNode`), in the nodes it takes at most: its `own` row, and each of the `rows`
  * under it, none while it is collapsed. `most` is what a row may take after one press on it, as with its details shown,
  * if more than now. A branch that is `first` gets its room before the others.
  */
-export type Branch = { own: number; rows: readonly { nodes: number; most?: number }[]; first: boolean }
+export type Branch = {
+  own: number
+  rows: readonly { nodes: number; most?: number }[]
+  first: boolean
+}
 
 /** What `rows` take together, after a press on any one of them too (see `Branch`). */
 function mostOf(rows: Branch['rows']): number {
@@ -111,9 +126,17 @@ function mostOf(rows: Branch['rows']): number {
  * No press takes away the row that it is on: a branch fits only where it does open too, and a row only where the `most`
  * it may take does.
  */
-export function rowsThatFit(branches: readonly Branch[], room: number): (number | undefined)[] {
-  const inOrder = [...branches.entries()].sort(([, a], [, b]) => Number(b.first) - Number(a.first))
-  const kept = Math.min(room / 4, mostOf(branches.flatMap(({ first, rows }) => (first ? rows : []))))
+export function rowsThatFit(
+  branches: readonly Branch[],
+  room: number
+): (number | undefined)[] {
+  const inOrder = [...branches.entries()].sort(
+    ([, a], [, b]) => Number(b.first) - Number(a.first)
+  )
+  const kept = Math.min(
+    room / 4,
+    mostOf(branches.flatMap(({ first, rows }) => (first ? rows : [])))
+  )
   // The branches count with a line until all of them fit, and so does each open one until all of its rows do.
   let left = room - lineNodes
   const drawn: typeof inOrder = []
@@ -157,6 +180,15 @@ export function leftOut({
   others?: string
 }): OrcaNode[] {
   if (count === 0) return []
-  const words = count === 1 ? `1 ${noun} isn't shown.` : `${count} ${noun}s aren't shown.`
-  return [mutedLine(key, inset, others === undefined ? words : `${words} Collapse other ${others} to make room.`)]
+  const words =
+    count === 1 ? `1 ${noun} isn't shown.` : `${count} ${noun}s aren't shown.`
+  return [
+    mutedLine(
+      key,
+      inset,
+      others === undefined
+        ? words
+        : `${words} Collapse other ${others} to make room.`
+    ),
+  ]
 }

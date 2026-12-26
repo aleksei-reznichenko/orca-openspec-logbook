@@ -14,7 +14,8 @@ const minute = 60_000
 // Fixed at load, so the times visibly age while the panel is open.
 const loadedAt = Date.now()
 /** `minutes` before load, as the ISO time `openspec list --json` gives. */
-const ago = (minutes: number) => new Date(loadedAt - minutes * minute).toISOString()
+const ago = (minutes: number) =>
+  new Date(loadedAt - minutes * minute).toISOString()
 /** The local date `days` before load, as `YYYY-MM-DD`, as the CLI writes `created:`. */
 function daysBefore(days: number): string {
   const day = new Date(loadedAt)
@@ -26,11 +27,17 @@ function daysBefore(days: number): string {
 export const sampleDay = daysBefore(0)
 
 /** `groups` with a busy time for each of their tasks in order, from `seconds`, as a timing log gives them. */
-function withTaskTimes(groups: Change['taskGroups'], seconds: readonly number[]): Change['taskGroups'] {
+function withTaskTimes(
+  groups: Change['taskGroups'],
+  seconds: readonly number[]
+): Change['taskGroups'] {
   let next = 0
   return groups.map((group) => ({
     ...group,
-    tasks: group.tasks.map((task) => ({ ...task, busyMs: (seconds[next++] ?? 0) * 1000 })),
+    tasks: group.tasks.map((task) => ({
+      ...task,
+      busyMs: (seconds[next++] ?? 0) * 1000,
+    })),
   }))
 }
 
@@ -77,7 +84,12 @@ const activeSamples: readonly Change[] = [
     lastModified: ago(5),
     status: 'no-tasks',
     created: daysBefore(0),
-    artifacts: artifacts({ proposal: 'done', specs: 'ready', design: 'ready', tasks: 'blocked' }),
+    artifacts: artifacts({
+      proposal: 'done',
+      specs: 'ready',
+      design: 'ready',
+      tasks: 'blocked',
+    }),
     taskGroups: [],
   },
   {
@@ -89,7 +101,12 @@ const activeSamples: readonly Change[] = [
     created: daysBefore(1),
     busyMs: 73 * minute,
     cost: 36.5,
-    artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
+    artifacts: artifacts({
+      proposal: 'done',
+      specs: 'done',
+      design: 'done',
+      tasks: 'done',
+    }),
     taskGroups: withTaskTimes(
       addOpenspecPanelGroups(),
       [95, 40, 210, 125, 300, 65, 180, 45, 240, 90, 150, 30, 270, 60, 120, 35]
@@ -103,7 +120,12 @@ const activeSamples: readonly Change[] = [
     lastModified: ago(3 * 24 * 60),
     status: 'in-progress',
     created: daysBefore(3),
-    artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
+    artifacts: artifacts({
+      proposal: 'done',
+      specs: 'done',
+      design: 'done',
+      tasks: 'done',
+    }),
     taskGroups: [
       {
         title: '1. Worker entry',
@@ -187,7 +209,12 @@ const activeSamples: readonly Change[] = [
     created: daysBefore(4),
     busyMs: 800_102,
     cost: 5.8579,
-    artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
+    artifacts: artifacts({
+      proposal: 'done',
+      specs: 'done',
+      design: 'done',
+      tasks: 'done',
+    }),
     taskGroups: showChangeTimeGroups(),
   },
   {
@@ -196,7 +223,12 @@ const activeSamples: readonly Change[] = [
     totalTasks: 2,
     lastModified: ago(6 * 24 * 60),
     status: 'in-progress',
-    artifacts: artifacts({ proposal: 'done', specs: 'skipped', design: 'done', tasks: 'done' }),
+    artifacts: artifacts({
+      proposal: 'done',
+      specs: 'skipped',
+      design: 'done',
+      tasks: 'done',
+    }),
     taskGroups: [
       {
         title: '1. README',
@@ -246,25 +278,42 @@ const archivedSamples: readonly Change[] = [
     busyMs: 4 * 60 * minute,
     cost: 736,
     archivedAt: '2026-12-11T12:00:00.000Z',
-    artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
+    artifacts: artifacts({
+      proposal: 'done',
+      specs: 'done',
+      design: 'done',
+      tasks: 'done',
+    }),
     taskGroups: withTaskTimes(
       [
         {
           title: '1. Layout',
           tasks: [
-            { id: '1.1', done: true, text: 'Give the root `Box` a height of 100%. Verify that it fills the panel.' },
+            {
+              id: '1.1',
+              done: true,
+              text: 'Give the root `Box` a height of 100%. Verify that it fills the panel.',
+            },
             {
               id: '1.2',
               done: true,
               text: 'Put the header above a body that grows and scrolls. Verify with a list taller than the panel.',
             },
-            { id: '1.3', done: true, text: 'Add a test that fails if the header moves inside the body.' },
+            {
+              id: '1.3',
+              done: true,
+              text: 'Add a test that fails if the header moves inside the body.',
+            },
           ],
         },
         {
           title: '2. Checks',
           tasks: [
-            { id: '2.1', done: true, text: 'Run `orca plugin check .`. Verify that it reports no refused layout.' },
+            {
+              id: '2.1',
+              done: true,
+              text: 'Run `orca plugin check .`. Verify that it reports no refused layout.',
+            },
             {
               id: '2.2',
               done: true,
@@ -287,7 +336,12 @@ const archivedSamples: readonly Change[] = [
     busyMs: 520_000,
     cost: 2.58,
     archivedAt: '2026-12-10T12:00:00.000Z',
-    artifacts: artifacts({ proposal: 'done', specs: 'done', design: 'done', tasks: 'done' }),
+    artifacts: artifacts({
+      proposal: 'done',
+      specs: 'done',
+      design: 'done',
+      tasks: 'done',
+    }),
     taskGroups: [
       {
         title: '1. Dates',
@@ -330,7 +384,12 @@ const archivedSamples: readonly Change[] = [
     busyMs: 2 * minute + 5_000,
     archivedAt: '2026-12-10T12:00:00.000Z',
     status: 'in-progress',
-    artifacts: artifacts({ proposal: 'done', specs: 'skipped', design: 'done', tasks: 'done' }),
+    artifacts: artifacts({
+      proposal: 'done',
+      specs: 'skipped',
+      design: 'done',
+      tasks: 'done',
+    }),
     taskGroups: [
       {
         title: '1. Trial',
@@ -366,7 +425,12 @@ const archivedSamples: readonly Change[] = [
     cost: 1.35,
     archivedAt: '2026-12-08T12:00:00.000Z',
     status: 'no-tasks',
-    artifacts: artifacts({ proposal: 'done', specs: 'ready', design: 'ready', tasks: 'blocked' }),
+    artifacts: artifacts({
+      proposal: 'done',
+      specs: 'ready',
+      design: 'ready',
+      tasks: 'blocked',
+    }),
     taskGroups: [],
   },
 ]
@@ -597,10 +661,19 @@ function amounts(ms: number, cost?: number): TimingAmounts {
 }
 
 /** A task item of a sample breakdown: its id, `ms` and `cost` (see `amounts`). */
-const taskItem = (id: string, ms: number, cost?: number): TimingItem => ({ kind: 'task', id, ...amounts(ms, cost) })
+const taskItem = (id: string, ms: number, cost?: number): TimingItem => ({
+  kind: 'task',
+  id,
+  ...amounts(ms, cost),
+})
 
 /** An artifact item of a sample breakdown: its file, how it was written, `ms` and `cost` (see `amounts`). */
-const artifactItem = (file: string, op: string, ms: number, cost?: number): TimingItem => ({
+const artifactItem = (
+  file: string,
+  op: string,
+  ms: number,
+  cost?: number
+): TimingItem => ({
   kind: 'artifact',
   file,
   op,
@@ -608,7 +681,10 @@ const artifactItem = (file: string, op: string, ms: number, cost?: number): Timi
 })
 
 /** The rest of a sample breakdown's phase: `ms` and `cost` (see `amounts`). */
-const restItem = (ms: number, cost?: number): TimingItem => ({ kind: 'rest', ...amounts(ms, cost) })
+const restItem = (ms: number, cost?: number): TimingItem => ({
+  kind: 'rest',
+  ...amounts(ms, cost),
+})
 
 /** The model and effort a sample part ran on, by its phase: Fable at max effort to explore and propose, else Opus. */
 const phaseModels: Readonly<Record<string, readonly [string, string]>> = {
@@ -623,7 +699,10 @@ const phaseModels: Readonly<Record<string, readonly [string, string]>> = {
  * written to and read from the cache as make the rows' price the part's cost (see `costOf`), 2 in 5 of that
  * for the writes. A part without a cost ran in fast mode, which the rates can't price.
  */
-function withRows<T extends TimingAmounts>(part: T, models: readonly (readonly [string, string, number])[]): T {
+function withRows<T extends TimingAmounts>(
+  part: T,
+  models: readonly (readonly [string, string, number])[]
+): T {
   const use = models.map(([model, effort, share]): TimingUse => {
     const out = Math.round((part.ms * share) / 20)
     const row = {
@@ -634,9 +713,14 @@ function withRows<T extends TimingAmounts>(part: T, models: readonly (readonly [
       think: Math.round(out * 0.4),
     }
     const rate = rates[model]
-    if (part.cost === undefined || !rate) return { ...row, fast: true, read: out * 100, w1h: out * 2 }
+    if (part.cost === undefined || !rate)
+      return { ...row, fast: true, read: out * 100, w1h: out * 2 }
     const left = Math.max(0, part.cost * share - (costOf([row]) ?? 0)) * 1e6
-    return { ...row, read: Math.round((left * 0.6) / rate.read), w1h: Math.round((left * 0.4) / rate.w1h) }
+    return {
+      ...row,
+      read: Math.round((left * 0.6) / rate.read),
+      w1h: Math.round((left * 0.4) / rate.w1h),
+    }
   })
   return { ...part, use }
 }
@@ -646,7 +730,14 @@ function sumUse(parts: readonly TimingAmounts[]): TimingUse[] {
   const sum = new Map<string, TimingUse>()
   for (const row of parts.flatMap(({ use }) => use)) {
     const key = `${row.model} ${row.effort} ${row.fast}`
-    const into = sum.get(key) ?? { ...row, req: 0, out: 0, think: 0, read: 0, w1h: 0 }
+    const into = sum.get(key) ?? {
+      ...row,
+      req: 0,
+      out: 0,
+      think: 0,
+      read: 0,
+      w1h: 0,
+    }
     for (const count of ['req', 'out', 'think', 'read', 'w1h'] as const) {
       into[count] = (into[count] ?? 0) + (row[count] ?? 0)
     }
@@ -749,7 +840,12 @@ const timings: Readonly<Record<string, TimingBreakdown>> = {
         wallMs: 70 * minute,
         items: [
           artifactItem('proposal.md', 'created', 6 * minute, 3.3),
-          artifactItem('specs/sidebar-panel/spec.md', 'created', 4 * minute, 2.2),
+          artifactItem(
+            'specs/sidebar-panel/spec.md',
+            'created',
+            4 * minute,
+            2.2
+          ),
           artifactItem('design.md', 'created', 5 * minute, 2.75),
           artifactItem('tasks.md', 'created', 3 * minute, 1.65),
         ],
@@ -782,8 +878,18 @@ const timings: Readonly<Record<string, TimingBreakdown>> = {
           restItem(2 * minute, 1),
         ],
       },
-      { phase: 'verify', ...amounts(10 * minute, 4.9), wallMs: 25 * minute, items: [] },
-      { phase: 'archive', ...amounts(525_000, 2.8), wallMs: 25 * minute, items: [] },
+      {
+        phase: 'verify',
+        ...amounts(10 * minute, 4.9),
+        wallMs: 25 * minute,
+        items: [],
+      },
+      {
+        phase: 'archive',
+        ...amounts(525_000, 2.8),
+        wallMs: 25 * minute,
+        items: [],
+      },
     ],
   },
   'archive/2026-12-11-pin-header-and-scroll-body': {
@@ -799,7 +905,12 @@ const timings: Readonly<Record<string, TimingBreakdown>> = {
         wallMs: 4 * 60 * minute,
         items: [
           artifactItem('proposal.md', 'created', 18 * minute, 58),
-          artifactItem('specs/sidebar-panel/spec.md', 'created', 12 * minute, 38),
+          artifactItem(
+            'specs/sidebar-panel/spec.md',
+            'created',
+            12 * minute,
+            38
+          ),
           artifactItem('design.md', 'created', 14 * minute, 44),
           artifactItem('tasks.md', 'created', 8 * minute, 24),
         ],
@@ -817,8 +928,18 @@ const timings: Readonly<Record<string, TimingBreakdown>> = {
           restItem(10 * minute, 29),
         ],
       },
-      { phase: 'verify', ...amounts(24 * minute, 86), wallMs: 80 * minute, items: [] },
-      { phase: 'archive', ...amounts(18 * minute, 56), wallMs: 40 * minute, items: [] },
+      {
+        phase: 'verify',
+        ...amounts(24 * minute, 86),
+        wallMs: 80 * minute,
+        items: [],
+      },
+      {
+        phase: 'archive',
+        ...amounts(18 * minute, 56),
+        wallMs: 40 * minute,
+        items: [],
+      },
     ],
   },
   'archive/2026-12-10-show-archive-dates': {
@@ -832,15 +953,27 @@ const timings: Readonly<Record<string, TimingBreakdown>> = {
         phase: 'explore',
         ...amounts(180_000, 0.9),
         wallMs: 30 * minute,
-        items: [artifactItem('proposal.md', 'created', 120_000, 0.6), artifactItem('tasks.md', 'created', 60_000, 0.3)],
+        items: [
+          artifactItem('proposal.md', 'created', 120_000, 0.6),
+          artifactItem('tasks.md', 'created', 60_000, 0.3),
+        ],
       },
       {
         phase: 'apply',
         ...amounts(300_000, 1.5),
         wallMs: 60 * minute,
-        items: [taskItem('1.1', 150_000, 0.75), taskItem('1.2', 95_000, 0.45), taskItem('2.1', 55_000, 0.3)],
+        items: [
+          taskItem('1.1', 150_000, 0.75),
+          taskItem('1.2', 95_000, 0.45),
+          taskItem('2.1', 55_000, 0.3),
+        ],
       },
-      { phase: 'archive', ...amounts(40_000, 0.18), wallMs: 5 * minute, items: [] },
+      {
+        phase: 'archive',
+        ...amounts(40_000, 0.18),
+        wallMs: 5 * minute,
+        items: [],
+      },
     ],
   },
   'archive/2026-12-09-try-html-panel': {
@@ -869,17 +1002,29 @@ const timings: Readonly<Record<string, TimingBreakdown>> = {
         phase: 'explore',
         ...amounts(330_000, 1.15),
         wallMs: 45 * minute,
-        items: [artifactItem('proposal.md', 'created', 250_000, 0.85), restItem(80_000, 0.3)],
+        items: [
+          artifactItem('proposal.md', 'created', 250_000, 0.85),
+          restItem(80_000, 0.3),
+        ],
       },
-      { phase: 'archive', ...amounts(50_000, 0.2), wallMs: 5 * minute, items: [] },
+      {
+        phase: 'archive',
+        ...amounts(50_000, 0.2),
+        wallMs: 5 * minute,
+        items: [],
+      },
     ],
   },
 }
 
 /** The sample changes' time breakdowns, as `timings` has them, with usage rows (see `withUse`). */
-export const sampleTimings: Readonly<Record<string, TimingBreakdown>> = Object.fromEntries(
-  Object.entries(timings).map(([key, breakdown]) => [key, withUse(key, breakdown)])
-)
+export const sampleTimings: Readonly<Record<string, TimingBreakdown>> =
+  Object.fromEntries(
+    Object.entries(timings).map(([key, breakdown]) => [
+      key,
+      withUse(key, breakdown),
+    ])
+  )
 
 /**
  * `changes` with each ticked task given the cost of its item in its change's breakdown (see `sampleTimings`),
@@ -888,9 +1033,15 @@ export const sampleTimings: Readonly<Record<string, TimingBreakdown>> = Object.f
  */
 function withTaskCosts(changes: readonly Change[]): readonly Change[] {
   return changes.map((change) => {
-    const items = sampleTimings[changeKey(change)]?.phases.flatMap((phase) => phase.items) ?? []
+    const items =
+      sampleTimings[changeKey(change)]?.phases.flatMap((phase) => phase.items)
+      ?? []
     const costs = new Map(
-      items.flatMap((item) => (item.kind === 'task' && item.cost !== undefined ? [[item.id, item.cost] as const] : []))
+      items.flatMap((item) =>
+        item.kind === 'task' && item.cost !== undefined
+          ? [[item.id, item.cost] as const]
+          : []
+      )
     )
     if (costs.size === 0) return change
     return {
@@ -913,4 +1064,5 @@ export const sampleProject = 'OpenSpec Logbook'
 export const sampleChanges: readonly Change[] = withTaskCosts(activeSamples)
 
 /** The placeholder archived changes (see `archivedSamples`), with their tasks' costs. */
-export const sampleArchivedChanges: readonly Change[] = withTaskCosts(archivedSamples)
+export const sampleArchivedChanges: readonly Change[] =
+  withTaskCosts(archivedSamples)

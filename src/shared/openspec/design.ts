@@ -14,7 +14,11 @@ export type Decision = { title: string; blocks: Block[] }
  * A `##` section, titled as the file has it. Only the "Decisions" section has `decisions`, and only where it heads
  * some; its `blocks` are then what comes before the first.
  */
-export type DesignSection = { title: string; blocks: Block[]; decisions?: Decision[] }
+export type DesignSection = {
+  title: string
+  blocks: Block[]
+  decisions?: Decision[]
+}
 
 /** A design, in its sections. */
 export type Design = Sectioned<DesignSection>
@@ -23,8 +27,17 @@ export type Design = Sectioned<DesignSection>
 export function parseDesign(text: string): Design {
   return parseSections(text, ({ title, lines }): DesignSection => {
     const { before, parts } =
-      title.trim().toLowerCase() === 'decisions' ? splitAt(lines, 3) : { before: lines, parts: [] }
-    const decisions = parts.map((part) => ({ title: part.title, blocks: parseBlocks(part.lines) }))
-    return { title, blocks: parseBlocks(before), ...(decisions.length === 0 ? {} : { decisions }) }
+      title.trim().toLowerCase() === 'decisions'
+        ? splitAt(lines, 3)
+        : { before: lines, parts: [] }
+    const decisions = parts.map((part) => ({
+      title: part.title,
+      blocks: parseBlocks(part.lines),
+    }))
+    return {
+      title,
+      blocks: parseBlocks(before),
+      ...(decisions.length === 0 ? {} : { decisions }),
+    }
   })
 }

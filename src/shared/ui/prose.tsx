@@ -4,10 +4,18 @@ import { indent } from './layout'
 import { childInset, markWidth } from './tree'
 
 /** A run of text in one style. */
-export type ProseSpan = { text: string; bold?: boolean; em?: boolean; code?: boolean }
+export type ProseSpan = {
+  text: string
+  bold?: boolean
+  em?: boolean
+  code?: boolean
+}
 
 /** An item of a list: its text, and the blocks `under` it, such as a nested list. */
-export type ProseItem = { spans: readonly ProseSpan[]; under: readonly ProseBlock[] }
+export type ProseItem = {
+  spans: readonly ProseSpan[]
+  under: readonly ProseBlock[]
+}
 
 /** A part of a text: a paragraph, a heading, a list, numbered from `start` or with bullets, a code block, in `language` where it is known, or anything else, as Markdown. */
 export type ProseBlock =
@@ -23,7 +31,10 @@ const lineHeight = 16
  * A bullet, an image in the plugin, by the theme, in the gray of muted text in Orca's own two, as an image can't take a
  * tone. Of the characters, • is 5px wide at most (see `leafMark`), and the next, ●, is 9px, as a session's dot.
  */
-const bulletImages = { dark: 'src/shared/ui/gray-dot-dark.png', light: 'src/shared/ui/gray-dot-light.png' }
+const bulletImages = {
+  dark: 'src/shared/ui/gray-dot-dark.png',
+  light: 'src/shared/ui/gray-dot-light.png',
+}
 
 /** How wide a bullet is drawn. */
 const bulletWidth = 7
@@ -66,7 +77,9 @@ function pieces(text: string): string[] {
 type Weight = 'semibold' | 'medium' | undefined
 
 /** `spans` in runs, each of one weight as a whole, so that bold text with code or italics in it is one bold text. */
-function runs(spans: readonly ProseSpan[]): { weight: Weight; spans: ProseSpan[] }[] {
+function runs(
+  spans: readonly ProseSpan[]
+): { weight: Weight; spans: ProseSpan[] }[] {
   const all: { weight: Weight; spans: ProseSpan[] }[] = []
   for (const span of spans) {
     const weight = span.bold ? 'semibold' : span.em ? 'medium' : undefined
@@ -88,10 +101,14 @@ function spanNodes(spans: readonly ProseSpan[]): OrcaNode[] {
 }
 
 /** Whether a bold run announces a breaking change, as `**BREAKING**` does by convention. */
-const isBreaking = (spans: readonly ProseSpan[]) => spans.some(({ text, code }) => !code && /\bBREAKING\b/.test(text))
+const isBreaking = (spans: readonly ProseSpan[]) =>
+  spans.some(({ text, code }) => !code && /\bBREAKING\b/.test(text))
 
 /** One 12px text of `spans`, whole, which wraps; `bold` all through for a heading. */
-function spansText(spans: readonly ProseSpan[], { bold }: { bold: boolean }): OrcaNode {
+function spansText(
+  spans: readonly ProseSpan[],
+  { bold }: { bold: boolean }
+): OrcaNode {
   if (bold) {
     return (
       <Text size="xs" weight="semibold">
@@ -103,7 +120,10 @@ function spansText(spans: readonly ProseSpan[], { bold }: { bold: boolean }): Or
     <Text size="xs">
       {runs(spans).flatMap((run) => {
         if (run.weight === undefined) return spanNodes(run.spans)
-        const tone = run.weight === 'semibold' && isBreaking(run.spans) ? { tone: 'danger' as const } : {}
+        const tone =
+          run.weight === 'semibold' && isBreaking(run.spans)
+            ? { tone: 'danger' as const }
+            : {}
         return [
           <Text size="xs" weight={run.weight} {...tone}>
             {spanNodes(run.spans)}
@@ -122,7 +142,13 @@ const LANGUAGE = /^[\w+#.-]{1,64}$/
  * sideways. Over 32rem, about 24 lines, the most that Orca gives one, it scrolls inside itself.
  */
 function codeView(code: string, language = ''): OrcaNode {
-  return <CodeView code={code} maxHeight="lg" {...(LANGUAGE.test(language) ? { language } : {})} />
+  return (
+    <CodeView
+      code={code}
+      maxHeight="lg"
+      {...(LANGUAGE.test(language) ? { language } : {})}
+    />
+  )
 }
 
 /** A row keyed `key`, `inset` in: `lead`, when given, then `body` in the room left, 4px above and below. */
@@ -177,14 +203,35 @@ export function prose({
 }): OrcaNode[] {
   return blocks.flatMap((block, index) => {
     const at = `${key}:${index + 1}`
-    if (block.kind === 'markdown') return [proseRow({ key: at, inset, body: <Markdown content={block.content} /> })]
-    if (block.kind === 'code') return [proseRow({ key: at, inset, body: codeView(block.content, block.language) })]
+    if (block.kind === 'markdown')
+      return [
+        proseRow({
+          key: at,
+          inset,
+          body: <Markdown content={block.content} />,
+        }),
+      ]
+    if (block.kind === 'code')
+      return [
+        proseRow({
+          key: at,
+          inset,
+          body: codeView(block.content, block.language),
+        }),
+      ]
     if (block.kind !== 'list') {
-      return [proseRow({ key: at, inset, body: spansText(block.spans, { bold: block.kind === 'heading' }) })]
+      return [
+        proseRow({
+          key: at,
+          inset,
+          body: spansText(block.spans, { bold: block.kind === 'heading' }),
+        }),
+      ]
     }
     const markInset = childInset(inset, 'mark')
     const { items, start } = block
-    const leadWidth = start === undefined ? markWidth : numberWidth(start + items.length - 1)
+    const leadWidth =
+      start === undefined ? markWidth : numberWidth(start + items.length - 1)
     return items.flatMap(({ spans, under }, i) => [
       proseRow({
         key: `${at}:${i + 1}`,
@@ -192,7 +239,11 @@ export function prose({
         lead: start === undefined ? bullet() : number(start + i, leadWidth),
         body: spansText(spans, { bold: false }),
       }),
-      ...prose({ key: `${at}:${i + 1}`, blocks: under, inset: markInset + leadWidth }),
+      ...prose({
+        key: `${at}:${i + 1}`,
+        blocks: under,
+        inset: markInset + leadWidth,
+      }),
     ])
   })
 }
@@ -215,12 +266,24 @@ const lengthNodes = (length: number): number => Math.floor(length / nodeLength)
 export function proseNodes(blocks: readonly ProseBlock[]): number {
   const spansNodes = (spans: readonly ProseSpan[], heading = false) => {
     const strings = spans.reduce((sum, { code }) => sum + (code ? 2 : 1), 4)
-    const weighted = heading ? 0 : runs(spans).filter(({ weight }) => weight !== undefined).length
-    return strings + weighted + lengthNodes(spans.reduce((sum, { text }) => sum + text.length, 0))
+    const weighted = heading
+      ? 0
+      : runs(spans).filter(({ weight }) => weight !== undefined).length
+    return (
+      strings
+      + weighted
+      + lengthNodes(spans.reduce((sum, { text }) => sum + text.length, 0))
+    )
   }
   return blocks.reduce((sum, block) => {
-    if (block.kind === 'markdown' || block.kind === 'code') return sum + 4 + lengthNodes(block.content.length)
-    if (block.kind !== 'list') return sum + spansNodes(block.spans, block.kind === 'heading')
-    return block.items.reduce((items, { spans, under }) => items + 3 + spansNodes(spans) + proseNodes(under), sum)
+    if (block.kind === 'markdown' || block.kind === 'code')
+      return sum + 4 + lengthNodes(block.content.length)
+    if (block.kind !== 'list')
+      return sum + spansNodes(block.spans, block.kind === 'heading')
+    return block.items.reduce(
+      (items, { spans, under }) =>
+        items + 3 + spansNodes(spans) + proseNodes(under),
+      sum
+    )
   }, 0)
 }

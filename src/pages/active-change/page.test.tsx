@@ -31,7 +31,12 @@ import {
 test("opens a change's page from its row, in place of the list", async () => {
   const view = await mountWith([worker(3), change('add-view-switcher')])
   // The header, with the sample changes' title row, the tabs and the dashboard, then the list.
-  assert.deepEqual(rootKeys(view), ['header', 'tabs', 'changes-dashboard', 'active-body'])
+  assert.deepEqual(rootKeys(view), [
+    'header',
+    'tabs',
+    'changes-dashboard',
+    'active-body',
+  ])
 
   await openPage(view, 'add-data-worker')
   // The page in the place of the tabs and the list, in the main layout's order: the header, with the page's
@@ -49,20 +54,39 @@ test("opens a change's page from its row, in place of the list", async () => {
     [true, 'y'],
     'the body takes the rest of the height and scrolls'
   )
-  assert.equal(view.find({ testId: 'worktree-title' }), null, "no worktree's title row")
+  assert.equal(
+    view.find({ testId: 'worktree-title' }),
+    null,
+    "no worktree's title row"
+  )
   assert.equal(view.find({ testId: 'tabs' }), null, 'no tabs')
   assert.equal(view.find({ testId: 'changes-list' }), null, 'no list')
   assert.ok(view.find({ testId: 'change-page-back' }), 'a back button')
-  assert.equal(pageTitle(view), 'add-data-worker Active', 'then the name and its badge alone: no "2/11" count')
-  assert.equal(view.find({ testId: 'change-page-body' })?.props.scroll, 'y', 'the content scrolls')
+  assert.equal(
+    pageTitle(view),
+    'add-data-worker Active',
+    'then the name and its badge alone: no "2/11" count'
+  )
+  assert.equal(
+    view.find({ testId: 'change-page-body' })?.props.scroll,
+    'y',
+    'the content scrolls'
+  )
   await done(view)
 })
 
 test("shows a change's goal under its name with its facts after it, whole and as wide as the panel, in the header alone, active or archived", async () => {
   // "A goal longer than a line": 80 characters.
-  const goal = 'Read the changes of the focused worktree in the worker, and keep them up to date'
-  const old = { ...archived('2026-12-17-tidy-up', [group('1. Work', task('1.1', true))]), goal: 'Tidy up' }
-  const view = await mountWith([{ ...worker(3), goal }, change('no-goal')], [old])
+  const goal =
+    'Read the changes of the focused worktree in the worker, and keep them up to date'
+  const old = {
+    ...archived('2026-12-17-tidy-up', [group('1. Work', task('1.1', true))]),
+    goal: 'Tidy up',
+  }
+  const view = await mountWith(
+    [{ ...worker(3), goal }, change('no-goal')],
+    [old]
+  )
   const node = (key: string) => nodes(view).find((item) => item.key === key)
   const look = (item: TreeSnapshot | undefined) => [
     item?.type,
@@ -72,9 +96,19 @@ test("shows a change's goal under its name with its facts after it, whole and as
   ]
   /** What stands under the line with the name and the header's buttons: how far in, and its one paragraph. */
   const underName = () => {
-    const [space, box, end, ...others] = boxes(node('change-page-under')?.children)
-    assert.deepEqual([others.length, box?.props?.grow, box?.props?.width], [0, true, 0], 'one box, as wide as it can')
-    assert.deepEqual([end?.props?.width, end?.props?.shrink], [12, false], "to the middle of the header's last button")
+    const [space, box, end, ...others] = boxes(
+      node('change-page-under')?.children
+    )
+    assert.deepEqual(
+      [others.length, box?.props?.grow, box?.props?.width],
+      [0, true, 0],
+      'one box, as wide as it can'
+    )
+    assert.deepEqual(
+      [end?.props?.width, end?.props?.shrink],
+      [12, false],
+      "to the middle of the header's last button"
+    )
     const paragraphs = boxes(box?.children)
     assert.equal(paragraphs.length, 1)
     return { inset: space?.props?.width, paragraph: paragraphs[0] }
@@ -85,7 +119,10 @@ test("shows a change's goal under its name with its facts after it, whole and as
   // "A change with a goal": it, then a dot and the facts, one muted text that isn't shortened.
   await openPage(view, 'add-data-worker')
   assert.equal(pageTitle(view), 'add-data-worker Active')
-  assert.deepEqual([underName().inset, look(underName().paragraph)], [24, ['Text', 'xs', true, false]])
+  assert.deepEqual(
+    [underName().inset, look(underName().paragraph)],
+    [24, ['Text', 'xs', true, false]]
+  )
   assert.equal(words().slice(0, goal.length), goal)
   assert.match(
     words().slice(goal.length),
@@ -103,13 +140,19 @@ test("shows a change's goal under its name with its facts after it, whole and as
   // "A change without a goal": its facts alone, right under its name, and starting with a capital or a number.
   await showAll(view)
   await openPage(view, 'no-goal')
-  assert.deepEqual([underName().inset, look(underName().paragraph)], [24, ['Text', 'xs', true, false]])
+  assert.deepEqual(
+    [underName().inset, look(underName().paragraph)],
+    [24, ['Text', 'xs', true, false]]
+  )
   assert.match(text(view, 'change-page-description') ?? '', /^[A-Z\d]/)
   await view.press({ testId: 'change-page-back' })
 
   // "An archived change".
   await openArchived(view, old.name)
-  assert.deepEqual([underName().inset, look(underName().paragraph)], [24, ['Text', 'xs', true, false]])
+  assert.deepEqual(
+    [underName().inset, look(underName().paragraph)],
+    [24, ['Text', 'xs', true, false]]
+  )
   assert.match(words(), /^Tidy up\u00a0· /)
   await view.press({ testId: 'change-page-back' })
 
@@ -117,7 +160,10 @@ test("shows a change's goal under its name with its facts after it, whole and as
   await showTab(view, 'active')
   await openPage(view, 'add-data-worker')
   await reload(view, [change('no-goal')])
-  assert.deepEqual([pageTitle(view), node('change-page-under')], ['add-data-worker Active', undefined])
+  assert.deepEqual(
+    [pageTitle(view), node('change-page-under')],
+    ['add-data-worker Active', undefined]
+  )
   await done(view)
 })
 
@@ -130,8 +176,16 @@ test('keeps the page with a "No longer active" warning when a reload no longer f
 
   // Archived, say: the next reload doesn't list it.
   await reload(view, [other])
-  assert.deepEqual(rootKeys(view), ['header', 'change-page-body'], 'the page stays, without dashboard or artifacts')
-  assert.equal(pageTitle(view), 'add-data-worker Active', 'with its name in the title row')
+  assert.deepEqual(
+    rootKeys(view),
+    ['header', 'change-page-body'],
+    'the page stays, without dashboard or artifacts'
+  )
+  assert.equal(
+    pageTitle(view),
+    'add-data-worker Active',
+    'with its name in the title row'
+  )
   assert.equal(
     view.find({ testId: 'change-page-groups-add-data-worker' }),
     null,
@@ -139,16 +193,30 @@ test('keeps the page with a "No longer active" warning when a reload no longer f
   )
   const warning = view.find({ testId: 'change-page-gone' })
   assert.deepEqual(
-    [warning?.type, warning?.props.tone, warning?.props.icon, warning?.props.title],
+    [
+      warning?.type,
+      warning?.props.tone,
+      warning?.props.icon,
+      warning?.props.title,
+    ],
     ['Callout', 'warning', 'warning', 'No longer active']
   )
   assert.ok(warning?.path.includes('/change-page-body/'), "in the page's body")
-  const message = view.findAll({ type: 'Text' }).find((item) => item.path.includes('/change-page-gone/'))
+  const message = view
+    .findAll({ type: 'Text' })
+    .find((item) => item.path.includes('/change-page-gone/'))
   assert.deepEqual(
     [message?.text, message?.props.size],
-    ["This change wasn't found in the last reload. It may have been archived or removed.", 'xs']
+    [
+      "This change wasn't found in the last reload. It may have been archived or removed.",
+      'xs',
+    ]
   )
-  assert.deepEqual(detailKeys(view, 'change-page'), [], 'in place of the details')
+  assert.deepEqual(
+    detailKeys(view, 'change-page'),
+    [],
+    'in place of the details'
+  )
 
   // Back again on a later reload: the details return and the warning goes.
   await reload(view, [worker(3), other])
@@ -172,8 +240,17 @@ test('goes back from the warning to a list without the change', async () => {
   await openPage(view, 'add-data-worker')
   await reload(view, [other])
   await view.press({ testId: 'change-page-back' })
-  assert.deepEqual(rootKeys(view), ['header', 'tabs', 'changes-dashboard', 'active-body'])
-  assert.equal(view.find({ testId: 'changes-row-add-data-worker' }), null, 'no row for it')
+  assert.deepEqual(rootKeys(view), [
+    'header',
+    'tabs',
+    'changes-dashboard',
+    'active-body',
+  ])
+  assert.equal(
+    view.find({ testId: 'changes-row-add-data-worker' }),
+    null,
+    'no row for it'
+  )
   assert.ok(view.find({ testId: 'changes-row-update-readme' }))
   await done(view)
 })
@@ -181,25 +258,43 @@ test('goes back from the warning to a list without the change', async () => {
 // The dashboard under the title row.
 
 test("shows an active change's time spent, number of tasks, next task and progress in the dashboard under its title row", async () => {
-  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60_000).toISOString()
+  const daysAgo = (days: number) =>
+    new Date(Date.now() - days * 24 * 60 * 60_000).toISOString()
   const groups = [
     group('1. Worker entry', task('1.1', true)),
-    group('2. Load changes', task('2.1', true), task('2.2', false), task('2.3', false)),
+    group(
+      '2. Load changes',
+      task('2.1', true),
+      task('2.2', false),
+      task('2.3', false)
+    ),
     group('3. Wire Refresh', task('3.1', false)),
   ]
   const view = await mountWith([
     // "A change under way", with 1 hour 13 minutes of busy time and its cost.
-    { ...change('add-data-worker', groups), lastModified: daysAgo(3), busyMs: 73 * 60_000, cost: 4.5 },
+    {
+      ...change('add-data-worker', groups),
+      lastModified: daysAgo(3),
+      busyMs: 73 * 60_000,
+      cost: 4.5,
+    },
     // Without a log, a rough span in days from its creation.
     {
-      ...change('tidy-up', [group('1. Work', task('1.1', true), task('1.2', true))]),
+      ...change('tidy-up', [
+        group('1. Work', task('1.1', true), task('1.2', true)),
+      ]),
       lastModified: daysAgo(8),
       created: localDaysAgo(11),
     },
     // Without either, a dash.
     { ...change('add-view-switcher'), lastModified: daysAgo(11) },
     // Not started: no task checked yet.
-    { ...change('not-started', [group('1. Work', task('1.1', false), task('1.2', false))]), lastModified: daysAgo(1) },
+    {
+      ...change('not-started', [
+        group('1. Work', task('1.1', false), task('1.2', false)),
+      ]),
+      lastModified: daysAgo(1),
+    },
   ])
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
@@ -226,27 +321,40 @@ test("shows an active change's time spent, number of tasks, next task and progre
   ])
   assert.deepEqual(cellTexts('spent').at(-1), ['$5', 'success', 'xs'])
   // The time and cost at the left end of the row under the line, and the count at the right one.
-  const progress = nodes(view).find((node) => node.key === 'change-page-progress-add-data-worker')
+  const progress = nodes(view).find(
+    (node) => node.key === 'change-page-progress-add-data-worker'
+  )
   const under = boxes(boxes(progress?.children).at(-1)?.children).at(-1)
   assert.deepEqual(
     [
       under?.props?.justify,
       view
         .findAll({ type: 'Text' })
-        .filter((item) => item.path.includes('/change-page-progress-add-data-worker/'))
+        .filter((item) =>
+          item.path.includes('/change-page-progress-add-data-worker/')
+        )
         .map((item) => item.text),
     ],
     ['between', ['1h 13m · $5', '2/5 · 40%']]
   )
   await view.press({ testId: 'change-page-back' })
   // With none left, or none at all, there is no next one, and the count isn't yellow.
-  assert.equal(await readDashboard(view, 'tidy-up'), 'Spent ~3d Tasks 2 ~3d 2 · 100%')
+  assert.equal(
+    await readDashboard(view, 'tidy-up'),
+    'Spent ~3d Tasks 2 ~3d 2 · 100%'
+  )
   await openPage(view, 'tidy-up')
   assert.deepEqual(tasksTone(), ['2', undefined])
   await view.press({ testId: 'change-page-back' })
-  assert.equal(await readDashboard(view, 'add-view-switcher'), 'Spent – Tasks 0')
+  assert.equal(
+    await readDashboard(view, 'add-view-switcher'),
+    'Spent – Tasks 0'
+  )
   // Before any task is checked, as the lists' dashboards count them: none of them, all left.
-  assert.equal(await readDashboard(view, 'not-started'), 'Spent – Tasks 0/2 +2 Next 1.1 0/2 · 0%')
+  assert.equal(
+    await readDashboard(view, 'not-started'),
+    'Spent – Tasks 0/2 +2 Next 1.1 0/2 · 0%'
+  )
   await openPage(view, 'not-started')
   assert.deepEqual(tasksTone(), ['0/2', 'warning'])
   await view.press({ testId: 'change-page-back' })
@@ -258,13 +366,20 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
   const active = worker(3)
   const view = await mountWith(
     [active, change('no-tasks-yet')],
-    [{ ...archived(name, [group('1. Scan', task('1.1', true))]), artifacts: [] }]
+    [
+      {
+        ...archived(name, [group('1. Scan', task('1.1', true))]),
+        artifacts: [],
+      },
+    ]
   )
   // "Active", as "Todo" lists only the changes with tasks left.
   await showAll(view)
   /** Checks the dashboard of the change keyed `key` on its page, and gives its cells' headings. */
   const checkDashboard = (key: string) => {
-    const dashboard = nodes(view).find((node) => node.key === 'change-page-dashboard')
+    const dashboard = nodes(view).find(
+      (node) => node.key === 'change-page-dashboard'
+    )
     const [cellsRow, ...below] = boxes(dashboard?.children)
     assert.deepEqual(
       below.pop()?.props,
@@ -273,25 +388,45 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
     )
     // The cells and, 8px under them, the progress of a change with tasks, from the left edge.
     const [space, progress, ...rest] = key === 'no-tasks-yet' ? [] : below
-    const progressKey = key === 'no-tasks-yet' ? undefined : `change-page-progress-${key}`
-    assert.deepEqual([dashboard?.props?.gap, progress?.key, rest], ['none', progressKey, []])
+    const progressKey =
+      key === 'no-tasks-yet' ? undefined : `change-page-progress-${key}`
+    assert.deepEqual(
+      [dashboard?.props?.gap, progress?.key, rest],
+      ['none', progressKey, []]
+    )
     if (space) {
       assert.deepEqual(
         [space.key, space.props?.height, space.props?.shrink],
         ['change-page-dashboard-before-progress', 8, false]
       )
     } else assert.deepEqual(below, [], 'no space without a progress line')
-    if (progress) assert.deepEqual([boxes(progress.children).length, progress.props?.paddingY], [1, undefined])
+    if (progress)
+      assert.deepEqual(
+        [boxes(progress.children).length, progress.props?.paddingY],
+        [1, undefined]
+      )
     // The row of cells starts 12px in, half the 24px buttons whose chevrons start the groups' rows: an
     // indent, then the cells and the lines before them, which fill the rest. 56px is the cells' two lines
     // of text, 40px, and their padding. Orca's vertical Separator needs its row to have a height.
     const [inset, row, ...more] = boxes(cellsRow?.children)
     assert.deepEqual(
-      [cellsRow?.key, cellsRow?.props?.direction, inset?.props?.width, inset?.props?.shrink, more],
+      [
+        cellsRow?.key,
+        cellsRow?.props?.direction,
+        inset?.props?.width,
+        inset?.props?.shrink,
+        more,
+      ],
       ['change-page-dashboard-cells', 'row', 12, false, []]
     )
     assert.deepEqual(
-      [row?.props?.direction, row?.props?.gap, row?.props?.height, row?.props?.grow, row?.props?.width],
+      [
+        row?.props?.direction,
+        row?.props?.gap,
+        row?.props?.height,
+        row?.props?.grow,
+        row?.props?.width,
+      ],
       ['row', 'none', 56, true, 0]
     )
     // The cells, each after a vertical line, which comes 8px after the text of the cell before it, if
@@ -306,7 +441,12 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
             ? 'cell'
             : [item.props?.width, item.props?.shrink]
       ),
-      cells.flatMap((_, n) => [...(n > 0 ? [[8, false]] : []), ['|', 'vertical'], [11, false], 'cell'])
+      cells.flatMap((_, n) => [
+        ...(n > 0 ? [[8, false]] : []),
+        ['|', 'vertical'],
+        [11, false],
+        'cell',
+      ])
     )
     for (const cell of cells) {
       // It starts from nothing and takes an equal share of the row, whatever its texts, which end in an
@@ -345,7 +485,12 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
         [
           [value?.props?.direction, value?.props?.align, value?.props?.gap],
           [main?.props?.shrink, main?.props?.grow],
-          [end?.props?.grow, end?.props?.width, end?.props?.minWidth, end?.props?.justify],
+          [
+            end?.props?.grow,
+            end?.props?.width,
+            end?.props?.minWidth,
+            end?.props?.justify,
+          ],
           text(boxes(main?.children)[0]),
           text(line),
           text(boxes(line?.children)[0]),
@@ -363,14 +508,26 @@ test('draws the dashboard 12px in, as a row of cells that each follow a line and
     return cells.map((cell) => boxes(cell.children)[0]?.children?.[0])
   }
   await openPage(view, 'add-data-worker')
-  assert.deepEqual(checkDashboard('add-data-worker'), ['Spent', 'Tasks', 'Next'])
+  assert.deepEqual(checkDashboard('add-data-worker'), [
+    'Spent',
+    'Tasks',
+    'Next',
+  ])
   await view.press({ testId: 'change-page-back' })
   await openPage(view, 'no-tasks-yet')
   assert.deepEqual(checkDashboard('no-tasks-yet'), ['Spent', 'Tasks'])
   await view.press({ testId: 'change-page-back' })
   await openArchived(view, name)
-  assert.deepEqual(rootKeys(view), ['header', 'change-page-dashboard', 'change-page-body'], 'with or without artifacts')
-  assert.deepEqual(checkDashboard(`archive/${name}`), ['Spent', 'Archived', 'Tasks'])
+  assert.deepEqual(
+    rootKeys(view),
+    ['header', 'change-page-dashboard', 'change-page-body'],
+    'with or without artifacts'
+  )
+  assert.deepEqual(checkDashboard(`archive/${name}`), [
+    'Spent',
+    'Archived',
+    'Tasks',
+  ])
   await done(view)
 })
 
@@ -384,8 +541,19 @@ test('shows the page again when the panel shows again, and goes back to the tab 
   view = await remount(view)
   assert.equal(pageTitle(view), 'add-view-switcher Active')
   await view.press({ testId: 'change-page-back' })
-  assert.deepEqual(rootKeys(view), ['header', 'tabs', 'changes-dashboard', 'active-body'])
-  assert.deepEqual([view.find({ testId: 'tab-active' })?.props.current, text(view, 'tab-active')], [true, 'Todo'])
+  assert.deepEqual(rootKeys(view), [
+    'header',
+    'tabs',
+    'changes-dashboard',
+    'active-body',
+  ])
+  assert.deepEqual(
+    [
+      view.find({ testId: 'tab-active' })?.props.current,
+      text(view, 'tab-active'),
+    ],
+    [true, 'Todo']
+  )
   await done(view)
 })
 

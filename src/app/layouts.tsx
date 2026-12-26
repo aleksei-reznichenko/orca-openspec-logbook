@@ -34,7 +34,11 @@ import { worktreeName } from './setup'
 export type TabSlots = { end: OrcaNode; dashboard: OrcaNode[]; body: OrcaNode }
 
 /** What a change's page draws in the change layout: its title, its pinned rows and its body. */
-export type ChangeSlots = { title: PageTitle; pinned: OrcaNode[]; body: OrcaNode }
+export type ChangeSlots = {
+  title: PageTitle
+  pinned: OrcaNode[]
+  body: OrcaNode
+}
 
 /** What the gallery or the About page draws in the bare layout: its title, or null for none, and its body. */
 export type BareSlots = { title: PageTitle | null; body: OrcaNode }
@@ -53,11 +57,16 @@ function workspaceFacts(title: string, sampleShown: boolean): string {
   const branch = sampleShown ? undefined : read(focusedWorktree)?.branch
   if (branch && branch !== title) facts.push(`Branch ${branch}`)
   const { changes, archive } = read(panelData)
-  if (activeListState().kind === 'changes') facts.push(`${changes.length} active`)
+  if (activeListState().kind === 'changes')
+    facts.push(`${changes.length} active`)
   const archived = archiveListState()
   const archiveRead = archived.kind === 'changes'
   if (archiveRead) facts.push(`${archive.length + archived.older} archived`)
-  facts.push(sampleShown ? timeFact('loaded', read(samplesLoadedAt)) : timeFact('synced', read(syncedAt).changes))
+  facts.push(
+    sampleShown
+      ? timeFact('loaded', read(samplesLoadedAt))
+      : timeFact('synced', read(syncedAt).changes)
+  )
   return factsLine(facts)
 }
 
@@ -78,7 +87,12 @@ function workspaceFacts(title: string, sampleShown: boolean): string {
  * its badge, `worktree-title-description` for the line under it, `tabs`, and `<tab>-body`
  * for the body, so each tab scrolls in a body of its own and a press opens another one at its top.
  */
-export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlots): OrcaNode {
+export function tabsLayout({
+  tab,
+  end,
+  dashboard,
+  body,
+}: { tab: Tab } & TabSlots): OrcaNode {
   const sampleShown = read(dataSource) === 'sample'
   const worktree = read(worktreeName)
   const titleText = sampleShown ? sampleProject : worktree
@@ -88,10 +102,17 @@ export function tabsLayout({ tab, end, dashboard, body }: { tab: Tab } & TabSlot
       : {
           line: (
             <Box key="worktree-title" direction="row">
-              {badgedTitle({ id: 'worktree-title', text: titleText, badge: 'Workspace' })}
+              {badgedTitle({
+                id: 'worktree-title',
+                text: titleText,
+                badge: 'Workspace',
+              })}
             </Box>
           ),
-          under: underTitle({ id: 'worktree-title', description: workspaceFacts(titleText, sampleShown) }),
+          under: underTitle({
+            id: 'worktree-title',
+            description: workspaceFacts(titleText, sampleShown),
+          }),
         }
   const tabRow = tabStrip({
     key: 'tabs',
@@ -141,7 +162,11 @@ export function changeLayout({ title, pinned, body }: ChangeSlots): OrcaNode {
  *
  * Keys: `header`, and `<page>-body` for the body.
  */
-export function bareLayout({ page, title, body }: { page: 'gallery' | 'about' } & BareSlots): OrcaNode {
+export function bareLayout({
+  page,
+  title,
+  body,
+}: { page: 'gallery' | 'about' } & BareSlots): OrcaNode {
   return (
     <Box direction="column" height="100%" gap="sm">
       {header(title)}

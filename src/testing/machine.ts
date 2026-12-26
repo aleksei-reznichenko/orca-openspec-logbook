@@ -6,9 +6,14 @@ import type { Ended } from '../installer/programs'
 // A machine for the installer's tests, whose programs are never started and whose network is never used.
 
 /** Orca's folder for an installed copy of the plugin whose key is `key`. */
-export const installed = (key = 'arigalil.openspec-logbook') => `/data/orca/plugins/${key}/${'0a'.repeat(32)}/`
+export const installed = (key = 'arigalil.openspec-logbook') =>
+  `/data/orca/plugins/${key}/${'0a'.repeat(32)}/`
 
-export const ended = (stdout: string, code: number | null = 0, stderr = ''): Ended => ({
+export const ended = (
+  stdout: string,
+  code: number | null = 0,
+  stderr = ''
+): Ended => ({
   code,
   stdout,
   stderr,
@@ -16,7 +21,11 @@ export const ended = (stdout: string, code: number | null = 0, stderr = ''): End
 })
 
 /** A call of a program, by its name. */
-export type Run = { program: string; args: readonly string[]; cwd: string | undefined }
+export type Run = {
+  program: string
+  args: readonly string[]
+  cwd: string | undefined
+}
 
 /**
  * Runs `use` on a machine whose `PATH` has the programs `programs`, which are never started: each call is noted
@@ -59,10 +68,18 @@ export async function onMachine(
 }
 
 /** What `orca plugin list --json` answers for one plugin with the source `source`. */
-export const orcaList = (source: unknown, pluginKey = 'arigalil.openspec-logbook') =>
+export const orcaList = (
+  source: unknown,
+  pluginKey = 'arigalil.openspec-logbook'
+) =>
   ended(
     JSON.stringify({
       ok: true,
-      result: { plugins: [{ pluginKey: 'acme.other' }, { pluginKey, isDev: false, source }] },
+      result: {
+        plugins: [
+          { pluginKey: 'acme.other' },
+          { pluginKey, isDev: false, source },
+        ],
+      },
     })
   )

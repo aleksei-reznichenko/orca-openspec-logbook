@@ -20,7 +20,9 @@ function isProgram(path: string): boolean {
 
 /** The first program named `name` in the folders of `PATH`, or `null`. */
 function onPath(name: string, env: Environment): string | null {
-  const folders = (env.PATH ?? '').split(delimiter).filter((folder) => folder !== '')
+  const folders = (env.PATH ?? '')
+    .split(delimiter)
+    .filter((folder) => folder !== '')
   return folders.map((folder) => join(folder, name)).find(isProgram) ?? null
 }
 
@@ -43,12 +45,19 @@ export function orcaName(platform: string): OrcaName {
 /** The path of Orca's CLI: the one inside the running app, which no `PATH` needs to name, or else the first on `PATH`. */
 export function findOrca(env: Environment, platform: string): string | null {
   const name = platform === 'win32' ? 'orca.exe' : orcaName(platform)
-  const own = env.ORCA_APP_RESOURCES_PATH && join(env.ORCA_APP_RESOURCES_PATH, 'bin', name)
+  const own =
+    env.ORCA_APP_RESOURCES_PATH
+    && join(env.ORCA_APP_RESOURCES_PATH, 'bin', name)
   return own && isProgram(own) ? own : onPath(name, env)
 }
 
 /** How a program ended: its exit code, or `null` when it couldn't start or was stopped, and what it printed. */
-export type Ended = { code: number | null; stdout: string; stderr: string; timedOut: boolean }
+export type Ended = {
+  code: number | null
+  stdout: string
+  stderr: string
+  timedOut: boolean
+}
 
 /** Runs a program to its end. It never rejects: a program that can't start ends with no exit code. */
 export type RunProgram = (
@@ -65,9 +74,19 @@ export type RunProgram = (
 export function programRunner(env: Environment): RunProgram {
   return (file, args, { cwd, timeoutMs }) =>
     new Promise((resolve) => {
-      const options = { ...(cwd === undefined ? {} : { cwd }), env, timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }
+      const options = {
+        ...(cwd === undefined ? {} : { cwd }),
+        env,
+        timeout: timeoutMs,
+        maxBuffer: 8 * 1024 * 1024,
+      }
       const child = execFile(file, args, options, (error, stdout, stderr) => {
-        const code = error === null ? 0 : typeof error.code === 'number' ? error.code : null
+        const code =
+          error === null
+            ? 0
+            : typeof error.code === 'number'
+              ? error.code
+              : null
         // Without an exit code, the error alone says what went wrong, such as a program that isn't there.
         resolve({
           code,

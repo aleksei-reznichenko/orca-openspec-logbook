@@ -51,7 +51,14 @@ export {
   timeFact,
 } from './labels'
 export { largestAmounts } from './largest'
-export type { ChangeMemory, FocusedWorktree, PanelMemory, RowAmount, ScopeMemory, TimeMeasure } from './memory'
+export type {
+  ChangeMemory,
+  FocusedWorktree,
+  PanelMemory,
+  RowAmount,
+  ScopeMemory,
+  TimeMeasure,
+} from './memory'
 export {
   changeView,
   focusedWorktree,
@@ -80,7 +87,12 @@ export {
 } from './progress'
 export { sampleDesigns } from './sample-designs'
 export { sampleProposals } from './sample-proposals'
-export { sampleArchivedChanges, sampleChanges, sampleProject, sampleTimings } from './samples'
+export {
+  sampleArchivedChanges,
+  sampleChanges,
+  sampleProject,
+  sampleTimings,
+} from './samples'
 export { dataSource } from './source'
 export type { ChangeTime } from './time'
 export { changeTime, localDate } from './time'

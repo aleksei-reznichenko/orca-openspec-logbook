@@ -4,7 +4,11 @@ import { atom, read, set } from 'orca'
  * What the person chose for the Sessions footer: whether what is under its heading shows, whether its earlier chats
  * do then, and the ids of the chats whose changes they hid, the last one hidden last.
  */
-export type FooterChoice = { open: boolean; earlier: boolean; closedChats?: readonly string[] }
+export type FooterChoice = {
+  open: boolean
+  earlier: boolean
+  closedChats?: readonly string[]
+}
 
 /** How many hidden chats are remembered: far more than the footer lists, and few enough to keep. */
 const closedLimit = 50
@@ -41,5 +45,8 @@ export function isChatOpen(id: string): boolean {
 export function toggleChat(id: string): void {
   const choice = read(footerChoice)
   const others = (choice.closedChats ?? []).filter((closed) => closed !== id)
-  set(footerChoice, { ...choice, closedChats: isChatOpen(id) ? [...others, id].slice(-closedLimit) : others })
+  set(footerChoice, {
+    ...choice,
+    closedChats: isChatOpen(id) ? [...others, id].slice(-closedLimit) : others,
+  })
 }

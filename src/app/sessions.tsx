@@ -1,6 +1,21 @@
 import type { OrcaNode } from 'orca'
-import { Box, derived, IconButton, RelativeTime, read, Separator, Text } from 'orca'
-import { activeListState, changeKey, dataSource, listedActive, panelData, readChangeKey } from '../entities/change'
+import {
+  Box,
+  derived,
+  IconButton,
+  RelativeTime,
+  read,
+  Separator,
+  Text,
+} from 'orca'
+import {
+  activeListState,
+  changeKey,
+  dataSource,
+  listedActive,
+  panelData,
+  readChangeKey,
+} from '../entities/change'
 import type { Chats } from '../entities/chat'
 import {
   footerChoice,
@@ -63,7 +78,9 @@ const agoText = (at: number): OrcaNode => (
  * while another view shows (see `rowEnd`). So a change ends in one way in both places, even where that tab's list keeps
  * its tasks, though the person hid them, as nothing could take their place (see `canHideTasks`).
  */
-const activeRowEnd = derived(() => rowEnd(listedActive(read(panelData).changes, read(activeView))))
+const activeRowEnd = derived(() =>
+  rowEnd(listedActive(read(panelData).changes, read(activeView)))
+)
 
 /**
  * The row of the change keyed `change` (see `changeKey`) under the chat `chat`, `inset` in: a bullet, the change's
@@ -78,8 +95,17 @@ const activeRowEnd = derived(() => rowEnd(listedActive(read(panelData).changes, 
 function changeRow(chat: string, change: string, inset: number): OrcaNode[] {
   const { archived, name } = readChangeKey(change)
   const id = `${chat}-${change}`
-  const listed = archived ? undefined : read(panelData).changes.find((item) => changeKey(item) === change)
-  const status = listed ? changeStatus({ id: 'sessions', key: id, change: listed, end: read(activeRowEnd) }) : null
+  const listed = archived
+    ? undefined
+    : read(panelData).changes.find((item) => changeKey(item) === change)
+  const status = listed
+    ? changeStatus({
+        id: 'sessions',
+        key: id,
+        change: listed,
+        end: read(activeRowEnd),
+      })
+    : null
   return treeNode({
     key: `sessions-change-${id}`,
     inset,
@@ -147,7 +173,14 @@ function chatNode({
     children: {
       key: `sessions-children-${id}`,
       guideKey: `sessions-guide-${id}`,
-      ...(last ? {} : { end: { key: `sessions-end-${id}`, spaceKey: `sessions-end-space-${id}` } }),
+      ...(last
+        ? {}
+        : {
+            end: {
+              key: `sessions-end-${id}`,
+              spaceKey: `sessions-end-space-${id}`,
+            },
+          }),
       empty: changes.length === 0,
       rows: ({ labelStart }) => [
         ...changes.flatMap((change) => changeRow(id, change, labelStart)),
@@ -184,7 +217,9 @@ const titleStart = (inset: number) => inset + slot + markWidth
 
 /** The muted line that counts the `count` rows left out in its place, "4 more", `inset` in, or nothing for none. */
 function moreLine(id: string, inset: number, count: number): OrcaNode[] {
-  return count > 0 ? [mutedLine(`sessions-more-${id}`, inset, `${count} more`)] : []
+  return count > 0
+    ? [mutedLine(`sessions-more-${id}`, inset, `${count} more`)]
+    : []
 }
 
 /** How many of the open chats the heading has a mark for: as many as fit beside "Sessions" in a panel 220px wide. */
@@ -197,10 +232,20 @@ const headingMarks = 6
  */
 function openStatus({ open, openCount }: Chats): OrcaNode {
   if (openCount === 0) return null
-  const marks = open.slice(0, headingMarks).map(({ id, status }) => boxedMark(`sessions-mark-${id}`, chatMark(status)))
+  const marks = open
+    .slice(0, headingMarks)
+    .map(({ id, status }) => boxedMark(`sessions-mark-${id}`, chatMark(status)))
   return (
-    <Box key="sessions-status" direction="row" align="center" gap="xs" shrink={false}>
-      {openCount > marks.length ? [...marks, muted(`+${openCount - marks.length}`)] : marks}
+    <Box
+      key="sessions-status"
+      direction="row"
+      align="center"
+      gap="xs"
+      shrink={false}
+    >
+      {openCount > marks.length
+        ? [...marks, muted(`+${openCount - marks.length}`)]
+        : marks}
     </Box>
   )
 }
@@ -211,7 +256,9 @@ function openStatus({ open, openCount }: Chats): OrcaNode {
  * too, "Sessions" wouldn't fit in a panel 220px wide.
  */
 function statusRoom({ openCount }: Chats): OrcaNode[] {
-  return openCount > 0 && openCount <= headingMarks ? [indent((slot - boxedMarkWidth) / 2)] : []
+  return openCount > 0 && openCount <= headingMarks
+    ? [indent((slot - boxedMarkWidth) / 2)]
+    : []
 }
 
 /**
@@ -219,11 +266,29 @@ function statusRoom({ openCount }: Chats): OrcaNode[] {
  * read of the chats failed, if it did, and why Orca didn't show the chat last gone to (see `goToChat`), then the
  * open chats, each with its status and its button.
  */
-function openRows({ chats, error }: { chats?: Chats; error: string }, labelStart: number): OrcaNode[] {
-  const failed = error === '' ? [] : [mutedLine('sessions-failed', labelStart, `Couldn't read sessions: ${error}`)]
+function openRows(
+  { chats, error }: { chats?: Chats; error: string },
+  labelStart: number
+): OrcaNode[] {
+  const failed =
+    error === ''
+      ? []
+      : [
+          mutedLine(
+            'sessions-failed',
+            labelStart,
+            `Couldn't read sessions: ${error}`
+          ),
+        ]
   const notShown = read(goError)
   if (notShown !== '')
-    failed.push(mutedLine('sessions-go-failed', labelStart, `Couldn't open the session: ${notShown}`))
+    failed.push(
+      mutedLine(
+        'sessions-go-failed',
+        labelStart,
+        `Couldn't open the session: ${notShown}`
+      )
+    )
   if (!chats) return failed
   const inset = childInset(labelStart, 'chevron')
   const left = chats.openCount - chats.open.length
@@ -263,7 +328,10 @@ function earlierBranch({ earlier, earlierCount }: Chats): OrcaNode[] {
     children: {
       key: 'sessions-children-earlier',
       guideKey: 'sessions-guide-earlier',
-      end: { key: 'sessions-end-earlier', spaceKey: 'sessions-end-space-earlier' },
+      end: {
+        key: 'sessions-end-earlier',
+        spaceKey: 'sessions-end-space-earlier',
+      },
       rows: ({ labelStart }) => {
         const inset = childInset(labelStart, 'chevron')
         const left = earlierCount - earlier.length
@@ -303,7 +371,10 @@ function earlierBranch({ earlier, earlierCount }: Chats): OrcaNode[] {
  */
 export function sessions(): OrcaNode[] {
   const { kind } = activeListState()
-  const shown = kind === undefined || kind === 'changes' ? shownChats(read(dataSource) === 'sample') : null
+  const shown =
+    kind === undefined || kind === 'changes'
+      ? shownChats(read(dataSource) === 'sample')
+      : null
   if (!shown) return []
   const { open } = read(footerChoice)
   const hasEarlier = shown.chats !== undefined && shown.chats.earlierCount > 0
@@ -323,7 +394,14 @@ export function sessions(): OrcaNode[] {
     children: {
       key: 'sessions-children-chats',
       guideKey: 'sessions-guide-chats',
-      ...(hasEarlier ? { end: { key: 'sessions-end-chats', spaceKey: 'sessions-end-space-chats' } } : {}),
+      ...(hasEarlier
+        ? {
+            end: {
+              key: 'sessions-end-chats',
+              spaceKey: 'sessions-end-space-chats',
+            },
+          }
+        : {}),
       // Without a row of its own, it still hides and shows "Earlier".
       empty: false,
       rows: ({ labelStart }) => openRows(shown, labelStart),
@@ -331,7 +409,10 @@ export function sessions(): OrcaNode[] {
   })
   // The heading's row stays in place, and all that comes under it scrolls.
   const heading = tree.slice(0, 1)
-  const under = [...tree.slice(1), ...(open && shown.chats ? earlierBranch(shown.chats) : [])]
+  const under = [
+    ...tree.slice(1),
+    ...(open && shown.chats ? earlierBranch(shown.chats) : []),
+  ]
   return [
     <Box key="sessions" shrink={false} maxHeight="40%" gap="none">
       {[

@@ -44,7 +44,12 @@ import type {
   Unchanged,
   VersionsAnswer,
 } from './shared/openspec'
-import { chatLimits, chatStatuses, documentFiles, isDocumentId } from './shared/openspec'
+import {
+  chatLimits,
+  chatStatuses,
+  documentFiles,
+  isDocumentId,
+} from './shared/openspec'
 
 /** Whether `path` is a folder: `false` when nothing is there or it is a file. */
 async function isFolder(path: string): Promise<boolean> {
@@ -63,9 +68,13 @@ const pluginRoot = fileURLToPath(new URL('..', import.meta.url))
 const devToolsMarker = `${pluginRoot}.orca/dev-tools`
 
 /** The version in the plugin's manifest, `orca-plugin.json` in the folder `root`, or `undefined` when it can't be read. */
-export async function readOwnVersion(root: string): Promise<string | undefined> {
+export async function readOwnVersion(
+  root: string
+): Promise<string | undefined> {
   try {
-    const { version } = JSON.parse(await readFile(`${root}orca-plugin.json`, 'utf8')) as { version?: unknown }
+    const { version } = JSON.parse(
+      await readFile(`${root}orca-plugin.json`, 'utf8')
+    ) as { version?: unknown }
     return typeof version === 'string' ? version : undefined
   } catch {
     return undefined
@@ -89,7 +98,8 @@ export async function readMode(marker: string): Promise<ModeAnswer> {
   try {
     return { dev: (await stat(marker)).isFile() }
   } catch (error) {
-    if ((error as { code?: unknown } | null)?.code === 'ENOENT') return { dev: false }
+    if ((error as { code?: unknown } | null)?.code === 'ENOENT')
+      return { dev: false }
     throw error
   }
 }
@@ -99,10 +109,17 @@ export async function readMode(marker: string): Promise<ModeAnswer> {
  * the reader's memory of their folders (see `ReaderMemory`), and the list it last answered with, under
  * the version it gave it, with the count of older archived changes left out of it.
  */
-type ListMemory = { reader: ReaderMemory; last?: { version: string; changes: readonly Change[]; older: number } }
+type ListMemory = {
+  reader: ReaderMemory
+  last?: { version: string; changes: readonly Change[]; older: number }
+}
 
 /** What the worker remembers of one worktree's changes: of each of its two lists, and of their logs' sessions. */
-type WorktreeMemory = { active: ListMemory; archived: ListMemory; sessions: SessionsMemory }
+type WorktreeMemory = {
+  active: ListMemory
+  archived: ListMemory
+  sessions: SessionsMemory
+}
 
 /** A list not read yet, or to be read afresh. */
 const unread = (): ListMemory => ({ reader: readerMemory() })
@@ -115,30 +132,48 @@ const WORKTREES_KEPT = 4
  * and whether to read afresh. Anything else, as `orca plugin dev request` may send, reads as not said.
  */
 function listInput(input: unknown): { have?: string; fresh: boolean } {
-  const said = typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
-  return { ...(typeof said.have === 'string' ? { have: said.have } : {}), fresh: said.fresh === true }
+  const said =
+    typeof input === 'object' && input !== null
+      ? (input as Record<string, unknown>)
+      : {}
+  return {
+    ...(typeof said.have === 'string' ? { have: said.have } : {}),
+    fresh: said.fresh === true,
+  }
 }
 
 /** The change key in what `request` said, or an error for a request without one. */
 function keyInput(request: string, input: unknown): string {
   const key = (input as { key?: unknown } | null | undefined)?.key
   if (typeof key === 'string') return key
-  throw Object.assign(new Error(`${request} needs a change key`), { code: 'invalid_params' })
-}
-
-/** The change's key and the document that a request of the panel named (see `documentFiles`); it fails for any other. */
-function documentInput(request: string, input: unknown): { key: string; document: DocumentId } {
-  const key = keyInput(request, input)
-  const { document } = input as { document?: unknown }
-  if (isDocumentId(document)) return { key, document }
-  throw Object.assign(new Error(`${request} needs a document: ${Object.keys(documentFiles).join(' or ')}`), {
+  throw Object.assign(new Error(`${request} needs a change key`), {
     code: 'invalid_params',
   })
 }
 
+/** The change's key and the document that a request of the panel named (see `documentFiles`); it fails for any other. */
+function documentInput(
+  request: string,
+  input: unknown
+): { key: string; document: DocumentId } {
+  const key = keyInput(request, input)
+  const { document } = input as { document?: unknown }
+  if (isDocumentId(document)) return { key, document }
+  throw Object.assign(
+    new Error(
+      `${request} needs a document: ${Object.keys(documentFiles).join(' or ')}`
+    ),
+    {
+      code: 'invalid_params',
+    }
+  )
+}
+
 /** Whether two lists hold the same changes, the very same objects, in the same order. */
 function isSameList(a: readonly Change[], b: readonly Change[]): boolean {
-  return a.length === b.length && a.every((change, index) => change === b[index])
+  return (
+    a.length === b.length && a.every((change, index) => change === b[index])
+  )
 }
 
 /** The chats open in a workspace, and the past ones of its history, as Orca lists them. */
@@ -149,7 +184,8 @@ type PastRow = Awaited<ReturnType<typeof listPast>>['sessions'][number]
 const PAST_CHATS_READ = 200
 
 // The workspace is always named: one Orca focuses between two calls would otherwise answer the second.
-const listOpen = (orca: OrcaWorkerApi, workspaceId: string) => orca.host.call('agents.list', { workspaceId })
+const listOpen = (orca: OrcaWorkerApi, workspaceId: string) =>
+  orca.host.call('agents.list', { workspaceId })
 const listPast = (orca: OrcaWorkerApi, workspaceId: string) =>
   orca.host.call('agent.listSessions', { workspaceId, limit: PAST_CHATS_READ })
 
@@ -168,14 +204,20 @@ function listChats(
   worked: ReadonlyMap<string, string[]>
 ): Extract<ChatsAnswer, { kind: 'chats' }> {
   // A log names a session by the first 8 characters of its id.
-  const changesOf = (sessionId: string | null | undefined) => (sessionId && worked.get(sessionId.slice(0, 8))) || []
+  const changesOf = (sessionId: string | null | undefined) =>
+    (sessionId && worked.get(sessionId.slice(0, 8))) || []
   const named = (changes: string[]) => ({
     changes: changes.slice(0, chatLimits.changes),
     moreChanges: Math.max(0, changes.length - chatLimits.changes),
   })
   const openChats = new Map<
     string,
-    { status: ChatStatus; title: string; changes: string[]; terminalId: string | null }
+    {
+      status: ChatStatus
+      title: string
+      changes: string[]
+      terminalId: string | null
+    }
   >()
   const rows = open
     .map((row, index) => ({
@@ -184,7 +226,9 @@ function listChats(
       status: chatStatuses[row.state],
     }))
     .sort(
-      (a, b) => statusOrder.indexOf(a.status) - statusOrder.indexOf(b.status) || b.stateStartedAt - a.stateStartedAt
+      (a, b) =>
+        statusOrder.indexOf(a.status) - statusOrder.indexOf(b.status)
+        || b.stateStartedAt - a.stateStartedAt
     )
   for (const { id, status, title, agent, sessionId, terminalId } of rows) {
     if (!openChats.has(id))
@@ -196,25 +240,36 @@ function listChats(
       })
   }
   const earlier = past
-    .filter((row) => !row.running && !openChats.has(row.sessionId) && changesOf(row.sessionId).length > 0)
+    .filter(
+      (row) =>
+        !row.running
+        && !openChats.has(row.sessionId)
+        && changesOf(row.sessionId).length > 0
+    )
     .sort((a, b) => b.updatedAt - a.updatedAt)
   return {
     kind: 'chats',
-    open: [...openChats].slice(0, chatLimits.open).map(([id, { title, status, changes, terminalId }]) => ({
-      id,
-      title,
-      status,
-      ...(terminalId === null ? {} : { terminalId }),
-      ...named(changes),
-    })),
+    open: [...openChats]
+      .slice(0, chatLimits.open)
+      .map(([id, { title, status, changes, terminalId }]) => ({
+        id,
+        title,
+        status,
+        ...(terminalId === null ? {} : { terminalId }),
+        ...named(changes),
+      })),
     openCount: openChats.size,
-    needYou: [...openChats.values()].filter(({ status }) => status === 'needs-you').length,
-    earlier: earlier.slice(0, chatLimits.earlier).map(({ sessionId, title, agent, updatedAt }) => ({
-      id: sessionId,
-      title: title.trim() || agent,
-      activeAt: updatedAt,
-      ...named(changesOf(sessionId)),
-    })),
+    needYou: [...openChats.values()].filter(
+      ({ status }) => status === 'needs-you'
+    ).length,
+    earlier: earlier
+      .slice(0, chatLimits.earlier)
+      .map(({ sessionId, title, agent, updatedAt }) => ({
+        id: sessionId,
+        title: title.trim() || agent,
+        activeAt: updatedAt,
+        ...named(changesOf(sessionId)),
+      })),
     earlierCount: earlier.length,
   }
 }
@@ -228,7 +283,11 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   /** What is remembered of the worktree whose `changes` folder is `changesDir`, now the one read last. */
   function remembered(changesDir: string): WorktreeMemory {
-    const worktree = worktrees.get(changesDir) ?? { active: unread(), archived: unread(), sessions: sessionsMemory() }
+    const worktree = worktrees.get(changesDir) ?? {
+      active: unread(),
+      archived: unread(),
+      sessions: sessionsMemory(),
+    }
     worktrees.delete(changesDir)
     worktrees.set(changesDir, worktree)
     for (const oldest of worktrees.keys()) {
@@ -248,9 +307,17 @@ export default function activate(orca: OrcaWorkerApi): void {
    * version: the one the list before it had when it held the same changes, unchanged and in the same
    * order, with the same `older`, and else a new one.
    */
-  function versionOf(list: ListMemory, changes: readonly Change[], older = 0): string {
-    const same = list.last && list.last.older === older && isSameList(list.last.changes, changes)
-    const version = same && list.last ? list.last.version : `${run}-${++versions}`
+  function versionOf(
+    list: ListMemory,
+    changes: readonly Change[],
+    older = 0
+  ): string {
+    const same =
+      list.last
+      && list.last.older === older
+      && isSameList(list.last.changes, changes)
+    const version =
+      same && list.last ? list.last.version : `${run}-${++versions}`
     list.last = { version, changes, older }
     return version
   }
@@ -263,7 +330,9 @@ export default function activate(orca: OrcaWorkerApi): void {
    * id), with its folder's path or, when that isn't on this machine, the answer that says why. `request`
    * names the request it is for in the log.
    */
-  async function findWorktree(request: string): Promise<{ workspaceId: string | null; found: string | Nowhere }> {
+  async function findWorktree(
+    request: string
+  ): Promise<{ workspaceId: string | null; found: string | Nowhere }> {
     // Orca's context names the focused workspace but not its folder; `workspace.list` has both,
     // under the same id.
     const context = await orca.host.call('workspace.readContext')
@@ -272,20 +341,28 @@ export default function activate(orca: OrcaWorkerApi): void {
     const { workspaces, truncated } = await orca.host.call('workspace.list')
     const row = workspaces.find((workspace) => workspace.id === id)
     if (!row) {
-      orca.log(`${request}: workspace.list has no workspace ${id}${truncated ? ' (the list was cut short)' : ''}`)
+      orca.log(
+        `${request}: workspace.list has no workspace ${id}${truncated ? ' (the list was cut short)' : ''}`
+      )
       return { workspaceId: id, found: { kind: 'no-worktree' } }
     }
     // A worktree on another host (`ssh:…`, `runtime:…`) isn't on this machine's disk.
-    if (row.hostId !== null && row.hostId !== 'local') return { workspaceId: id, found: { kind: 'remote' } }
+    if (row.hostId !== null && row.hostId !== 'local')
+      return { workspaceId: id, found: { kind: 'remote' } }
     return { workspaceId: id, found: row.path }
   }
 
   /** The same, with the path of the workspace's `openspec` folder, or the answer that says why there is none to read. */
-  async function findOpenspec(request: string): Promise<{ workspaceId: string | null; found: string | Nowhere }> {
+  async function findOpenspec(
+    request: string
+  ): Promise<{ workspaceId: string | null; found: string | Nowhere }> {
     const { workspaceId, found: worktree } = await findWorktree(request)
     if (typeof worktree !== 'string') return { workspaceId, found: worktree }
     const openspec = `${worktree}/openspec`
-    return { workspaceId, found: (await isFolder(openspec)) ? openspec : { kind: 'no-openspec' } }
+    return {
+      workspaceId,
+      found: (await isFolder(openspec)) ? openspec : { kind: 'no-openspec' },
+    }
   }
 
   // Whether the panel draws its developer tools, the component gallery's and the sample changes' switches, and
@@ -293,7 +370,10 @@ export default function activate(orca: OrcaWorkerApi): void {
   const ownVersion = readOwnVersion(pluginRoot)
   orca.panels.handle('openspec.mode', async (): Promise<ModeAnswer> => {
     const version = await ownVersion
-    return { ...(await readMode(devToolsMarker)), ...(version === undefined ? {} : { version }) }
+    return {
+      ...(await readMode(devToolsMarker)),
+      ...(version === undefined ? {} : { version }),
+    }
   })
 
   /**
@@ -302,7 +382,9 @@ export default function activate(orca: OrcaWorkerApi): void {
    */
   async function hookFolder(request: string): Promise<string> {
     const { found } = await findWorktree(request)
-    return typeof found === 'string' && (await isFolder(found)) ? found : homedir()
+    return typeof found === 'string' && (await isFolder(found))
+      ? found
+      : homedir()
   }
 
   // The About page's two requests. The panel says only which of the two plugins to install or update: what
@@ -310,13 +392,20 @@ export default function activate(orca: OrcaWorkerApi): void {
   const install = installer(machine)
   orca.panels.handle(
     'openspec.versions',
-    async (): Promise<VersionsAnswer> => readVersions(machine, await hookFolder('openspec.versions'))
+    async (): Promise<VersionsAnswer> =>
+      readVersions(machine, await hookFolder('openspec.versions'))
   )
-  orca.panels.handle('openspec.install', async (what): Promise<InstallAnswer> => {
-    if (what !== 'plugin' && what !== 'hook')
-      throw Object.assign(new Error('openspec.install needs "plugin" or "hook"'), { code: 'invalid_params' })
-    return install(what, await hookFolder('openspec.install'))
-  })
+  orca.panels.handle(
+    'openspec.install',
+    async (what): Promise<InstallAnswer> => {
+      if (what !== 'plugin' && what !== 'hook')
+        throw Object.assign(
+          new Error('openspec.install needs "plugin" or "hook"'),
+          { code: 'invalid_params' }
+        )
+      return install(what, await hookFolder('openspec.install'))
+    }
+  )
 
   // Each request answers the panel with what the focused worktree holds. An error other than a
   // missing file, such as a folder the person's account may not read, rejects the panel's request
@@ -329,75 +418,136 @@ export default function activate(orca: OrcaWorkerApi): void {
   //
   // Every answer names the workspace it was read for (see `ForWorkspace`), so the panel can drop one
   // for a workspace Orca focused before telling the panel.
-  orca.panels.handle('openspec.changes', async (input): Promise<(ChangesAnswer | Unchanged) & ForWorkspace> => {
-    const { workspaceId, found: openspec } = await findOpenspec('openspec.changes')
-    if (typeof openspec !== 'string') return { ...openspec, workspaceId }
-    const { have, fresh } = listInput(input)
-    const changesDir = `${openspec}/changes`
-    const worktree = remembered(changesDir)
-    if (fresh) worktree.active = unread()
-    const list = worktree.active
-    const changes = readChanges(changesDir, list.reader)
-    const version = versionOf(list, changes)
-    return have === version ? { kind: 'unchanged', workspaceId } : { kind: 'changes', changes, version, workspaceId }
-  })
-  orca.panels.handle('openspec.archive', async (input): Promise<(ArchiveAnswer | Unchanged) & ForWorkspace> => {
-    const { workspaceId, found: openspec } = await findOpenspec('openspec.archive')
-    if (typeof openspec !== 'string') return { ...openspec, workspaceId }
-    const { have, fresh } = listInput(input)
-    const changesDir = `${openspec}/changes`
-    const worktree = remembered(changesDir)
-    if (fresh) worktree.archived = unread()
-    const list = worktree.archived
-    const { changes, older } = readArchive(changesDir, list.reader)
-    const version = versionOf(list, changes, older)
-    return have === version
-      ? { kind: 'unchanged', workspaceId }
-      : { kind: 'changes', changes, older, version, workspaceId }
-  })
+  orca.panels.handle(
+    'openspec.changes',
+    async (input): Promise<(ChangesAnswer | Unchanged) & ForWorkspace> => {
+      const { workspaceId, found: openspec } =
+        await findOpenspec('openspec.changes')
+      if (typeof openspec !== 'string') return { ...openspec, workspaceId }
+      const { have, fresh } = listInput(input)
+      const changesDir = `${openspec}/changes`
+      const worktree = remembered(changesDir)
+      if (fresh) worktree.active = unread()
+      const list = worktree.active
+      const changes = readChanges(changesDir, list.reader)
+      const version = versionOf(list, changes)
+      return have === version
+        ? { kind: 'unchanged', workspaceId }
+        : { kind: 'changes', changes, version, workspaceId }
+    }
+  )
+  orca.panels.handle(
+    'openspec.archive',
+    async (input): Promise<(ArchiveAnswer | Unchanged) & ForWorkspace> => {
+      const { workspaceId, found: openspec } =
+        await findOpenspec('openspec.archive')
+      if (typeof openspec !== 'string') return { ...openspec, workspaceId }
+      const { have, fresh } = listInput(input)
+      const changesDir = `${openspec}/changes`
+      const worktree = remembered(changesDir)
+      if (fresh) worktree.archived = unread()
+      const list = worktree.archived
+      const { changes, older } = readArchive(changesDir, list.reader)
+      const version = versionOf(list, changes, older)
+      return have === version
+        ? { kind: 'unchanged', workspaceId }
+        : { kind: 'changes', changes, older, version, workspaceId }
+    }
+  )
   // A change's key, `<name>` or `archive/<name>`, names a folder only when the reader finds it among the
   // change folders, so a key from the panel never becomes a path of its own (see `changeFolder`).
-  orca.panels.handle('openspec.timing', async (input): Promise<TimingAnswer & ForWorkspace> => {
-    const key = keyInput('openspec.timing', input)
-    const { workspaceId, found: openspec } = await findOpenspec('openspec.timing')
-    if (typeof openspec !== 'string') return { ...openspec, workspaceId }
-    return { ...readTiming(`${openspec}/changes`, key), workspaceId }
-  })
-  orca.panels.handle('openspec.document', async (input): Promise<DocumentAnswer & ForWorkspace> => {
-    const { key, document } = documentInput('openspec.document', input)
-    const { workspaceId, found: openspec } = await findOpenspec('openspec.document')
-    if (typeof openspec !== 'string') return { ...openspec, workspaceId }
-    return { ...readDocument(`${openspec}/changes`, key, document), workspaceId }
-  })
+  orca.panels.handle(
+    'openspec.timing',
+    async (input): Promise<TimingAnswer & ForWorkspace> => {
+      const key = keyInput('openspec.timing', input)
+      const { workspaceId, found: openspec } =
+        await findOpenspec('openspec.timing')
+      if (typeof openspec !== 'string') return { ...openspec, workspaceId }
+      return { ...readTiming(`${openspec}/changes`, key), workspaceId }
+    }
+  )
+  orca.panels.handle(
+    'openspec.document',
+    async (input): Promise<DocumentAnswer & ForWorkspace> => {
+      const { key, document } = documentInput('openspec.document', input)
+      const { workspaceId, found: openspec } =
+        await findOpenspec('openspec.document')
+      if (typeof openspec !== 'string') return { ...openspec, workspaceId }
+      return {
+        ...readDocument(`${openspec}/changes`, key, document),
+        workspaceId,
+      }
+    }
+  )
   // Orca opens a file by its workspace and its path in it, which is made here, of a file found on disk.
-  orca.panels.handle('openspec.openDocument', async (input): Promise<{ opened: true }> => {
-    const { key, document } = documentInput('openspec.openDocument', input)
-    const { workspaceId, found: worktree } = await findWorktree('openspec.openDocument')
-    // The person pressed the button of the worktree they saw: the same key may name another change in this one.
-    const { workspaceId: shown } = input as { workspaceId?: unknown }
-    if (shown !== undefined && shown !== workspaceId)
-      throw Object.assign(new Error('Orca no longer shows this worktree'), { code: 'not_found' })
-    const path = typeof worktree === 'string' ? findDocument(`${worktree}/openspec/changes`, key, document) : undefined
-    if (typeof worktree !== 'string' || workspaceId === null || path === undefined)
-      throw Object.assign(new Error(`the change has no ${documentFiles[document]}`), { code: 'not_found' })
-    return orca.host.call('editor.open', { workspaceId, path: path.slice(worktree.length + 1) })
-  })
+  orca.panels.handle(
+    'openspec.openDocument',
+    async (input): Promise<{ opened: true }> => {
+      const { key, document } = documentInput('openspec.openDocument', input)
+      const { workspaceId, found: worktree } = await findWorktree(
+        'openspec.openDocument'
+      )
+      // The person pressed the button of the worktree they saw: the same key may name another change in this one.
+      const { workspaceId: shown } = input as { workspaceId?: unknown }
+      if (shown !== undefined && shown !== workspaceId)
+        throw Object.assign(new Error('Orca no longer shows this worktree'), {
+          code: 'not_found',
+        })
+      const path =
+        typeof worktree === 'string'
+          ? findDocument(`${worktree}/openspec/changes`, key, document)
+          : undefined
+      if (
+        typeof worktree !== 'string'
+        || workspaceId === null
+        || path === undefined
+      )
+        throw Object.assign(
+          new Error(`the change has no ${documentFiles[document]}`),
+          { code: 'not_found' }
+        )
+      return orca.host.call('editor.open', {
+        workspaceId,
+        path: path.slice(worktree.length + 1),
+      })
+    }
+  )
   // Orca's two lists and the logs' sessions, joined here (see `listChats`): the panel can ask for neither the past
   // chats nor the logs. A list that Orca refuses rejects this request alone, so the changes still show.
-  orca.panels.handle('openspec.focusChat', async (input): Promise<{ focused: boolean }> => {
-    const terminalId: unknown = input?.terminalId
-    if (typeof terminalId !== 'string' || terminalId === '') {
-      throw Object.assign(new Error('openspec.focusChat needs a terminalId'), { code: 'invalid_params' })
+  orca.panels.handle(
+    'openspec.focusChat',
+    async (input): Promise<{ focused: boolean }> => {
+      const terminalId: unknown = input?.terminalId
+      if (typeof terminalId !== 'string' || terminalId === '') {
+        throw Object.assign(
+          new Error('openspec.focusChat needs a terminalId'),
+          { code: 'invalid_params' }
+        )
+      }
+      return orca.host.call('terminal.focus', { terminalId })
     }
-    return orca.host.call('terminal.focus', { terminalId })
-  })
-  orca.panels.handle('openspec.chats', async (): Promise<ChatsAnswer & ForWorkspace> => {
-    const { workspaceId, found: openspec } = await findOpenspec('openspec.chats')
-    if (typeof openspec !== 'string') return { ...openspec, workspaceId }
-    // A folder found has a workspace with an id.
-    if (workspaceId === null) return { kind: 'no-worktree', workspaceId }
-    const [{ agents }, { sessions }] = await Promise.all([listOpen(orca, workspaceId), listPast(orca, workspaceId)])
-    const changesDir = `${openspec}/changes`
-    return { ...listChats(agents, sessions, readSessions(changesDir, remembered(changesDir).sessions)), workspaceId }
-  })
+  )
+  orca.panels.handle(
+    'openspec.chats',
+    async (): Promise<ChatsAnswer & ForWorkspace> => {
+      const { workspaceId, found: openspec } =
+        await findOpenspec('openspec.chats')
+      if (typeof openspec !== 'string') return { ...openspec, workspaceId }
+      // A folder found has a workspace with an id.
+      if (workspaceId === null) return { kind: 'no-worktree', workspaceId }
+      const [{ agents }, { sessions }] = await Promise.all([
+        listOpen(orca, workspaceId),
+        listPast(orca, workspaceId),
+      ])
+      const changesDir = `${openspec}/changes`
+      return {
+        ...listChats(
+          agents,
+          sessions,
+          readSessions(changesDir, remembered(changesDir).sessions)
+        ),
+        workspaceId,
+      }
+    }
+  )
 }

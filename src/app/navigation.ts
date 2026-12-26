@@ -40,7 +40,8 @@ export const tabs: readonly { id: Tab; name: string }[] = [
   { id: 'specs', name: 'Specs' },
 ]
 
-const isTab = (id: string | undefined): id is Tab => tabs.some((tab) => tab.id === id)
+const isTab = (id: string | undefined): id is Tab =>
+  tabs.some((tab) => tab.id === id)
 
 /**
  * The tab the person chose last for any changes, kept across panel runs and Orca restarts: the tab that
@@ -75,7 +76,12 @@ export const shownTab = derived((): Tab => {
 export function placeTab(): void {
   const tab = read(tabBeforeScope)
   set(tabBeforeScope, null)
-  if (tab !== null && read(shownScope) !== '' && read(shownMemory).tab === undefined) rememberTab(tab)
+  if (
+    tab !== null
+    && read(shownScope) !== ''
+    && read(shownMemory).tab === undefined
+  )
+    rememberTab(tab)
 }
 
 /**
@@ -87,7 +93,11 @@ export function placeTab(): void {
 export type ActiveView = 'all' | 'todo' | 'done'
 
 /** The Active tab's name in each of its states. */
-export const activeViewNames: Readonly<Record<ActiveView, string>> = { all: 'Active', todo: 'Todo', done: 'Done' }
+export const activeViewNames: Readonly<Record<ActiveView, string>> = {
+  all: 'Active',
+  todo: 'Todo',
+  done: 'Done',
+}
 
 /** The Active tab's states in the order that presses on it step through, the last followed by the first. */
 const activeViewOrder: readonly ActiveView[] = ['all', 'todo', 'done']
@@ -104,7 +114,9 @@ const activeChoice = atom<ActiveView | null>(null)
  * checked lists all the changes again, and one that finds a task to do lists only the changes to do.
  */
 export const activeView = derived(
-  (): ActiveView => read(activeChoice) ?? (read(panelData).changes.some(hasTasksLeft) ? 'todo' : 'all')
+  (): ActiveView =>
+    read(activeChoice)
+    ?? (read(panelData).changes.some(hasTasksLeft) ? 'todo' : 'all')
 )
 
 /** Whether the pane shows the component gallery in place of the list, a change's page or the About page. */
@@ -179,7 +191,9 @@ export function openGallery(): void {
  * `lookForPage` in src/entities/change/data.ts), which leaves the tab as it was.
  */
 export function showsArchive(): boolean {
-  return read(shownTab) === 'archived' || readChangeKey(read(openChange)).archived
+  return (
+    read(shownTab) === 'archived' || readChangeKey(read(openChange)).archived
+  )
 }
 
 /**
@@ -192,11 +206,18 @@ export function showsArchive(): boolean {
  * For `fresh`, the Refresh button's read, the worker reads each of those lists past what it remembers
  * of it (see `readWorktree`): the person's way out, should what it remembers ever be wrong.
  */
-export async function readShown({ fresh = false }: { fresh?: boolean } = {}): Promise<void> {
+export async function readShown({
+  fresh = false,
+}: {
+  fresh?: boolean
+} = {}): Promise<void> {
   staleTimes()
   staleDocuments()
   void readChats()
-  await Promise.all([readWorktree({ fresh }), ...(showsArchive() ? [readArchived({ fresh })] : [])])
+  await Promise.all([
+    readWorktree({ fresh }),
+    ...(showsArchive() ? [readArchived({ fresh })] : []),
+  ])
   refreshTimes()
   refreshDocuments()
 }

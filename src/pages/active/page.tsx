@@ -15,7 +15,14 @@ import type { Change } from '../../shared/openspec'
 import type { DashboardCell } from '../../shared/ui'
 import { countCell, dashboard, slot } from '../../shared/ui'
 import type { ChangeListState, RowEnd } from '../../widgets/changes'
-import { canHideTasks, changesContent, changesToggle, rowEnd, spentCell, tasksCell } from '../../widgets/changes'
+import {
+  canHideTasks,
+  changesContent,
+  changesToggle,
+  rowEnd,
+  spentCell,
+  tasksCell,
+} from '../../widgets/changes'
 
 /**
  * The dashboard of the active changes that the list shows, `listed`, whichever of the tab's states lists
@@ -52,9 +59,20 @@ function activeDashboard(listed: readonly Change[], end: RowEnd): OrcaNode {
       end,
     }),
     { cell: 'changes', heading: 'Changes', ...countCell(done, listed.length) },
-    tasksCell({ checked, total, infoKey: canHideTasks(listed) ? 'changes-tasks-info' : undefined, end }),
+    tasksCell({
+      checked,
+      total,
+      infoKey: canHideTasks(listed) ? 'changes-tasks-info' : undefined,
+      end,
+    }),
   ]
-  return dashboard({ id: 'changes', cells, progress: null, tabs: 'above', inset: slot / 2 })
+  return dashboard({
+    id: 'changes',
+    cells,
+    progress: null,
+    tabs: 'above',
+    inset: slot / 2,
+  })
 }
 
 /**

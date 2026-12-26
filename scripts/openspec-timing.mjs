@@ -10,22 +10,34 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { costOf } from '../src/shared/openspec/rates.ts'
-import { formatDuration as duration, readTimingLog, timingBreakdown } from '../src/shared/openspec/timing.ts'
+import {
+  formatDuration as duration,
+  readTimingLog,
+  timingBreakdown,
+} from '../src/shared/openspec/timing.ts'
 
 const changesDir = join(process.cwd(), 'openspec', 'changes')
 const filter = process.argv[2]
 const names = [
   ...folders(changesDir).filter((name) => name !== 'archive'),
   ...folders(join(changesDir, 'archive')).map((name) => `archive/${name}`),
-].filter((name) => existsSync(join(changesDir, name, 'timing.jsonl')) && (!filter || name.includes(filter)))
+].filter(
+  (name) =>
+    existsSync(join(changesDir, name, 'timing.jsonl'))
+    && (!filter || name.includes(filter))
+)
 
 if (names.length === 0) {
-  process.stdout.write(`No timing.jsonl${filter ? ` for a change matching "${filter}"` : ''} in ${changesDir}\n`)
+  process.stdout.write(
+    `No timing.jsonl${filter ? ` for a change matching "${filter}"` : ''} in ${changesDir}\n`
+  )
 }
 process.stdout.write(names.map(report).join('\n'))
 
 function report(name) {
-  const events = readTimingLog(readFileSync(join(changesDir, name, 'timing.jsonl'), 'utf8'))
+  const events = readTimingLog(
+    readFileSync(join(changesDir, name, 'timing.jsonl'), 'utf8')
+  )
   // The split by phase and item, with each part's usage and cost, is timingBreakdown(), which the panel's
   // Time view shares.
   const breakdown = timingBreakdown(events, costOf)
@@ -45,7 +57,9 @@ function report(name) {
     `  ${sessions} session${sessions === 1 ? '' : 's'} · busy ${duration(breakdown.ms)} · ${time(first)} → ${time(last)} (${duration(last - first)} wall)`,
     ...breakdown.use.map((row) => `  ${usage(row)}`),
     ...(byClock > 0
-      ? [`  ${byClock} of ${events.length} lines record no amounts: counted by the clock, with no usage`]
+      ? [
+          `  ${byClock} of ${events.length} lines record no amounts: counted by the clock, with no usage`,
+        ]
       : []),
     `  ${'phase'.padEnd(52)}${'busy'.padStart(9)}${'wall'.padStart(10)}${priced ? 'cost'.padStart(10) : ''}`,
   ]
@@ -66,7 +80,11 @@ function report(name) {
       lines.push(
         item.kind === 'task' && item.with
           ? itemRow({ label: shown, busy: `with ${item.with}` })
-          : itemRow({ label: shown, busy: duration(item.ms), spent: cost(item) })
+          : itemRow({
+              label: shown,
+              busy: duration(item.ms),
+              spent: cost(item),
+            })
       )
     }
   }
@@ -75,7 +93,10 @@ function report(name) {
 
 /** A change's usage on one model at one effort: "claude-opus-5-5 high · 137 requests · … · ~$9.43". */
 function usage(row) {
-  const thinking = row.think > 0 ? ` (${Math.round((100 * row.think) / row.out)}% thinking)` : ''
+  const thinking =
+    row.think > 0
+      ? ` (${Math.round((100 * row.think) / row.out)}% thinking)`
+      : ''
   return [
     [row.model, row.effort, row.fast ? 'fast' : ''].filter(Boolean).join(' '),
     `${number(row.req)} request${row.req === 1 ? '' : 's'}`,
@@ -97,7 +118,11 @@ function number(count) {
 
 function taskTitles(path) {
   const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
-  return new Map([...text.matchAll(/^\s*- \[[ xX]\] (\d+(?:\.\d+)*)\s+(.*)$/gm)].map((match) => [match[1], match[2]]))
+  return new Map(
+    [...text.matchAll(/^\s*- \[[ xX]\] (\d+(?:\.\d+)*)\s+(.*)$/gm)].map(
+      (match) => [match[1], match[2]]
+    )
+  )
 }
 
 function folders(dir) {

@@ -15,16 +15,29 @@ declare module 'node:fs/promises' {
     isFile(): boolean
     isSymbolicLink(): boolean
   }
-  export function readdir(path: string, options: { withFileTypes: true }): Promise<Dirent[]>
+  export function readdir(
+    path: string,
+    options: { withFileTypes: true }
+  ): Promise<Dirent[]>
   export function stat(path: string): Promise<Stats>
   export function lstat(path: string): Promise<Stats>
   export function readFile(path: string, encoding: 'utf8'): Promise<string>
   export function writeFile(path: string, data: string): Promise<void>
   export function appendFile(path: string, data: string): Promise<void>
-  export function mkdir(path: string, options?: { recursive?: boolean }): Promise<string | undefined>
+  export function mkdir(
+    path: string,
+    options?: { recursive?: boolean }
+  ): Promise<string | undefined>
   export function mkdtemp(prefix: string): Promise<string>
-  export function rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>
-  export function utimes(path: string, atime: Date | number, mtime: Date | number): Promise<void>
+  export function rm(
+    path: string,
+    options?: { recursive?: boolean; force?: boolean }
+  ): Promise<void>
+  export function utimes(
+    path: string,
+    atime: Date | number,
+    mtime: Date | number
+  ): Promise<void>
   export function chmod(path: string, mode: number): Promise<void>
   export function symlink(target: string, path: string): Promise<void>
 }
@@ -43,7 +56,10 @@ declare module 'node:fs' {
     isFile(): boolean
     isSymbolicLink(): boolean
   }
-  export function readdirSync(path: string, options: { withFileTypes: true }): Dirent[]
+  export function readdirSync(
+    path: string,
+    options: { withFileTypes: true }
+  ): Dirent[]
   export function lstatSync(path: string): Stats
   export function statSync(path: string): Stats
   export function readFileSync(path: string, encoding: 'utf8'): string
@@ -63,10 +79,17 @@ declare module 'node:child_process' {
   export function execFile(
     file: string,
     args: readonly string[],
-    options: { cwd?: string; env?: Record<string, string | undefined>; timeout?: number; maxBuffer?: number },
+    options: {
+      cwd?: string
+      env?: Record<string, string | undefined>
+      timeout?: number
+      maxBuffer?: number
+    },
     done: (
       /** `code` is the exit code, or a name such as `ENOENT`; `killed` says that it ran out of time. */
-      error: (Error & { code?: number | string | null; killed?: boolean }) | null,
+      error:
+        | (Error & { code?: number | string | null; killed?: boolean })
+        | null,
       stdout: string,
       stderr: string
     ) => void
@@ -88,7 +111,12 @@ declare module 'node:test' {
     timers: {
       /** `now`, in milliseconds, is the time the faked `Date` starts at; each `tick` moves it on. */
       enable(options?: {
-        apis?: readonly ('setInterval' | 'setTimeout' | 'setImmediate' | 'Date')[]
+        apis?: readonly (
+          | 'setInterval'
+          | 'setTimeout'
+          | 'setImmediate'
+          | 'Date'
+        )[]
         now?: number
       }): void
       tick(milliseconds?: number): void

@@ -4,9 +4,6 @@
   "files": {
     "includes": ["**", "!openspec"]
   },
-  "formatter": {
-    "lineWidth": 120
-  },
   "linter": {
     "rules": {
       "performance": {

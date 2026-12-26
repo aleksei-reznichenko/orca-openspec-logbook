@@ -46,25 +46,33 @@ export type ChangeListState = {
 }
 
 /** The remembered changes, by key, with their choices. */
-const rememberedChanges = (): [string, ChangeMemory][] => Object.entries(read(shownMemory).changes)
+const rememberedChanges = (): [string, ChangeMemory][] =>
+  Object.entries(read(shownMemory).changes)
 
 /** A change list's state, read from what the panel remembers. Create it once, outside rendering. */
 export function changeListState(): ChangeListState {
   return {
     detailChoices: derived(() =>
       Object.fromEntries(
-        rememberedChanges().flatMap(([key, { details }]) => (details === undefined ? [] : [[key, details]]))
+        rememberedChanges().flatMap(([key, { details }]) =>
+          details === undefined ? [] : [[key, details]]
+        )
       )
     ),
     groupChoices: derived(() =>
       Object.fromEntries(
         rememberedChanges().flatMap(([key, { groups = {} }]) =>
-          Object.entries(groups).map(([group, open]) => [`${key}\n${group}`, open])
+          Object.entries(groups).map(([group, open]) => [
+            `${key}\n${group}`,
+            open,
+          ])
         )
       )
     ),
     taskDetails: derived(() =>
-      rememberedChanges().flatMap(([key, { tasks = [] }]) => tasks.map((task) => `${key}:${task}`))
+      rememberedChanges().flatMap(([key, { tasks = [] }]) =>
+        tasks.map((task) => `${key}:${task}`)
+      )
     ),
     views: derived(() =>
       Object.fromEntries(
@@ -86,21 +94,30 @@ export function changeListState(): ChangeListState {
     phaseChoices: derived(() =>
       Object.fromEntries(
         rememberedChanges().flatMap(([key, { phases = {} }]) =>
-          Object.entries(phases).map(([phase, open]) => [`${key}\n${phase}`, open])
+          Object.entries(phases).map(([phase, open]) => [
+            `${key}\n${phase}`,
+            open,
+          ])
         )
       )
     ),
     footerChoices: derived(() =>
       Object.fromEntries(
         rememberedChanges().flatMap(([key, { footer = {} }]) =>
-          Object.entries(footer).map(([branch, open]) => [`${key}\n${branch}`, open])
+          Object.entries(footer).map(([branch, open]) => [
+            `${key}\n${branch}`,
+            open,
+          ])
         )
       )
     ),
     sectionChoices: derived(() =>
       Object.fromEntries(
         rememberedChanges().flatMap(([key, { sections = {} }]) =>
-          Object.entries(sections).map(([section, open]) => [`${key}\n${section}`, open])
+          Object.entries(sections).map(([section, open]) => [
+            `${key}\n${section}`,
+            open,
+          ])
         )
       )
     ),
@@ -115,10 +132,15 @@ export function changeListState(): ChangeListState {
 }
 
 /** Shows (true) or hides (false) the details of each change in `choices`, by its key, as the person chose. */
-export function chooseDetails(choices: Readonly<Record<string, boolean>>): void {
+export function chooseDetails(
+  choices: Readonly<Record<string, boolean>>
+): void {
   rememberChanges(
     Object.fromEntries(
-      Object.entries(choices).map(([key, details]) => [key, (memory: ChangeMemory) => ({ ...memory, details })])
+      Object.entries(choices).map(([key, details]) => [
+        key,
+        (memory: ChangeMemory) => ({ ...memory, details }),
+      ])
     )
   )
 }
@@ -127,20 +149,34 @@ export function chooseDetails(choices: Readonly<Record<string, boolean>>): void 
  * Opens (true) or collapses (false) each group in `groups` of the change keyed `key`, by
  * `<title>\n<index>`, as the person chose, and keeps its other groups as they were.
  */
-export function chooseGroupStates(key: string, groups: Readonly<Record<string, boolean>>): void {
-  rememberChange(key, (memory) => ({ ...memory, groups: { ...memory.groups, ...groups } }))
+export function chooseGroupStates(
+  key: string,
+  groups: Readonly<Record<string, boolean>>
+): void {
+  rememberChange(key, (memory) => ({
+    ...memory,
+    groups: { ...memory.groups, ...groups },
+  }))
 }
 
 /** Opens (true) or collapses (false) the phases of the Spent view of the change keyed `key`, by their names, at once. */
-export function choosePhaseStates(key: string, phases: Readonly<Record<string, boolean>>): void {
-  rememberChange(key, (memory) => ({ ...memory, phases: { ...memory.phases, ...phases } }))
+export function choosePhaseStates(
+  key: string,
+  phases: Readonly<Record<string, boolean>>
+): void {
+  rememberChange(key, (memory) => ({
+    ...memory,
+    phases: { ...memory.phases, ...phases },
+  }))
 }
 
 /** Shows the details of the task `task`, as `<n>:<i>`, of the change keyed `key`, or hides them while they show. */
 export function toggleTaskDetails(key: string, task: string): void {
   rememberChange(key, ({ tasks = [], ...memory }) => ({
     ...memory,
-    tasks: tasks.includes(task) ? tasks.filter((item) => item !== task) : [...tasks, task],
+    tasks: tasks.includes(task)
+      ? tasks.filter((item) => item !== task)
+      : [...tasks, task],
   }))
 }
 
@@ -185,7 +221,8 @@ export function canHideTasks(listed: readonly Change[]): boolean {
  */
 export function rowEnd(listed: readonly Change[]): RowEnd {
   if (read(rowTasksChoice)) return { tasks: true, amount: rowAmount() }
-  if (!canHideTasks(listed)) return { tasks: true, amount: rowAmount(), kept: true }
+  if (!canHideTasks(listed))
+    return { tasks: true, amount: rowAmount(), kept: true }
   return { tasks: false, amount: amountAlone() }
 }
 
@@ -203,7 +240,10 @@ const rowAmountOrder: readonly RowAmount[] = ['none', 'time', 'cost']
  * them: none would show times there, in place of the tasks.
  */
 export function nextRowAmount({ tasks, amount, kept }: RowEnd): RowAmount {
-  const steps = tasks && !kept ? rowAmountOrder : rowAmountOrder.filter((step) => step !== 'none')
+  const steps =
+    tasks && !kept
+      ? rowAmountOrder
+      : rowAmountOrder.filter((step) => step !== 'none')
   return steps[(steps.indexOf(amount) + 1) % steps.length] ?? 'none'
 }
 
@@ -241,7 +281,10 @@ export function chooseArtifact(key: string, artifact: string): void {
  * were.
  */
 export function choosePhase(key: string, phase: string, open: boolean): void {
-  rememberChange(key, (memory) => ({ ...memory, phases: { ...memory.phases, [phase]: open } }))
+  rememberChange(key, (memory) => ({
+    ...memory,
+    phases: { ...memory.phases, [phase]: open },
+  }))
 }
 
 /**
@@ -249,7 +292,10 @@ export function choosePhase(key: string, phase: string, open: boolean): void {
  * `key`, by its id, such as `models`, as the person chose, and keeps its other branches as they were.
  */
 export function chooseFooter(key: string, branch: string, open: boolean): void {
-  rememberChange(key, (memory) => ({ ...memory, footer: { ...memory.footer, [branch]: open } }))
+  rememberChange(key, (memory) => ({
+    ...memory,
+    footer: { ...memory.footer, [branch]: open },
+  }))
 }
 
 /**
@@ -257,13 +303,23 @@ export function chooseFooter(key: string, branch: string, open: boolean): void {
  * `<title>\n<index>` (the index among the sections of that title, from 0), as the person chose, and keeps its other
  * sections as they were.
  */
-export function chooseSection(key: string, section: string, open: boolean): void {
+export function chooseSection(
+  key: string,
+  section: string,
+  open: boolean
+): void {
   chooseSectionStates(key, { [section]: open })
 }
 
 /** Opens (true) or collapses (false) the sections of the proposal of the change keyed `key`, by their ids, at once. */
-export function chooseSectionStates(key: string, sections: Readonly<Record<string, boolean>>): void {
-  rememberChange(key, (memory) => ({ ...memory, sections: { ...memory.sections, ...sections } }))
+export function chooseSectionStates(
+  key: string,
+  sections: Readonly<Record<string, boolean>>
+): void {
+  rememberChange(key, (memory) => ({
+    ...memory,
+    sections: { ...memory.sections, ...sections },
+  }))
 }
 
 /**
@@ -271,6 +327,12 @@ export function chooseSectionStates(key: string, sections: Readonly<Record<strin
  * chose, and keeps its other rows as they were: a section by `<title>\n<index>`, a decision by its section's id and
  * then `\n<title>\n<index>`, each index among the rows of that title in the same place, from 0.
  */
-export function chooseDesignRows(key: string, rows: Readonly<Record<string, boolean>>): void {
-  rememberChange(key, (memory) => ({ ...memory, design: { ...memory.design, ...rows } }))
+export function chooseDesignRows(
+  key: string,
+  rows: Readonly<Record<string, boolean>>
+): void {
+  rememberChange(key, (memory) => ({
+    ...memory,
+    design: { ...memory.design, ...rows },
+  }))
 }

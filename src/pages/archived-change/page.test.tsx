@@ -33,19 +33,35 @@ pinTimeZone()
 const titleTexts = (view: TestPanel) =>
   view
     .findAll({ type: 'Text' })
-    .filter((item) => item.path.includes('/change-page-title/') || item.path.includes('/change-page-under/'))
-    .map((item) => [item.text, item.props.size, item.props.muted ?? false, item.props.truncate ?? false])
+    .filter(
+      (item) =>
+        item.path.includes('/change-page-title/')
+        || item.path.includes('/change-page-under/')
+    )
+    .map((item) => [
+      item.text,
+      item.props.size,
+      item.props.muted ?? false,
+      item.props.truncate ?? false,
+    ])
 
 /** The title row's back button and the box after it, with the name. */
 const backAndTitle = (view: TestPanel) =>
-  boxes(boxes(nodes(view).find((node) => node.key === 'change-page-title')?.children)[0]?.children)
+  boxes(
+    boxes(
+      nodes(view).find((node) => node.key === 'change-page-title')?.children
+    )[0]?.children
+  )
 
 test("opens an archived change's page from its row, with its name alone in the title row and its groups collapsed", async () => {
   const name = '2026-12-17-show-actual-changes'
   const view = await mountWith(
     [worker(3)],
     [
-      archived(name, [group('1. Scan', task('1.1', true), task('1.2', true)), group('2. Panel', task('2.1', true))]),
+      archived(name, [
+        group('1. Scan', task('1.1', true), task('1.2', true)),
+        group('2. Panel', task('2.1', true)),
+      ]),
       archived('old-experiment'),
     ]
   )
@@ -85,7 +101,10 @@ test("opens an archived change's page from its row, with its name alone in the t
     `${archiveDate('2026-12-17')} 3 · 100%`,
     'the date from its name'
   )
-  assert.ok(view.find({ testId: `change-page-groups-archive/${name}` }), 'its groups button')
+  assert.ok(
+    view.find({ testId: `change-page-groups-archive/${name}` }),
+    'its groups button'
+  )
   // Back to the list, with the archived changes still there.
   await view.press({ testId: 'change-page-back' })
   assert.ok(view.find({ testId: `changes-row-archive/${name}` }))
@@ -111,7 +130,12 @@ test("shows an archived change's time spent, archive date, number of tasks and p
       // With a timing log.
       {
         ...archived(`${year}-03-09-try-html-panel`, [
-          group('1. Trial', task('1.1', true), task('1.2', false), task('1.3', false)),
+          group(
+            '1. Trial',
+            task('1.1', true),
+            task('1.2', false),
+            task('1.3', false)
+          ),
         ]),
         created: `${year - 1}-12-30`,
         busyMs: 125_000,
@@ -148,10 +172,19 @@ test("shows an archived change's time spent, archive date, number of tasks and p
     ['+2', 'warning'],
   ])
   await view.press({ testId: 'change-page-back' })
-  assert.equal(await dashboard('2019-01-01-note-panel-limits'), 'Spent – Archived Jan 1, 2019 Tasks 0')
+  assert.equal(
+    await dashboard('2019-01-01-note-panel-limits'),
+    'Spent – Archived Jan 1, 2019 Tasks 0'
+  )
   // A folder named by hand may have a date that isn't one, shown as it is, or none.
-  assert.equal(await dashboard(`${year}-13-01-slip-of-the-pen`), `Spent – Archived ${year}-13-01 Tasks 0`)
-  assert.equal(await dashboard('old-experiment'), 'Spent – Archived Unknown Tasks 0/1 +1 0/1 · 0%')
+  assert.equal(
+    await dashboard(`${year}-13-01-slip-of-the-pen`),
+    `Spent – Archived ${year}-13-01 Tasks 0`
+  )
+  assert.equal(
+    await dashboard('old-experiment'),
+    'Spent – Archived Unknown Tasks 0/1 +1 0/1 · 0%'
+  )
   // None checked: the count stays yellow, as the work stopped before it began, and all are left.
   await openPage(view, 'archive/old-experiment')
   assert.deepEqual(
@@ -180,11 +213,21 @@ test("puts when an archived change was archived in the middle of its page's prog
     [],
     [
       // In the order the worker lists them. "The same day", with a cost.
-      { ...logged(`${year}-12-19-show-spent-times`, `${year}-12-19T13:57`, 73 * 60_000), cost: 12.345 },
+      {
+        ...logged(
+          `${year}-12-19-show-spent-times`,
+          `${year}-12-19T13:57`,
+          73 * 60_000
+        ),
+        cost: 12.345,
+      },
       // "Another day".
       logged(`${year}-12-19-tidy-up`, `${year}-12-20T00:03`, 73 * 60_000),
       // "A change without tasks": no progress row to show the time in.
-      { ...archived(`${year}-12-18-no-tasks`), archivedAt: localTime(`${year}-12-18T10:00`) },
+      {
+        ...archived(`${year}-12-18-no-tasks`),
+        archivedAt: localTime(`${year}-12-18T10:00`),
+      },
       // "Across a year", without a busy time.
       logged(`${year - 1}-12-31-tidy-up`, `${year}-01-01T00:03`),
       // "A folder without a date".
@@ -205,8 +248,14 @@ test("puts when an archived change was archived in the middle of its page's prog
     await dashboard(`${year - 1}-12-31-tidy-up`),
     `Spent – Archived Dec 31, ${year - 1} Tasks 1 Dec 31, ${year - 1} → Jan 1, 00:03 1 · 100%`
   )
-  assert.equal(await dashboard('old-experiment'), 'Spent 13m Archived Unknown Tasks 1 13m Dec 12, 16:40 1 · 100%')
-  assert.equal(await dashboard(`${year}-12-18-no-tasks`), 'Spent – Archived Dec 18 Tasks 0')
+  assert.equal(
+    await dashboard('old-experiment'),
+    'Spent 13m Archived Unknown Tasks 1 13m Dec 12, 16:40 1 · 100%'
+  )
+  assert.equal(
+    await dashboard(`${year}-12-18-no-tasks`),
+    'Spent – Archived Dec 18 Tasks 0'
+  )
   await done(view)
 })
 
@@ -217,8 +266,13 @@ test('opens the archived change, not the active one in a folder of the same name
     [archived(name, [group('1. Done then', task('1.1', true))])]
   )
   await openArchived(view, name)
-  assert.equal(text(view, `change-page-group-archive/${name}:1`), '1. Done then 1')
-  const [archivedTitle, archivedFacts] = titleTexts(view).map(([words]) => String(words))
+  assert.equal(
+    text(view, `change-page-group-archive/${name}:1`),
+    '1. Done then 1'
+  )
+  const [archivedTitle, archivedFacts] = titleTexts(view).map(([words]) =>
+    String(words)
+  )
   assert.equal(archivedTitle, 'tidy-up')
   assert.match(archivedFacts ?? '', /^4\/4 artifacts · loaded \d{2}:\d{2}$/)
   await view.press({ testId: 'change-page-back' })
@@ -241,29 +295,53 @@ test('keeps the page with a "No longer in the archive" warning when a reload no 
   await openArchived(view, name)
 
   await reload(view, active, [])
-  assert.deepEqual(rootKeys(view), ['header', 'change-page-body'], 'the page stays, without dashboard or artifacts')
+  assert.deepEqual(
+    rootKeys(view),
+    ['header', 'change-page-body'],
+    'the page stays, without dashboard or artifacts'
+  )
   assert.deepEqual(
     titleTexts(view).map(([words]) => words),
     ['show-actual-changes'],
     'with its name alone: no facts about a change no longer listed'
   )
-  assert.equal(view.find({ testId: `change-page-groups-archive/${name}` }), null)
+  assert.equal(
+    view.find({ testId: `change-page-groups-archive/${name}` }),
+    null
+  )
   const warning = view.find({ testId: 'change-page-gone' })
   assert.deepEqual(
-    [warning?.type, warning?.props.tone, warning?.props.icon, warning?.props.title],
+    [
+      warning?.type,
+      warning?.props.tone,
+      warning?.props.icon,
+      warning?.props.title,
+    ],
     ['Callout', 'warning', 'warning', 'No longer in the archive']
   )
-  const message = view.findAll({ type: 'Text' }).find((item) => item.path.includes('/change-page-gone/'))
+  const message = view
+    .findAll({ type: 'Text' })
+    .find((item) => item.path.includes('/change-page-gone/'))
   assert.deepEqual(
     [message?.text, message?.props.size],
-    ["This change wasn't found in the last reload. It may have been moved or removed.", 'xs']
+    [
+      "This change wasn't found in the last reload. It may have been moved or removed.",
+      'xs',
+    ]
   )
-  assert.deepEqual(detailKeys(view, 'change-page'), [], 'in place of the details')
+  assert.deepEqual(
+    detailKeys(view, 'change-page'),
+    [],
+    'in place of the details'
+  )
 
   // Back again on a later reload: the details return and the warning goes.
   await reload(view, active, [shown()])
   assert.equal(view.find({ testId: 'change-page-gone' }), null)
-  assert.ok(view.find({ testId: 'change-page-dashboard' }), 'and so does the dashboard')
+  assert.ok(
+    view.find({ testId: 'change-page-dashboard' }),
+    'and so does the dashboard'
+  )
   assert.deepEqual(detailKeys(view, 'change-page').slice(0, 2), [
     `progress-archive/${name}`,
     `artifacts-archive/${name}`,

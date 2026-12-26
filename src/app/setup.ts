@@ -20,10 +20,24 @@ import {
   retryDocuments,
   worktreeReads,
 } from '../entities/change'
-import { chatReads, forgetChats, isChatNews, pulse, readChats, startChatReads } from '../entities/chat'
+import {
+  chatReads,
+  forgetChats,
+  isChatNews,
+  pulse,
+  readChats,
+  startChatReads,
+} from '../entities/chat'
 import { checkVersions, dropChecks, isCheckDue } from '../entities/release'
 import { learnMode } from './dev-tools'
-import { placeTab, readShown, resumeAbout, showAbout, showGallery, showsArchive } from './navigation'
+import {
+  placeTab,
+  readShown,
+  resumeAbout,
+  showAbout,
+  showGallery,
+  showsArchive,
+} from './navigation'
 
 /**
  * The name of the workspace focused in Orca, as Orca's sidebar names it, or '' while none is
@@ -127,21 +141,34 @@ export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(
     on('workspace.changed', ({ context }) => {
       set(worktreeName, context ? context.displayName || context.branch : '')
-      const identity = context ? [context.workspaceId ?? '', context.branch, context.displayName].join('\n') : ''
+      const identity = context
+        ? [context.workspaceId ?? '', context.branch, context.displayName].join(
+            '\n'
+          )
+        : ''
       const first = focused === undefined
       // The same worktree, whose terminals opened, closed or were renamed.
       if (identity === focused) return
       focused = identity
       set(
         focusedWorktree,
-        context ? { ...(context.workspaceId ? { id: context.workspaceId } : {}), branch: context.branch } : null
+        context
+          ? {
+              ...(context.workspaceId ? { id: context.workspaceId } : {}),
+              branch: context.branch,
+            }
+          : null
       )
       if (first) {
         placeOpenPage()
         placeTab()
         // The panel opened on the tab chosen last for any changes; the worktree's own may be Archived, or
         // the page left open there an archived change's.
-        if (read(dataSource) === 'worktree' && showsArchive() && isUnread(archiveListState())) {
+        if (
+          read(dataSource) === 'worktree'
+          && showsArchive()
+          && isUnread(archiveListState())
+        ) {
           if (!read(ctx.visible)) missed = true
           else if (!archiveReadRunning()) void readArchived()
         }
@@ -158,7 +185,10 @@ export function setup(ctx: PanelContext): void {
     on('agent.status.changed', (event) => {
       if (read(dataSource) !== 'worktree') return
       const id = read(focusedWorktree)?.id
-      const elsewhere = event.workspaceListId !== undefined && id !== undefined && event.workspaceListId !== id
+      const elsewhere =
+        event.workspaceListId !== undefined
+        && id !== undefined
+        && event.workspaceListId !== id
       if (!elsewhere && isChatNews(event)) void readChats()
     })
   )
@@ -186,7 +216,8 @@ export function setup(ctx: PanelContext): void {
       void checkVersions()
     }
     // The footer shows under neither page, and a step of its marks draws the panel.
-    if (read(ctx.visible) && !read(showAbout) && !read(showGallery)) pulse(read(dataSource) === 'sample')
+    if (read(ctx.visible) && !read(showAbout) && !read(showGallery))
+      pulse(read(dataSource) === 'sample')
     if (read(dataSource) !== 'worktree') return
     if (!read(ctx.visible)) {
       missed = true

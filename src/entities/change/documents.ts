@@ -1,6 +1,17 @@
 import { atom, plugin, read, set } from 'orca'
-import type { Change, Design, DocumentAnswer, DocumentId, ForWorkspace, Proposal } from '../../shared/openspec'
-import { documentFiles, parseDesign, parseProposal } from '../../shared/openspec'
+import type {
+  Change,
+  Design,
+  DocumentAnswer,
+  DocumentId,
+  ForWorkspace,
+  Proposal,
+} from '../../shared/openspec'
+import {
+  documentFiles,
+  parseDesign,
+  parseProposal,
+} from '../../shared/openspec'
 import { changeKey } from './keys'
 import { focusedWorktree } from './memory'
 import { sampleDesigns } from './sample-designs'
@@ -12,7 +23,11 @@ import { isForAnotherWorktree, reasonOf } from './worktree'
 export type ParsedDocument = { proposal: Proposal; design: Design }
 
 /** A document's text, and what it is parsed to. */
-type Shown<Id extends DocumentId> = { kind: 'document'; text: string; parsed: ParsedDocument[Id] }
+type Shown<Id extends DocumentId> = {
+  kind: 'document'
+  text: string
+  parsed: ParsedDocument[Id]
+}
 
 /**
  * What is known of one of a change's documents: the worker's last answer, its text parsed once, as it lands (none
@@ -30,7 +45,9 @@ const parsers: { [Id in DocumentId]: (text: string) => ParsedDocument[Id] } = {
 }
 
 /** The sample changes' own documents, by the change's key. */
-const sampleDocuments: { [Id in DocumentId]: Readonly<Record<string, string>> } = {
+const sampleDocuments: {
+  [Id in DocumentId]: Readonly<Record<string, string>>
+} = {
   proposal: sampleProposals,
   design: sampleDesigns,
 }
@@ -53,7 +70,10 @@ export const documentData = atom<Readonly<Record<string, DocumentRead>>>({})
  * runs, what it was made for (see `versionOf`), `null` once something asks for the document to be read again, and
  * whether it failed. Plain values, as nothing draws them.
  */
-const documentReads = new Map<string, { number: number; running: boolean; readFor: string | null; failed: boolean }>()
+const documentReads = new Map<
+  string,
+  { number: number; running: boolean; readFor: string | null; failed: boolean }
+>()
 let newestDocumentRead = 0
 
 /** The document (see `documentKey`) that the last press couldn't open, and why; null for none (see `openDocument`). */
@@ -65,14 +85,23 @@ let newestOpen = 0
  * Names the state of a change's folder that `document` was read in: its last-modified time, which any file of it
  * moves, and whether it has the document, as a file that goes away can leave that time as it was.
  */
-function versionOf({ lastModified, artifacts }: Change, document: DocumentId): string {
+function versionOf(
+  { lastModified, artifacts }: Change,
+  document: DocumentId
+): string {
   return `${lastModified} ${artifacts.find(({ id }) => id === document)?.status}`
 }
 
 /** Whether two reads of a document found the same: what is parsed of a text is the same when the text is. */
 function isSameRead(a: DocumentRead | undefined, b: DocumentRead): boolean {
-  const textOf = ({ answer }: DocumentRead) => (answer?.kind === 'document' ? answer.text : undefined)
-  return a !== undefined && a.error === b.error && a.answer?.kind === b.answer?.kind && textOf(a) === textOf(b)
+  const textOf = ({ answer }: DocumentRead) =>
+    answer?.kind === 'document' ? answer.text : undefined
+  return (
+    a !== undefined
+    && a.error === b.error
+    && a.answer?.kind === b.answer?.kind
+    && textOf(a) === textOf(b)
+  )
 }
 
 /** A document's view that the panel drew: which it is, and what the document is read for (see `versionOf`). */
@@ -85,23 +114,36 @@ type DrawnView = { key: string; document: DocumentId; version: string }
  * workspace other than the one the panel follows (see `isForAnotherWorktree`) changes nothing that shows, and has
  * the document read again, as the focus event that forgets them all may not come. It never rejects.
  */
-async function readDocument({ key, document, version }: DrawnView): Promise<void> {
+async function readDocument({
+  key,
+  document,
+  version,
+}: DrawnView): Promise<void> {
   const of = documentKey(key, document)
-  const run = { number: ++newestDocumentRead, running: true, readFor: version as string | null, failed: false }
+  const run = {
+    number: ++newestDocumentRead,
+    running: true,
+    readFor: version as string | null,
+    failed: false,
+  }
   documentReads.set(of, run)
   let found: DocumentRead
   try {
-    const { workspaceId, ...answer }: DocumentAnswer & ForWorkspace = await plugin.request('openspec.document', {
-      key,
-      document,
-    })
+    const { workspaceId, ...answer }: DocumentAnswer & ForWorkspace =
+      await plugin.request('openspec.document', {
+        key,
+        document,
+      })
     if (isForAnotherWorktree({ workspaceId })) {
       run.running = false
       run.readFor = null
       return
     }
     found = {
-      answer: answer.kind === 'document' ? { ...answer, parsed: parsers[document](answer.text) } : answer,
+      answer:
+        answer.kind === 'document'
+          ? { ...answer, parsed: parsers[document](answer.text) }
+          : answer,
       error: '',
     }
   } catch (error) {
@@ -112,7 +154,8 @@ async function readDocument({ key, document, version }: DrawnView): Promise<void
   // Forgotten since, with its worktree or as its page moved to another key.
   if (documentReads.get(of) !== run) return
   const known = read(documentData)
-  if (!isSameRead(known[of], found)) set(documentData, { ...known, [of]: found })
+  if (!isSameRead(known[of], found))
+    set(documentData, { ...known, [of]: found })
 }
 
 /** The documents' views drawn by the panel's last pass (see `documentKey`). A plain map, as drawing can't set atoms. */
@@ -126,7 +169,11 @@ export function startDocumentViews(): void {
 /** Notes, while drawing, that the view of `document` of `change` shows. */
 export function noteDocumentView(change: Change, document: DocumentId): void {
   const key = changeKey(change)
-  drawnViews.set(documentKey(key, document), { key, document, version: versionOf(change, document) })
+  drawnViews.set(documentKey(key, document), {
+    key,
+    document,
+    version: versionOf(change, document),
+  })
 }
 
 /**
@@ -156,7 +203,8 @@ export function staleDocuments(): void {
  * itself once the reason is gone, such as a worker that was restarting. `setup` calls it after each reload.
  */
 export function retryDocuments(): void {
-  for (const known of documentReads.values()) if (known.failed) known.readFor = null
+  for (const known of documentReads.values())
+    if (known.failed) known.readFor = null
 }
 
 /** Drops the reads still running, and what the earlier ones were made for (see `dropReads`). */
@@ -184,7 +232,10 @@ export function moveDocuments(from: string, to: string): void {
   const known = { ...read(documentData) }
   let moved = false
   for (const document of documentIds) {
-    const [old, current] = [documentKey(from, document), documentKey(to, document)]
+    const [old, current] = [
+      documentKey(from, document),
+      documentKey(to, document),
+    ]
     documentReads.delete(old)
     documentReads.delete(current)
     const found = known[old]
@@ -203,15 +254,22 @@ const parsedSamples = new Map<string, DocumentRead>()
  * What is known of `document` of the change keyed `key`, for its view: the sample changes' own while
  * they show, else what reading it found, or undefined before a first read has finished.
  */
-export function documentOf<Id extends DocumentId>(key: string, document: Id): DocumentRead<Id> | undefined {
+export function documentOf<Id extends DocumentId>(
+  key: string,
+  document: Id
+): DocumentRead<Id> | undefined {
   const of = documentKey(key, document)
   // Each entry is what `document`'s own parser made, which its key names but its type can't say.
-  if (read(dataSource) !== 'sample') return read(documentData)[of] as DocumentRead<Id> | undefined
+  if (read(dataSource) !== 'sample')
+    return read(documentData)[of] as DocumentRead<Id> | undefined
   const known = parsedSamples.get(of)
   if (known) return known as DocumentRead<Id>
   const text = sampleDocuments[document][key]
   const sample: DocumentRead<Id> = {
-    answer: text === undefined ? { kind: 'no-document' } : { kind: 'document', text, parsed: parsers[document](text) },
+    answer:
+      text === undefined
+        ? { kind: 'no-document' }
+        : { kind: 'document', text, parsed: parsers[document](text) },
     error: '',
   }
   parsedSamples.set(of, sample)
@@ -223,7 +281,10 @@ export function documentOf<Id extends DocumentId>(key: string, document: Id): Do
  * which worktree the panel shows, as Orca may focus another before it looks. Why it couldn't
  * shows in the document's view (see `openErrorOf`) until the next press, or until that view is left.
  */
-export async function openDocument(key: string, document: DocumentId): Promise<void> {
+export async function openDocument(
+  key: string,
+  document: DocumentId
+): Promise<void> {
   const number = ++newestOpen
   if (read(openFailure)) set(openFailure, null)
   try {
@@ -234,7 +295,11 @@ export async function openDocument(key: string, document: DocumentId): Promise<v
       ...(workspaceId === undefined ? {} : { workspaceId }),
     })
   } catch (error) {
-    if (number === newestOpen) set(openFailure, { of: documentKey(key, document), reason: reasonOf(error) })
+    if (number === newestOpen)
+      set(openFailure, {
+        of: documentKey(key, document),
+        reason: reasonOf(error),
+      })
   }
 }
 

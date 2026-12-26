@@ -5,7 +5,8 @@ import { focusedWorktree } from './memory'
 // What every read of the focused worktree needs, whatever it reads.
 
 /** Why a read failed, as its warning says it. */
-export const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+export const reasonOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error)
 
 /**
  * Whether `answer` was read for a workspace other than the one the panel follows (see `focusedWorktree`):
