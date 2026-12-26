@@ -97,8 +97,9 @@ function localToday(): string {
  *
  * The workspace's note, which Orca tells of no change to, is read with the changes as the panel opens and as Orca
  * focuses another worktree, but only while it can show: in a visible panel, while the tabs do (see `showsTabs`). The
- * heartbeats read it by a count of their own, five after its last read finished, however long that took, and on the
- * first one that finds it can show after one that found it can't, as after a change's page.
+ * heartbeats read it by a count of their own, five after its last read finished, however long that took, and at once
+ * where they find that it can show after one that found it can't, as after a change's page, or that a read asked for
+ * while it couldn't is due.
  *
  * It also asks the worker whether the header draws its developer tools, while `pnpm run dev` runs
  * (see `learnMode`): when the panel opens, and every five heartbeats while it is visible, so they come
@@ -146,7 +147,11 @@ export function setup(ctx: PanelContext): void {
   let missed = false
   const readWhenVisible = () => {
     if (read(ctx.visible)) void readShown()
-    else missed = true
+    else {
+      missed = true
+      // Reads nothing yet, but is due from now on, so the first heartbeat that finds it can show reads it.
+      void readNote()
+    }
   }
 
   // The focused worktree, by id, branch and name: undefined until the first context arrives, which
@@ -164,6 +169,7 @@ export function setup(ctx: PanelContext): void {
       // The same worktree, whose terminals opened, closed or were renamed.
       if (identity === focused) return
       focused = identity
+      const last = read(focusedWorktree)?.id
       set(
         focusedWorktree,
         context
@@ -194,7 +200,8 @@ export function setup(ctx: PanelContext): void {
       if (first || read(dataSource) !== 'worktree') return
       forgetWorktree()
       forgetChats()
-      forgetNote()
+      // The same workspace, on another branch or under another name, has the same note.
+      if (last === undefined || last !== context?.workspaceId) forgetNote()
       readWhenVisible()
     }),
     on('agent.status.changed', (event) => {
@@ -229,14 +236,14 @@ export function setup(ctx: PanelContext): void {
       noteMissed = true
       return
     }
-    const { reading, finished } = noteReads()
+    const { reading, due, finished } = noteReads()
     if (reading) return
     if (finished !== lastNote) {
       lastNote = finished
       noteBeats = 0
     }
     noteBeats += 1
-    if (noteMissed || noteBeats >= 5) {
+    if (noteMissed || due || noteBeats >= 5) {
       noteMissed = false
       noteBeats = 0
       void readNote()

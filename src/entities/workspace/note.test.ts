@@ -116,7 +116,7 @@ test('runs one read at a time, and one more for all those asked for meanwhile, w
       await Promise.all(reads)
       assert.deepEqual(
         [workspaceNote(), asked(), ended.length, noteReads()],
-        ['new', 2, 3, { reading: false, finished: finished + 1 }]
+        ['new', 2, 3, { reading: false, due: false, finished: finished + 1 }]
       )
     }
   )
@@ -135,7 +135,10 @@ test('keeps the note when a read fails, and shows the next that works', async ()
       await readNote()
       assert.deepEqual(
         [workspaceNote(), noteReads()],
-        ['Payment retries', { reading: false, finished: finished + 1 }]
+        [
+          'Payment retries',
+          { reading: false, due: false, finished: finished + 1 },
+        ]
       )
       await readNote()
       assert.equal(workspaceNote(), 'done')
@@ -181,22 +184,23 @@ test('changes nothing for an answer read for another workspace', async () => {
   )
 })
 
-test("reads nothing while the note can't show, nor once more after a read where it no longer can", async () => {
+test("reads nothing while the note can't show, nor once more after a read where it no longer can, and is due then", async () => {
   let shows = false
   const slow = deferred<Answer>()
   await withReads(
     [() => slow.promise, () => ({ note: 'after' })],
     async ({ asked }) => {
       await readNote()
-      assert.deepEqual([asked(), noteReads().reading], [0, false])
+      const { reading, due } = noteReads()
+      assert.deepEqual([asked(), reading, due], [0, false, true])
       shows = true
       const reads = [readNote(), readNote()]
       shows = false
       slow.resolve({ note: 'before' })
       await Promise.all(reads)
       assert.deepEqual(
-        [asked(), workspaceNote(), noteReads().reading],
-        [1, 'before', false]
+        [asked(), workspaceNote(), noteReads().reading, noteReads().due],
+        [1, 'before', false, true]
       )
     },
     { canShow: () => shows }

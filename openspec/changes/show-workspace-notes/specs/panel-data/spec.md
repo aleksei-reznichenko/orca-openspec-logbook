@@ -45,7 +45,7 @@ The panel SHALL show a note of up to 300 characters whole, and a longer one cut 
 - **AND** the panel goes on updating
 
 ### Requirement: Keeping a note current
-While the worktree's changes show and the tabs with them, the panel SHALL read the focused workspace's note when it opens, within a second of becoming visible or of a change's page closing, on Refresh, and every 5 seconds after that, showing no busy indicator for it. It SHALL not read it while the panel is hidden, while the sample changes show, or while no tabs show.
+While the worktree's changes show and the tabs with them, the panel SHALL read the focused workspace's note when it opens, within a second of becoming visible or of a change's page closing, on Refresh, and every 5 seconds after that, showing no busy indicator for it but Refresh's own, which SHALL wait for it for 2 seconds at most. It SHALL not read it while the panel is hidden, while the sample changes show, or while no tabs show.
 
 #### Scenario: A note edited while the panel shows
 - **GIVEN** the Active tab shows a workspace with the note "Payment retries"
@@ -59,14 +59,25 @@ While the worktree's changes show and the tabs with them, the panel SHALL read t
 - **THEN** the note is gone, and the facts show right under the workspace's name
 
 #### Scenario: Refresh
-- **GIVEN** the person changed the Notes field a second ago
+- **GIVEN** the person changed the Notes field a second ago, and Orca gives the note at once
 - **WHEN** they press Refresh
 - **THEN** the header shows the new note once the reload finishes
+
+#### Scenario: Refresh while Orca is slow
+- **GIVEN** Orca takes 5 seconds to give the note, and the changes are read at once
+- **WHEN** the person presses Refresh
+- **THEN** the Refresh button is back 2 seconds later
+- **AND** the new note shows once Orca has given it
 
 #### Scenario: A hidden panel
 - **GIVEN** the panel is hidden
 - **WHEN** 5 seconds pass
 - **THEN** the panel doesn't read the note
+
+#### Scenario: Shown soon after it opened hidden
+- **GIVEN** the panel opened hidden
+- **WHEN** it shows for the first time, however soon
+- **THEN** the note shows within a second or as soon as Orca gives it
 
 #### Scenario: Back from a change's page
 - **GIVEN** a change's page shows, and the Notes field changed since it opened
@@ -85,6 +96,11 @@ The panel SHALL show only the note of the workspace whose name it shows. When Or
 - **GIVEN** a read of the note of "OSLB-6" is running
 - **WHEN** Orca focuses "main" and the read finishes after that
 - **THEN** the note of "OSLB-6" doesn't show under "main"
+
+#### Scenario: Another branch in the same workspace
+- **GIVEN** the header shows "OSLB-6" with the note "Payment retries"
+- **WHEN** the person switches that workspace to another branch, or renames it
+- **THEN** "Payment retries" stays under its name, also where the next read of it fails
 
 ### Requirement: A note that can't be read
 When a read of a workspace's note fails, the panel SHALL keep the note it last read of that workspace, or show none where it has read none. It SHALL show no warning, and nothing else that it shows SHALL wait for the note or change. It SHALL ask for no note of a workspace on another machine.

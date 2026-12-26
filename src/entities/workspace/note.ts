@@ -20,7 +20,7 @@ let context: NoteReadsContext = {
 
 /**
  * The number of the newest run of reads, whose answers alone land; that run, until it ends; whether another read is
- * due in it; and how many runs have ended. Plain variables, as nothing draws them.
+ * due, in that run or, for one asked for while the note can't show, once it can; and how many runs have ended. Plain variables, as nothing draws them.
  */
 let newestRun = 0
 let running: Promise<void> | null = null
@@ -54,9 +54,13 @@ export function forgetNote(): void {
   if (read(note) !== '') set(note, '')
 }
 
-/** Whether a read of the note runs, and how many have ended: what the heartbeat goes by (see `setup`). */
-export function noteReads(): { reading: boolean; finished: number } {
-  return { reading: running !== null, finished }
+/** Whether a read of the note runs, whether another is due, and how many have ended: what the heartbeat goes by (see `setup`). */
+export function noteReads(): {
+  reading: boolean
+  due: boolean
+  finished: number
+} {
+  return { reading: running !== null, due, finished }
 }
 
 /** Reads the note while a read is due, as the run numbered `number`. It never rejects. */
@@ -75,18 +79,18 @@ async function readWhileDue(number: number): Promise<void> {
     }
   }
   running = null
-  due = false
   finished += 1
 }
 
 /**
- * Reads the focused workspace's note through the plugin's worker (see `workspaceNote`), while it can show. One read
- * runs at a time, as each starts a program: asked for again meanwhile, however often, it reads once more after the
- * one that runs, and ends after that. A failed read keeps the note. It never rejects.
+ * Reads the focused workspace's note through the plugin's worker (see `workspaceNote`). One read runs at a time, as
+ * each starts a program: asked for again meanwhile, however often, it reads once more after the one that runs, and
+ * ends after that. Asked for while the note can't show, it reads nothing, and is due once it can. A failed read keeps
+ * the note. It never rejects.
  */
 export function readNote(): Promise<void> {
-  if (!context.canShow()) return Promise.resolve()
   due = true
+  if (!context.canShow()) return Promise.resolve()
   running ??= readWhileDue(++newestRun)
   return running
 }

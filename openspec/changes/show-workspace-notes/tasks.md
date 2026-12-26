@@ -30,6 +30,14 @@
 - [x] 4.2 With the person's help, focus a folder workspace with a note, and another workspace without one. Verify that each shows its own, or, where there is no folder workspace to try, that the design's risk on them says so.
 - [x] 4.3 Run `pnpm run typecheck`, `pnpm run lint`, `pnpm test`, `pnpm run check`, `pnpm run validate` and `openspec validate show-workspace-notes --strict`. Verify that all pass.
 
+## 5. Fixes from the code review
+
+- [x] 5.1 Have a read of the note asked for while it can't show be due, for the first heartbeat that finds it can (design: "The note has a slice of its own, read like the chats"). Verify with tests for the scenario "Shown soon after it opened hidden" and for a workspace focused under a change's page that closes before the next heartbeat, which fail without the fix.
+- [x] 5.2 Have Refresh wait for the note for 2 seconds at most (design: "The heartbeat reads the note only while the tabs show"). Verify with tests for the scenarios "Refresh" and "Refresh while Orca is slow", the second of which fails without the fix.
+- [x] 5.3 Keep the note when the same workspace changes its branch or its name. Verify with a test for the scenario "Another branch in the same workspace", which fails without the fix, and that the test of another workspace passes unchanged.
+- [x] 5.4 Start programs with `windowsHide` in `src/installer/programs.ts`. Verify that its tests and `pnpm run typecheck` pass, as the window itself shows on Windows alone.
+- [x] 5.5 Update `CLAUDE.md` for 5.1 to 5.4, and run every check of 4.3 again. Verify that all pass.
+
 ## Workflow follow-up
 
 - Archive the change with the `openspec-archive-change` skill once it's verified.

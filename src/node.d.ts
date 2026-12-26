@@ -84,6 +84,7 @@ declare module 'node:child_process' {
       env?: Record<string, string | undefined>
       timeout?: number
       maxBuffer?: number
+      windowsHide?: boolean
     },
     done: (
       /** `code` is the exit code, or a name such as `ENOENT`; `killed` says that it ran out of time. */

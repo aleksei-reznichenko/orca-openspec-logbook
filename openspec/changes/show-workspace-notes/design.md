@@ -63,7 +63,8 @@ The panel draws the note in a `Text`, which takes the signs as text. Alternative
 
 - One read runs at a time. One asked for meanwhile follows it, so slow answers never pile up processes.
 - An answer equal to the note held sets no atom, so the panel isn't drawn. A failed read sets nothing.
-- `forgetNote()` goes wherever `forgetChats()` does: on a new focus and on the data switch.
+- One asked for while the note can't show is due, as the chats' are, and the next heartbeat that finds it can show reads it.
+- `forgetNote()` goes wherever `forgetChats()` does, on a new focus and on the data switch, but for one case: Orca also tells of a new focus when the same workspace changes its branch or its name. The changes and the chats are dropped then, as another branch has others. The note is the workspace's, so it stays.
 
 Alternative: put it in `entities/change`, where `worktreeName` is. That slice is already the largest, and a note is not about changes.
 
@@ -74,7 +75,7 @@ Alternative: put it in `entities/change`, where `worktreeName` is. That slice is
 - on the first beat that finds the tabs showing after one that didn't: after the panel was hidden, or a change's page, the About page or the gallery showed;
 - every 5 beats after the last read finished, by a count of its own, before the part of the beat that stops while the changes are being read.
 
-`readShown()` reads it too, so also as the panel opens, on a new focus and on Refresh. It waits for the note there, so on Refresh the spinner goes once the new note shows. The changes don't wait: each lands as its own read ends.
+`readShown()` reads it too, so also as the panel opens, on a new focus and on Refresh. On Refresh alone it waits for the note, for 2 seconds at most from the press, so the spinner goes once the new note shows, and a slow Orca doesn't hold the button back. Without that limit it could take 20 seconds: a read under way and the one after it, each up to 10. The changes don't wait: each lands as its own read ends.
 
 Alternative: read on every beat of the changes, whatever shows. That is simpler by one function, but runs a process every 5 seconds for a page that never draws the note.
 
@@ -89,4 +90,5 @@ Alternative: read on every beat of the changes, whatever shows. That is simpler 
 - [The header grows by a line or more as the note lands, moving the list] → The note is read beside the first read of the changes, before which there is no list. Remembering the last note would avoid it, but would store the person's text in the plugin's data.
 - [A note may hold something private, and the panel is seen in screenshots] → Only the first paragraph shows, and nothing stores, logs or sends it.
 - [The bright text under a title isn't committed yet] → It is committed first, on its own.
+- [On Windows, a program that the worker starts may open a console window for a moment, now every 5 seconds] → Programs are started with `windowsHide`. This wasn't tried on Windows.
 - [Folder workspaces were not tried, as there was none to try on] → Orca's help and source name `folder:<id>` as a selector, and a test holds the command for one. If Orca refused it, the read would fail, and a failed read shows no note and no warning.

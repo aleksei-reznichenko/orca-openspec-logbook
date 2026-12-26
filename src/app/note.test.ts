@@ -1,6 +1,8 @@
+import { read } from 'orca'
 import type { TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mockHost, test } from 'orca/testing'
 import { workspaceNote } from '../entities/workspace'
+import { refreshing } from '../shared/lib'
 import type {
   ChangesAnswer,
   ForWorkspace,
@@ -160,12 +162,83 @@ test('shows the new note as Refresh ends, whose spinner stays until it was read'
   await withNote(
     () => (++reads === 1 ? { note: 'old' } : slow.promise),
     async ({ view, asked }) => {
-      const refreshing = view.press({ role: 'button', label: 'Refresh' })
+      const pressing = view.press({ role: 'button', label: 'Refresh' })
       await drawn()
       assert.deepEqual([asked(), shown(view), isBusy(view)], [1, 'old', true])
       slow.resolve({ note: 'new' })
-      await refreshing
+      await pressing
       assert.deepEqual([shown(view), isBusy(view)], ['new', false])
+    }
+  )
+})
+
+test('gives the Refresh button back within 2 seconds while Orca is slow, and shows the note once it is there', async () => {
+  const slow = deferred<Answer>()
+  let reads = 0
+  await withNote(
+    () => (++reads === 1 ? { note: 'old' } : slow.promise),
+    async ({ view }) => {
+      const at = performance.now()
+      const pressing = view.press({ role: 'button', label: 'Refresh' })
+      await drawn()
+      assert.equal(isBusy(view), true)
+      while (read(refreshing) && performance.now() - at < 4000) await drawn()
+      const took = performance.now() - at
+      assert.ok(took > 1500 && took < 3000, `${took} ms`)
+      // The kit no longer draws by itself for an answer held back this long.
+      const drawing = view.rerender()
+      await drawn()
+      assert.deepEqual([isBusy(view), shown(view)], [false, 'old'])
+      slow.resolve({ note: 'new' })
+      await Promise.all([pressing, drawing])
+      await view.settled()
+      assert.equal(shown(view), 'new')
+    }
+  )
+})
+
+test('reads the note on the first heartbeat after it can show, however soon that is after it was asked for', async () => {
+  // The panel opens hidden, and shows before any heartbeat.
+  await withHeartbeats(async (step) => {
+    const host = mockHost({
+      requests: {
+        'openspec.mode': { dev: true },
+        'openspec.changes': { kind: 'changes', changes: [change('add-notes')] },
+        'openspec.chats': chatsAnswer([]),
+        'openspec.note': { note: 'Payment retries' },
+      },
+    })
+    const view = await mountPanel({
+      host,
+      visible: false,
+      persisted: { plugin: { dataSource: 'worktree' } },
+    })
+    try {
+      await view.emit('workspace.changed', focus(main))
+      await view.setVisible(true)
+      assert.equal(noteRequests(host), 0)
+      step()
+      await view.settled()
+      assert.deepEqual(
+        [noteRequests(host), shown(view)],
+        [1, 'Payment retries']
+      )
+    } finally {
+      await view.unmount()
+    }
+  })
+  // Orca focuses a workspace while the About page shows, which closes before the next heartbeat.
+  let workspaceId = main
+  await withNote(
+    () => ({ note: `of ${workspaceId}`, workspaceId }),
+    async ({ view, asked, beat }) => {
+      await pressAbout(view)
+      workspaceId = 'workspace-other'
+      await view.emit('workspace.changed', focus(workspaceId))
+      await pressAbout(view)
+      assert.deepEqual([asked(), shown(view)], [0, ''])
+      await beat()
+      assert.deepEqual([asked(), shown(view)], [1, 'of workspace-other'])
     }
   )
 })
@@ -264,6 +337,33 @@ test("drops the note with its workspace's name as Orca focuses another, and an a
       next.resolve({ note: '', workspaceId: 'workspace-other' })
       await focusing
       assert.equal(shown(view), '')
+    }
+  )
+})
+
+test('keeps the note as the same workspace changes its branch or its name, also where the next read fails', async () => {
+  let fails = false
+  await withNote(
+    () =>
+      fails
+        ? Promise.reject(new Error('Orca is not running'))
+        : { note: 'Payment retries', workspaceId: main },
+    async ({ view, asked }) => {
+      fails = true
+      for (const [branch, displayName] of [
+        ['other', main],
+        ['other', 'renamed'],
+      ] as const) {
+        await view.emit('workspace.changed', {
+          context: { workspaceId: main, branch, displayName, terminals: [] },
+        })
+        await view.settled()
+        assert.equal(asked(), 1, 'read again at once')
+        assert.match(
+          text(view, 'worktree-title-description') ?? '',
+          /^Payment retries · branch other · 1 active/
+        )
+      }
     }
   )
 })
