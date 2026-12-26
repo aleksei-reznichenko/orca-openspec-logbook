@@ -3,7 +3,7 @@ import { Box, IconButton, read, Text } from 'orca'
 import type { RowAmount } from '../../entities/change'
 import { changeKey, changeTimeText, currentGroup, rowAmountText, shownGroups } from '../../entities/change'
 import type { Change, Task, TaskGroup } from '../../shared/openspec'
-import { costText, roundedHours } from '../../shared/openspec'
+import { costText, isDocumentId, roundedHours } from '../../shared/openspec'
 import type { CellInfo, DashboardCell } from '../../shared/ui'
 import {
   cellAddition,
@@ -16,7 +16,9 @@ import {
   tabStrip,
   treeNode,
 } from '../../shared/ui'
-import { openProposalButton, proposalView, sectionsToggle } from './proposal-view'
+import { designToggle, designView } from './design-view'
+import { openDocumentButton } from './document-view'
+import { proposalView, sectionsToggle } from './proposal-view'
 import { phasesToggle, spentView } from './spent-view'
 import type { ChangeListState, RowEnd } from './state'
 import {
@@ -310,9 +312,10 @@ export function groupsToggle({ id, change, state }: { id: string; change: Change
  * Artifacts. The tab of the view the change shows (see `shownView`) is the current one; pressing an enabled
  * tab shows its view, for this change alone (see `chooseView`), and pressing a disabled one does nothing.
  * The strip ends with the button that expands or collapses the change's task groups (see `groupsToggle`)
- * while the Tasks view shows, its Spent view's phases (see `phasesToggle`) while that one does, or its
- * proposal's sections (see `sectionsToggle`) while its Proposal view does. With nothing to expand, the
- * button's place stays empty, and the tabs keep theirs.
+ * while the Tasks view shows, its Spent view's phases (see `phasesToggle`) while that one does, its
+ * proposal's sections (see `sectionsToggle`) while its Proposal view does, or its design's sections and decisions (see
+ * `designToggle`) while its Design view does. With nothing to expand, the button's place stays empty, and the tabs keep
+ * theirs.
  *
  * Keys: `<id>-artifacts-<change>` for the strip, `<id>-artifact-slot-<change>:<entry>` and
  * `<id>-artifact-<change>:<entry>` for each tab's box and its list row, `<entry>` being `tasks`,
@@ -321,13 +324,14 @@ export function groupsToggle({ id, change, state }: { id: string; change: Change
 export function artifactStrip({ id, change, state }: { id: string; change: Change; state: ChangeListState }): OrcaNode {
   const key = changeKey(change)
   const view = shownView(change, read(state.views)[key])
-  // The last button steps what the view shows: the Tasks view's groups, the Spent view's phases, or the sections of
-  // the Artifacts view's proposal.
+  // The last button steps what the view shows: the Tasks view's groups, the Spent view's phases, or the rows of the
+  // Artifacts view's proposal or design.
   const toggle = () => {
     if (view === 'tasks') return groupsToggle({ id, change, state })
     if (view === 'spent') return phasesToggle({ id, change, state })
-    const onProposal = shownArtifact(change, read(state.artifacts)[key]) === 'proposal'
-    return onProposal ? sectionsToggle({ id, change, state }) : null
+    const artifact = shownArtifact(change, read(state.artifacts)[key])
+    if (artifact === 'proposal') return sectionsToggle({ id, change, state })
+    return artifact === 'design' ? designToggle({ id, change, state }) : null
   }
   return tabStrip({
     key: `${id}-artifacts-${key}`,
@@ -387,9 +391,9 @@ function artifactsRow({
  * A change's details, as the rows its page shows under the artifact strip pinned above them: the view chosen in the
  * strip (see `shownView`), Tasks unless the person chose another. For Spent, the change's time tree (see
  * `spentView`); for Artifacts, its Artifacts row (see `artifactsRow`), which scrolls with the rest, and 8px under it
- * the artifact shown in it (see `shownArtifact`): the change's proposal (see `proposalView`), with the button that
- * opens its file at the row's end (see `openProposalButton`), or, for another, a muted line keyed
- * `<id>-view-<change>`, such as "Design will show here.", where a group's title would start. Tasks shows:
+ * the artifact shown in it (see `shownArtifact`): the change's proposal (see `proposalView`) or its design (see
+ * `designView`), with the button that opens its file at the row's end (see `openDocumentButton`), or, for another, a
+ * muted line keyed `<id>-view-<change>`, such as "Specs will show here.", where a group's title would start. Tasks shows:
  * - its task groups, each with a chevron that opens or collapses it, its title (its number muted)
  *   and its count with its small progress line;
  * - under an open group, its tasks, with a guide, a line down from the middle of the group's chevron,
@@ -534,13 +538,13 @@ export function changeDetails({
   }
   if (view === 'artifacts') {
     const artifact = shownArtifact(change, read(state.artifacts)[key])
-    const onProposal = artifact === 'proposal'
-    const button = onProposal ? openProposalButton(id, change) : null
+    const button = isDocumentId(artifact) ? openDocumentButton(id, change, artifact) : null
+    const documentViews = { proposal: proposalView, design: designView }
     return [
       artifactsRow({ id, change, artifact, button }),
       <Box key={`${id}-gap-${key}`} height={8} shrink={false} />,
-      ...(onProposal
-        ? proposalView({ id, change, state })
+      ...(isDocumentId(artifact)
+        ? documentViews[artifact]({ id, change, state })
         : [mutedLine(`${id}-view-${key}`, slot, `${artifactName(artifact)} will show here.`)]),
     ]
   }

@@ -7,8 +7,8 @@ import { today } from './setup'
 
 /**
  * The panel: the route's page, drawn in its layout (see `routeTable`). Each pass starts afresh the
- * note of the Spent and Proposal views it draws, whose times and proposals are read for them (see
- * `refreshTimes` and `refreshProposals`). It reads the
+ * note of the Spent views and the documents' views it draws, whose times and texts are read for them (see
+ * `refreshTimes` and `refreshDocuments`). It reads the
  * local day and the time zone for their changes alone: Orca draws the panel again when an atom the last
  * pass read changes, and what the pages work out from the clock and the zone is right again, after
  * midnight or a change of zone, only once they are drawn (see `today`).

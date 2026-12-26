@@ -23,6 +23,17 @@ export {
   timingOf,
   worktreeReads,
 } from './data'
+export type { DocumentRead, ParsedDocument } from './documents'
+export {
+  documentData,
+  documentOf,
+  noteDocumentView,
+  openDocument,
+  openErrorOf,
+  refreshDocuments,
+  retryDocuments,
+  staleDocuments,
+} from './documents'
 export { changeKey, readChangeKey } from './keys'
 export {
   archiveDate,
@@ -67,17 +78,7 @@ export {
   shownGroups,
   taskCounts,
 } from './progress'
-export type { ProposalRead } from './proposals'
-export {
-  noteProposalView,
-  openErrorOf,
-  openProposal,
-  proposalData,
-  proposalOf,
-  refreshProposals,
-  retryProposals,
-  staleProposals,
-} from './proposals'
+export { sampleDesigns } from './sample-designs'
 export { sampleProposals } from './sample-proposals'
 export { sampleArchivedChanges, sampleChanges, sampleProject, sampleTimings } from './samples'
 export { dataSource } from './source'

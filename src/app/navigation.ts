@@ -9,7 +9,7 @@ import {
   readChangeKey,
   readOpenPage,
   readWorktree,
-  refreshProposals,
+  refreshDocuments,
   refreshTimes,
   rememberTab,
   sampleArchivedChanges,
@@ -18,7 +18,7 @@ import {
   shownPage,
   shownScope,
   showPage,
-  staleProposals,
+  staleDocuments,
   staleTimes,
 } from '../entities/change'
 import { forgetChats, readChats } from '../entities/chat'
@@ -185,8 +185,8 @@ export function showsArchive(): boolean {
 /**
  * Reads the focused worktree's changes: its archived ones while they show (see `showsArchive`), and its
  * active ones whatever does, so a press on Active shows them at once, as they are now, and then
- * the time of each change whose Spent view shows (see `refreshTimes`) and the proposal of each whose
- * Proposal view does (see `refreshProposals`), all of them read again. It ends
+ * the time of each change whose Spent view shows (see `refreshTimes`) and the documents whose views do
+ * (see `refreshDocuments`), all of them read again. It ends
  * once both reads of the changes have, whatever the read of the worktree's chats that it also starts does.
  *
  * For `fresh`, the Refresh button's read, the worker reads each of those lists past what it remembers
@@ -194,11 +194,11 @@ export function showsArchive(): boolean {
  */
 export async function readShown({ fresh = false }: { fresh?: boolean } = {}): Promise<void> {
   staleTimes()
-  staleProposals()
+  staleDocuments()
   void readChats()
   await Promise.all([readWorktree({ fresh }), ...(showsArchive() ? [readArchived({ fresh })] : [])])
   refreshTimes()
-  refreshProposals()
+  refreshDocuments()
 }
 
 /**

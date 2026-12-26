@@ -1,18 +1,19 @@
 import type { OrcaNode } from 'orca'
-import { Box, Code, env, Image, Markdown, Text } from 'orca'
+import { Box, Code, CodeView, env, Image, Markdown, Text } from 'orca'
 import { indent } from './layout'
 import { childInset, markWidth } from './tree'
 
 /** A run of text in one style. */
-export type ProseSpan = { text: string; bold?: boolean; code?: boolean }
+export type ProseSpan = { text: string; bold?: boolean; em?: boolean; code?: boolean }
 
 /** An item of a list: its text, and the blocks `under` it, such as a nested list. */
 export type ProseItem = { spans: readonly ProseSpan[]; under: readonly ProseBlock[] }
 
-/** A part of a text: a paragraph, a heading, a bulleted list, or anything else, as Markdown. */
+/** A part of a text: a paragraph, a heading, a list, numbered from `start` or with bullets, a code block, in `language` where it is known, or anything else, as Markdown. */
 export type ProseBlock =
   | { kind: 'text' | 'heading'; spans: readonly ProseSpan[] }
-  | { kind: 'list'; items: readonly ProseItem[] }
+  | { kind: 'list'; items: readonly ProseItem[]; start?: number }
+  | { kind: 'code'; content: string; language?: string }
   | { kind: 'markdown'; content: string }
 
 /** The height of a line of 12px text: a bullet sits in the middle of its item's first. */
@@ -38,6 +39,20 @@ export function bullet(): OrcaNode {
   )
 }
 
+/** The room for a list's numbers up to `last`, in place of `markWidth`: 8px more for each digit after the first. */
+const numberWidth = (last: number) => markWidth + 8 * (`${last}`.length - 1)
+
+/** An item's number, muted, in a box `width` wide, in the place of a bullet. */
+function number(n: number, width: number): OrcaNode {
+  return (
+    <Box width={width} shrink={false}>
+      <Text size="xs" muted>
+        {`${n}.`}
+      </Text>
+    </Box>
+  )
+}
+
 /** The most characters one text holds here: Orca refuses a layout with one over 16,384. */
 const longestText = 16_000
 
@@ -47,14 +62,17 @@ function pieces(text: string): string[] {
   return [text.slice(0, longestText), ...pieces(text.slice(longestText))]
 }
 
-/** `spans` in runs, each bold as a whole or not, so that bold text with code in it is one bold text. */
-function runs(spans: readonly ProseSpan[]): { bold: boolean; spans: ProseSpan[] }[] {
-  const all: { bold: boolean; spans: ProseSpan[] }[] = []
+/** The weight of a run of text: semibold for bold text, medium for italics, which Orca's text doesn't have, or neither. */
+type Weight = 'semibold' | 'medium' | undefined
+
+/** `spans` in runs, each of one weight as a whole, so that bold text with code or italics in it is one bold text. */
+function runs(spans: readonly ProseSpan[]): { weight: Weight; spans: ProseSpan[] }[] {
+  const all: { weight: Weight; spans: ProseSpan[] }[] = []
   for (const span of spans) {
-    const bold = span.bold === true
+    const weight = span.bold ? 'semibold' : span.em ? 'medium' : undefined
     const last = all.at(-1)
-    if (last?.bold === bold) last.spans.push(span)
-    else all.push({ bold, spans: [span] })
+    if (last && last.weight === weight) last.spans.push(span)
+    else all.push({ weight, spans: [span] })
   }
   return all
 }
@@ -83,17 +101,28 @@ function spansText(spans: readonly ProseSpan[], { bold }: { bold: boolean }): Or
   }
   return (
     <Text size="xs">
-      {runs(spans).flatMap((run) =>
-        run.bold
-          ? [
-              <Text size="xs" weight="semibold" {...(isBreaking(run.spans) ? { tone: 'danger' as const } : {})}>
-                {spanNodes(run.spans)}
-              </Text>,
-            ]
-          : spanNodes(run.spans)
-      )}
+      {runs(spans).flatMap((run) => {
+        if (run.weight === undefined) return spanNodes(run.spans)
+        const tone = run.weight === 'semibold' && isBreaking(run.spans) ? { tone: 'danger' as const } : {}
+        return [
+          <Text size="xs" weight={run.weight} {...tone}>
+            {spanNodes(run.spans)}
+          </Text>,
+        ]
+      })}
     </Text>
   )
+}
+
+/** The names of a language that Orca takes. It knows many of them, and draws code in any other without colors. */
+const LANGUAGE = /^[\w+#.-]{1,64}$/
+
+/**
+ * A code block, colored where Orca knows its `language`, its lines as they are: one wider than the panel scrolls
+ * sideways. Over 32rem, about 24 lines, the most that Orca gives one, it scrolls inside itself.
+ */
+function codeView(code: string, language = ''): OrcaNode {
+  return <CodeView code={code} maxHeight="lg" {...(LANGUAGE.test(language) ? { language } : {})} />
 }
 
 /** A row keyed `key`, `inset` in: `lead`, when given, then `body` in the room left, 4px above and below. */
@@ -124,12 +153,14 @@ function proseRow({
 /**
  * A text of several `blocks`, whole, as rows whose text starts `inset` in and wraps at the right edge. Each row is
  * padded 4px above and below, so one line is as tall as a tree's row:
- * - a paragraph, in 12px text, its bold text semibold, the boldest weight Orca has, and its code as Orca's
- *   Code. Bold text with "BREAKING" in it is in the danger tone;
+ * - a paragraph, in 12px text, its bold text semibold, the boldest weight Orca has, its italics medium, and its code as
+ *   Orca's Code. Bold text with "BREAKING" in it is in the danger tone;
  * - a heading, the same but semibold as a whole;
  * - each item of a list, after a gray bullet that sits under the first letter of a text that starts `inset` in, as
  *   a tree's leaf does under its branch's label (see `childInset`), and under it what the item holds more, which
- *   starts where the item's text does, so a nested list's bullets are one step further in;
+ *   starts where the item's text does, so a nested list's bullets are one step further in. A numbered list has its
+ *   numbers there, muted, all in the room that its last one takes (see `numberWidth`);
+ * - a code block, as Orca draws code (see `codeView`);
  * - anything else as Orca's Markdown draws it, in 14px text, a size that Orca lets nobody change.
  *
  * Keys: `<key>:<n>` for the row of the nth block, from 1, `<key>:<n>:<i>` for that of the ith item of a list, and
@@ -147,18 +178,21 @@ export function prose({
   return blocks.flatMap((block, index) => {
     const at = `${key}:${index + 1}`
     if (block.kind === 'markdown') return [proseRow({ key: at, inset, body: <Markdown content={block.content} /> })]
+    if (block.kind === 'code') return [proseRow({ key: at, inset, body: codeView(block.content, block.language) })]
     if (block.kind !== 'list') {
       return [proseRow({ key: at, inset, body: spansText(block.spans, { bold: block.kind === 'heading' }) })]
     }
     const markInset = childInset(inset, 'mark')
-    return block.items.flatMap(({ spans, under }, i) => [
+    const { items, start } = block
+    const leadWidth = start === undefined ? markWidth : numberWidth(start + items.length - 1)
+    return items.flatMap(({ spans, under }, i) => [
       proseRow({
         key: `${at}:${i + 1}`,
         inset: markInset,
-        lead: bullet(),
+        lead: start === undefined ? bullet() : number(start + i, leadWidth),
         body: spansText(spans, { bold: false }),
       }),
-      ...prose({ key: `${at}:${i + 1}`, blocks: under, inset: markInset + markWidth }),
+      ...prose({ key: `${at}:${i + 1}`, blocks: under, inset: markInset + leadWidth }),
     ])
   })
 }
@@ -169,20 +203,24 @@ export function prose({
  */
 const nodeLength = 100
 
-/** What a text of `length` characters counts as, itself included. */
-const lengthNodes = (length: number): number => 1 + Math.floor(length / nodeLength)
+/** What the `length` characters of a row's text count as, besides its nodes. */
+const lengthNodes = (length: number): number => Math.floor(length / nodeLength)
 
 /**
- * What `prose` draws at most for `blocks`, as Orca counts a layout, with long texts counted by their length (see
- * `lengthNodes`): 4 for a block's row, its indent, the box of its text and the text, 3 more for an item's bullet,
- * and 3 for each span, itself in a bold Text and a Code of its own.
+ * What `prose` draws at most for `blocks`, as Orca counts a layout, which takes each string for a node, with long texts
+ * counted by their length too (see `lengthNodes`): 4 for a block's row, its indent, the box of its text and the text,
+ * 3 more for an item's bullet or number, 1 for each run of bold text or italics, and 1 for each span, or 2 for code.
+ * A row with a code block or Markdown, whose text is no string of the layout, has 4 alone.
  */
 export function proseNodes(blocks: readonly ProseBlock[]): number {
-  const spansNodes = (spans: readonly ProseSpan[]) =>
-    spans.reduce((sum, { text }) => sum + 2 + lengthNodes(text.length), 4)
+  const spansNodes = (spans: readonly ProseSpan[], heading = false) => {
+    const strings = spans.reduce((sum, { code }) => sum + (code ? 2 : 1), 4)
+    const weighted = heading ? 0 : runs(spans).filter(({ weight }) => weight !== undefined).length
+    return strings + weighted + lengthNodes(spans.reduce((sum, { text }) => sum + text.length, 0))
+  }
   return blocks.reduce((sum, block) => {
-    if (block.kind === 'markdown') return sum + 4 + lengthNodes(block.content.length)
-    if (block.kind !== 'list') return sum + spansNodes(block.spans)
+    if (block.kind === 'markdown' || block.kind === 'code') return sum + 4 + lengthNodes(block.content.length)
+    if (block.kind !== 'list') return sum + spansNodes(block.spans, block.kind === 'heading')
     return block.items.reduce((items, { spans, under }) => items + 3 + spansNodes(spans) + proseNodes(under), sum)
   }, 0)
 }

@@ -25,7 +25,7 @@ export type Unchanged = { kind: 'unchanged' }
 /**
  * Which workspace the worker read for: the id of the one Orca's context named as the request arrived, or
  * `null` when it named none, or one without an id. Each answer of `openspec.changes`, `openspec.archive`,
- * `openspec.timing`, `openspec.proposal` and `openspec.chats` carries it, as Orca may focus another workspace while the
+ * `openspec.timing`, `openspec.document` and `openspec.chats` carries it, as Orca may focus another workspace while the
  * panel's read is on its way, and tell the panel only later. An answer without it, as a test may write it, names no workspace.
  */
 export type ForWorkspace = { workspaceId?: string | null }
@@ -67,19 +67,32 @@ export type TimingAnswer =
   | Exclude<ChangesAnswer, { kind: 'changes' }>
 
 /**
- * How many characters of a proposal an answer holds at most: what one `Markdown` of Orca's takes, as a proposal
+ * The files of a change that the panel can have read or opened, its documents: each one's name in the change's folder.
+ * The panel names one of the two, never a path.
+ */
+export const documentFiles = { proposal: 'proposal.md', design: 'design.md' } as const
+
+/** Names one of a change's documents, as its artifact is named too. */
+export type DocumentId = keyof typeof documentFiles
+
+/** Whether `value`, from anywhere, names a document. */
+export const isDocumentId = (value: unknown): value is DocumentId =>
+  typeof value === 'string' && Object.hasOwn(documentFiles, value)
+
+/**
+ * How many characters of a document an answer holds at most: what one `Markdown` of Orca's takes, as a document
  * of many parts is drawn by one.
  */
-export const longestProposal = 65_536
+export const longestDocument = 65_536
 
-/** What the worker found of one change's proposal in that worktree. */
-export type ProposalAnswer =
-  /** The text of the change's `proposal.md`. The panel parses it (see `parseProposal`). */
-  | { kind: 'proposal'; text: string }
-  /** The text is longer than `longestProposal`. */
+/** What the worker found of one of a change's documents in that worktree. */
+export type DocumentAnswer =
+  /** The document's text. The panel parses it (see `parseProposal`). */
+  | { kind: 'document'; text: string }
+  /** The text is longer than `longestDocument`. */
   | { kind: 'too-long' }
-  /** The worktree holds no change of that key, or the change has no `proposal.md`. */
-  | { kind: 'no-proposal' }
+  /** The worktree holds no change of that key, or the change has no such file. */
+  | { kind: 'no-document' }
   /** Nowhere to read from, for the same reasons as the active changes. */
   | Exclude<ChangesAnswer, { kind: 'changes' }>
 
@@ -204,14 +217,20 @@ declare module 'orca' {
      * archived change. A request of its own, as only the Spent views that show need it.
      */
     'openspec.timing': { input: { key: string }; output: TimingAnswer & ForWorkspace }
-    /** Reads one change's proposal, by the same key. A request of its own, as only the Proposal views that show need it. */
-    'openspec.proposal': { input: { key: string }; output: ProposalAnswer & ForWorkspace }
     /**
-     * Opens the `proposal.md` of a change, by the same key, in an editor tab of Orca, on the person's press. It
+     * Reads one of a change's documents, by the same key. A request of its own, as only the view that shows it needs
+     * it. It fails for a `document` other than those of `documentFiles`.
+     */
+    'openspec.document': { input: { key: string; document: DocumentId }; output: DocumentAnswer & ForWorkspace }
+    /**
+     * Opens a document of a change, by the same key, in an editor tab of Orca, on the person's press. It
      * fails, with a reason to show, when there is no such file or Orca can't open it, and when Orca has focused
      * another workspace than `workspaceId`, the one the panel shows, where it knows that one's id.
      */
-    'openspec.openProposal': { input: { key: string; workspaceId?: string }; output: { opened: true } }
+    'openspec.openDocument': {
+      input: { key: string; document: DocumentId; workspaceId?: string }
+      output: { opened: true }
+    }
     /**
      * Reads the worktree's chats, open and closed, from Orca, each with the changes it worked on. A request of
      * its own, so the changes never wait for Orca's lists, or fail with them.

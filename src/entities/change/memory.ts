@@ -11,11 +11,14 @@ import { dataSource } from './source'
  * by its id, such as `design`, the phases of its Spent view they opened (true) or collapsed
  * (false), by name, '' for the lines before its first phase, the branches of that view's footer they
  * opened or collapsed, by id (`models`, `tokens` or `wall`), and the sections of its proposal they opened or
- * collapsed, by `<title>\n<index>`, as its groups are.
+ * collapsed, by `<title>\n<index>`, as its groups are, and the rows of its design (`design`): its sections, by
+ * the same, and its decisions, by their section's `<title>\n<index>`, then `\n` and their own, which no title can be
+ * taken for, as none holds a line break.
  * A choice the person never made has no
  * entry, so the change and its groups follow the current change and the current group, its view is
  * Tasks, its artifact the first it can show, its phases follow the phase that started last, its
- * footer's branches are collapsed, and its proposal's sections open. A
+ * footer's branches are collapsed, and its proposal's and its design's sections open, and
+ * the design's decisions collapsed. A
  * memory saved before the strip had two levels can hold another view: read it with `changeView`.
  */
 export type ChangeMemory = {
@@ -27,6 +30,7 @@ export type ChangeMemory = {
   phases?: Readonly<Record<string, boolean>>
   footer?: Readonly<Record<string, boolean>>
   sections?: Readonly<Record<string, boolean>>
+  design?: Readonly<Record<string, boolean>>
 }
 
 /**
@@ -128,6 +132,7 @@ function compact({
   phases,
   footer,
   sections,
+  design,
 }: ChangeMemory): ChangeMemory | null {
   const memory: ChangeMemory = {
     ...(details === undefined ? {} : { details }),
@@ -138,6 +143,7 @@ function compact({
     ...(phases && Object.keys(phases).length > 0 ? { phases } : {}),
     ...(footer && Object.keys(footer).length > 0 ? { footer } : {}),
     ...(sections && Object.keys(sections).length > 0 ? { sections } : {}),
+    ...(design && Object.keys(design).length > 0 ? { design } : {}),
   }
   return Object.keys(memory).length > 0 ? memory : null
 }

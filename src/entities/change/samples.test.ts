@@ -1,8 +1,9 @@
 import { assert, test } from 'orca/testing'
-import { type Change, costOf, splitArchiveName } from '../../shared/openspec'
+import { type Change, costOf, parseDesign, parseProposal, splitArchiveName } from '../../shared/openspec'
 import { pinTimeZone } from '../../testing'
 import { changeKey } from './keys'
 import { archivedDayText, changeTimeText } from './labels'
+import { sampleDesigns } from './sample-designs'
 import { sampleProposals } from './sample-proposals'
 import { sampleArchivedChanges, sampleChanges, sampleDay, sampleTimings } from './samples'
 
@@ -60,8 +61,8 @@ test('every sample change whose proposal is done has one, and among them they sh
     artifacts.some(({ id, status }) => id === 'proposal' && status === 'done')
   )
   assert.deepEqual(Object.keys(sampleProposals).sort(), written.map(changeKey).sort())
-  const proposals = Object.values(sampleProposals)
-  for (const [key, { proposal }] of Object.entries(sampleProposals)) {
+  const proposals = Object.entries(sampleProposals).map(([key, text]) => ({ key, text, proposal: parseProposal(text) }))
+  for (const { key, proposal } of proposals) {
     assert.deepEqual(proposal.intro, [], key)
     assert.deepEqual(
       proposal.sections.slice(0, 4).map(({ title }) => title),
@@ -85,6 +86,75 @@ test('every sample change whose proposal is done has one, and among them they sh
     ),
     'one holds a table'
   )
+  // The three that a design has too, each in the size of the other text.
+  const blocks = proposals.flatMap(({ proposal }) => proposal.sections.flatMap((section) => section.blocks))
+  const items = blocks.flatMap((block) => (block.kind === 'list' ? block.items : []))
+  assert.ok(
+    items.some(({ spans: [first] }) => first?.em),
+    'one has a label in italics'
+  )
+  assert.ok(
+    blocks.some(
+      (block) =>
+        block.kind === 'list'
+        && block.start === 1
+        && block.items.some(({ under }) => under.some((it) => it.kind === 'code'))
+    ),
+    'one has a numbered list with a code block in it'
+  )
+})
+
+// panel-data, "Sample changes' designs"
+
+test('every sample change whose design is done has one, and among them they show each way its parts draw', () => {
+  const all = [...sampleChanges, ...sampleArchivedChanges]
+  const written = all.filter(({ artifacts }) =>
+    artifacts.some(({ id, status }) => id === 'design' && status === 'done')
+  )
+  assert.deepEqual([written.length, all.length - written.length], [7, 2])
+  assert.deepEqual(Object.keys(sampleDesigns).sort(), written.map(changeKey).sort())
+  const designs = Object.entries(sampleDesigns).map(([key, text]) => ({ key, text, design: parseDesign(text) }))
+  for (const { key, design } of designs) {
+    assert.deepEqual(design.intro, [], key)
+    const titles = design.sections.map(({ title }) => title)
+    for (const title of ['Context', 'Decisions', 'Risks / Trade-offs'])
+      assert.ok(titles.includes(title), `${key}: ${title}`)
+  }
+  // "Every look"
+  const decisions = designs.flatMap(({ design }) => design.sections.flatMap((section) => section.decisions ?? []))
+  const blocks = decisions.flatMap((decision) => decision.blocks)
+  const looks = {
+    // About 45 characters fit on a line at 320px.
+    'a title of two lines': decisions.some(({ title }) => title.length > 60),
+    'an alternative in italics': blocks.some(
+      (block) =>
+        block.kind === 'list' && block.items.some(({ spans: [first] }) => first?.em && /^Alternative/.test(first.text))
+    ),
+    'a numbered list': blocks.some((block) => block.kind === 'list' && block.start === 1),
+    'a code block': blocks.some((block) => block.kind === 'code' && block.language === 'ts'),
+    'a table': blocks.some((block) => block.kind === 'markdown' && /^\|.*\|\n\| ?-/.test(block.content)),
+    'a Decisions section without decisions': designs.some(({ design }) =>
+      design.sections.some(({ title, decisions: some }) => title === 'Decisions' && some === undefined)
+    ),
+  }
+  for (const [look, shows] of Object.entries(looks)) assert.ok(shows, look)
+  // The samples' tasks name decisions by number.
+  const named = sampleChanges.flatMap(({ name, taskGroups }) =>
+    taskGroups.flatMap(({ tasks }) =>
+      tasks.flatMap(({ text }) =>
+        [...text.matchAll(/design decision (\d+)/g)].map(([, number]) => [name, number] as const)
+      )
+    )
+  )
+  assert.ok(named.length >= 3)
+  for (const [name, number] of named) {
+    const { sections = [] } = designs.find(({ key }) => key === name)?.design ?? {}
+    const titles = sections.flatMap((section) => section.decisions ?? []).map(({ title }) => title)
+    assert.ok(
+      titles.some((title) => title.startsWith(`${number}. `)),
+      `${name}: decision ${number}`
+    )
+  }
 })
 
 test("the archived sample changes cover each case of an archived change's row, newest first", () => {

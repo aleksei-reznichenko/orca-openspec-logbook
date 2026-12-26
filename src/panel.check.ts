@@ -5,7 +5,9 @@
 
 import type { CheckScenario } from 'orca/testing'
 import { defineCheck } from 'orca/testing'
-import type { ChatsAnswer, HookState, PluginOrigin, VersionsAnswer } from './shared/openspec'
+import { sampleDesigns } from './entities/change'
+import type { ChatsAnswer, DocumentId, HookState, PluginOrigin, VersionsAnswer } from './shared/openspec'
+import { parseDesign } from './shared/openspec'
 import { archived, chatsAnswer, earlierChat, group, hookAt, openChat, task, versions, worker } from './testing/fixtures'
 
 /**
@@ -129,10 +131,16 @@ const hiddenTasks = (): CheckScenario => {
 }
 
 /**
- * The Proposal view of the sample change keyed `key`, on its page, whose proposal shows at once. A check has no heartbeat, by which a worktree's proposal is read (see `refreshProposals`).
+ * The view of `document` of the sample change keyed `key`, on its page, which shows at once, with the rows of a
+ * design that `design` opens or collapses (see `ChangeMemory`). A check has no heartbeat, by which a worktree's
+ * documents are read (see `refreshDocuments`).
  */
-const sampleProposal = (key: string): CheckScenario => {
-  const changes = { [key]: { view: 'artifacts', artifact: 'proposal' } }
+const sampleDocument = (
+  key: string,
+  document: DocumentId,
+  design?: Readonly<Record<string, boolean>>
+): CheckScenario => {
+  const changes = { [key]: { view: 'artifacts', artifact: document, ...(design === undefined ? {} : { design }) } }
   const tab = key.startsWith('archive/') ? 'archived' : 'active'
   const scope = { changes, tab, page: key }
   return {
@@ -141,14 +149,24 @@ const sampleProposal = (key: string): CheckScenario => {
   }
 }
 
-/** The same view of a worktree's change, with the line that shows in the place of a proposal, here until it is read. */
-const unreadProposal: CheckScenario = {
+/** A design with every decision open, by the ids of its rows (see `chooseDesignRows`), its sections open already. */
+const openDecisions = (key: string) => {
+  const { sections } = parseDesign(sampleDesigns[key] ?? '')
+  const ids = sections.flatMap(({ title, decisions = [] }) => decisions.map((it) => `${title}\n0\n${it.title}\n0`))
+  return Object.fromEntries(ids.map((id) => [id, true]))
+}
+
+/** The same view of a worktree's change, with the line that shows in the place of a document, here until it is read. */
+const unreadDocument = (document: DocumentId): CheckScenario => ({
   persisted: {
     plugin: {
       dataSource: 'worktree',
       memory: {
         scopes: {
-          'worktree:workspace-main': { changes: { 'add-data-worker': { view: 'artifacts' } }, page: 'add-data-worker' },
+          'worktree:workspace-main': {
+            changes: { 'add-data-worker': { view: 'artifacts', artifact: document } },
+            page: 'add-data-worker',
+          },
         },
         recent: ['worktree:workspace-main'],
       },
@@ -166,7 +184,7 @@ const unreadProposal: CheckScenario = {
     'openspec.changes': { kind: 'changes', changes: [worker(3)] },
     'openspec.chats': chatsAnswer([]),
   },
-}
+})
 
 /** As many chats as the footer lists at most, each with a title too long for its row and as many changes as fit. */
 const tenOf = <T>(make: (n: number) => T): T[] => Array.from({ length: 10 }, (_, n) => make(n))
@@ -187,9 +205,17 @@ export default defineCheck({
   'changes, expanded': expandedRows(),
   'changes, tasks hidden': hiddenTasks(),
   'change page, goal': expandedRows({ page: true }),
-  'proposal on a page': sampleProposal('add-data-worker'),
-  'proposal with a table': sampleProposal('archive/2026-12-08-note-panel-limits'),
-  'proposal not read yet': unreadProposal,
+  'proposal on a page': sampleDocument('add-data-worker', 'proposal'),
+  'proposal with a table': sampleDocument('archive/2026-12-08-note-panel-limits', 'proposal'),
+  'proposal not read yet': unreadDocument('proposal'),
+  'design on a page': sampleDocument('add-data-worker', 'design'),
+  'design, everything open': sampleDocument('add-data-worker', 'design', openDecisions('add-data-worker')),
+  'design, numbered decisions open': sampleDocument(
+    'add-openspec-panel',
+    'design',
+    openDecisions('add-openspec-panel')
+  ),
+  'design not read yet': unreadDocument('design'),
   'sessions, earlier chats shown': footer({ open: true, earlier: true }),
   'sessions, collapsed': footer({ open: false, earlier: false }),
   'sessions, longest': worktreeFooter(longest),
