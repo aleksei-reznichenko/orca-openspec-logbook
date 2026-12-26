@@ -19,6 +19,8 @@ import {
   group,
   guide,
   listed,
+  mostChats,
+  mountPage,
   mountPanel,
   nodes,
   openChat,
@@ -30,12 +32,15 @@ import {
   remount,
   showAll,
   showTab,
+  sizeOf,
   startOf,
   tabs,
   task,
   text,
+  weightOf,
   worker,
 } from '../testing'
+import { sessionsNodes } from '../widgets/changes/room'
 
 // The Sessions footer, as the person sees it: what it lists and how, and what its buttons do. When its chats are
 // read is in setup.test.ts, and how in src/entities/chat/data.test.ts.
@@ -687,6 +692,65 @@ test('hides the open chats and Earlier with the heading, and keeps what was chos
   await again.press({ testId: 'sessions-toggle' })
   assert.deepEqual([footerRows(again).length, footerRows(again)[2]], [5, 'Earlier 1'])
   await done(again)
+})
+
+test('draws no more nodes than a page counts for it as it shows, and a list as if all of it were open', async () => {
+  const item = { ...worker(3), name: 'long', busyMs: 600_000 }
+  const names = ['long', 'second', 'third']
+  const counts: number[] = []
+  for (const [chats, closedChats] of [
+    [twoOpen, ['a']],
+    [chatsAnswer([], [earlierChat('c', 1, 'long')]), ['c']],
+    [mostChats(names), ['open-0', 'open-3', 'earlier-9']],
+  ] as const) {
+    for (const sessions of [
+      { open: false, earlier: true },
+      { open: true, earlier: false },
+      { open: true, earlier: true, closedChats },
+      { open: true, earlier: true },
+    ]) {
+      const view = await mountPage({ item, amount: 'time', chats, sessions })
+      const footer = node(view, 'sessions')
+      const drawn = footer ? sizeOf(footer) : 0
+      const [shown, all] = [false, true].map((allOpen) => sessionsNodes({ allOpen }))
+      assert.ok(drawn > 0 && drawn <= shown && shown <= all, `${drawn} drawn, ${shown} and ${all} counted`)
+      counts.push(shown)
+      await done(view)
+    }
+  }
+  // The longest one: its heading alone, with its open chats, with some chats' changes hidden, and whole.
+  const [heading, open, some, whole] = counts.slice(-4)
+  assert.ok(heading < 100 && open > 1000 && some > open + 500 && whole > some + 200, counts.join())
+  assert.equal(whole, 2061)
+})
+
+test('counts for more with long titles and names, and for as much at least as they use up of a layout', async () => {
+  const names = (letter: string, length: number) => ['a', 'b', 'c'].map((end) => letter.repeat(length) + end)
+  const usual = 'Fix the login bug in the settings page, then write a test for it'
+  const ten = Array.from({ length: 10 }, (_, n) => n)
+  for (const [chats, most] of [
+    [mostChats(names('n', 59), usual), 2061],
+    // The longest names, then the longest titles, over no changes: in letters of 1 byte, and of 3.
+    ...['n', '任'].map((letter) => [mostChats(names(letter, 254), usual)] as const),
+    ...['x', '任'].map((letter) => {
+      const title = letter.repeat(512)
+      return [chatsAnswer(ten.map((n) => openChat(`open-${n}`, { title })))] as const
+    }),
+    [mostChats(names('任', 254), '任'.repeat(512))],
+  ] as const) {
+    const item = {
+      ...worker(3),
+      name: chats.kind === 'chats' ? (chats.open[0].changes[0] ?? 'long') : '',
+      busyMs: 600_000,
+    }
+    const view = await mountPage({ item, amount: 'time', chats })
+    const footer = node(view, 'sessions')
+    const [counted, uses] = [sessionsNodes({ allOpen: false }), footer ? weightOf(footer) : 0]
+    assert.ok(uses > 0 && counted >= uses, `${counted} counted, ${uses} used up`)
+    // As many nodes as ever for a title and names of a usual length.
+    if (most !== undefined) assert.equal(counted, most)
+    await done(view)
+  }
 })
 
 test('keeps the chats when a read fails, under a line that says why, and the changes without a warning', async () => {

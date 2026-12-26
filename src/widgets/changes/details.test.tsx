@@ -3,6 +3,8 @@
 
 import type { TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, test } from 'orca/testing'
+import type { ChangeMemory } from '../../entities/change'
+import type { Change, TaskGroup } from '../../shared/openspec'
 import {
   archived,
   artifacts,
@@ -15,6 +17,10 @@ import {
   done,
   goBack,
   group,
+  layoutSize,
+  layoutWeight,
+  mostChats,
+  mountPage,
   mountPanel,
   mountWith,
   nodes,
@@ -22,6 +28,7 @@ import {
   openArchived,
   openGroups,
   openPage,
+  pageRows,
   pinTimeZone,
   pressArtifact,
   pressChevron,
@@ -32,13 +39,17 @@ import {
   remount,
   showAll,
   showTab,
+  sizeOf,
   startOf,
   stripEnd,
   task,
   text,
+  treeRows,
+  weightOf,
   worker,
 } from '../../testing'
-import { artifactName, splitGroupTitle, taskLine, taskText } from './details'
+import { artifactName, groupNodes, splitGroupTitle, taskLine, taskNodes, taskText } from './details'
+import { mostInLayout, pageNodes } from './room'
 
 // Archive times are read in a known zone (see `pinTimeZone`).
 pinTimeZone()
@@ -1066,7 +1077,6 @@ test('rounds the percentage in the progress row to a whole number, but never to 
   const tasks = (checked: number) => [
     group('1. Many', ...Array.from({ length: 300 }, (_, i) => task(`1.${i + 1}`, i < checked))),
   ]
-  // One change to a panel, as two open groups of 300 tasks would pass the 5,000 nodes Orca accepts.
   for (const [checked, shown] of [
     [1, '1/300 · 1%'],
     [299, '299/300 · 99%'],
@@ -1475,6 +1485,48 @@ test("gives a task's full text and its first line, without code marks", () => {
   assert.equal(taskLine({ id: '1', done: false, text: '' }), '', 'an empty text')
 })
 
+// change-page, "Long texts in a task list"
+
+test("cuts a task's first line after 300 characters until its details show, and the details after 10,000 or 200 lines", async () => {
+  const lines = (count: number) => Array.from({ length: count }, (_, n) => `Line ${n + 1}`).join('\n')
+  const texts = ['a'.repeat(2000), 'b'.repeat(300), 'c'.repeat(20_000), lines(3000), lines(200)]
+  const view = await mountWith([
+    change('long', [group('1. Long', ...texts.map((text, i) => task(`1.${i + 1}`, false, text)))]),
+  ])
+  await openPage(view, 'long')
+  const row = (i: number) => text(view, `change-page-task-long:1:${i}`)
+  assert.deepEqual([1, 2, 3, 4].map(row), [
+    `○ 1.1 ${'a'.repeat(300)}…`,
+    `○ 1.2 ${'b'.repeat(300)}`,
+    `○ 1.3 ${'c'.repeat(300)}…`,
+    '○ 1.4 Line 1',
+  ])
+  for (let i = 1; i <= 5; i++) await view.press({ testId: `change-page-expander-long:1:${i}` })
+  assert.deepEqual([1, 2, 3].map(row), [
+    `○ 1.1 ${'a'.repeat(2000)}`,
+    `○ 1.2 ${'b'.repeat(300)}`,
+    `○ 1.3 ${'c'.repeat(10_000)}…`,
+  ])
+  assert.deepEqual([4, 5].map(row), [
+    `○ 1.4 ${lines(200).replaceAll('\n', ' ')}…`,
+    `○ 1.5 ${lines(200).replaceAll('\n', ' ')}`,
+  ])
+  await done(view)
+})
+
+test('cuts the title of a group after 300 characters, in the name of its chevron too', async () => {
+  // Orca refuses a layout with a text over 16,384 characters, and draws a placeholder for a button named with over
+  // 1,024.
+  const view = await mountWith([change('long', [group(`1. ${'x'.repeat(20_000)}`, task('1.1', false))])])
+  await openPage(view, 'long')
+  const cut = `1. ${'x'.repeat(297)}…`
+  assert.equal(text(view, 'change-page-group-long:1'), `${cut} 1`)
+  assert.equal(view.find({ testId: 'change-page-chevron-long:1' })?.label, `Collapse ${cut}`)
+  await pressChevron(view, 'long', 1)
+  assert.deepEqual(openGroups(view, 'long'), [], 'it closes')
+  await done(view)
+})
+
 test('splits a group title into its number and the rest', () => {
   assert.deepEqual(splitGroupTitle('1. Worker entry'), { number: '1.', name: 'Worker entry' })
   assert.deepEqual(splitGroupTitle('2.3 Parse tasks'), { number: '2.3', name: 'Parse tasks' })
@@ -1626,4 +1678,373 @@ test("shows the sample changes' pages as the spec's cases", async () => {
     'specs skipped'
   )
   await done(view)
+})
+
+// change-page, "Tasks that don't fit", "Which tasks show first", "A task list of any length" and "Groups that don't
+// fit"
+
+/** One group of `count` tasks, or `groups` groups of ten each, the first `checked` tasks of all checked. */
+const tasksIn = ({ groups = 1, count = 10, checked = 0 }: { groups?: number; count?: number; checked?: number }) =>
+  Array.from({ length: groups }, (_, g) =>
+    group(
+      `${g + 1}. Group`,
+      ...Array.from({ length: count }, (_, i) => task(`${g + 1}.${i + 1}`, g * count + i < checked))
+    )
+  )
+
+/**
+ * What stands under each open group of the change "long" on its page, as [the group's number, how many of its tasks,
+ * the line that counts the others]. Fails unless the tasks are its first ones, in order, and that line comes last.
+ */
+function underGroups(view: TestPanel): [number, number, string?][] {
+  return openGroups(view, 'long').map((n) => {
+    const keys = treeRows(view, `change-page-children-long:${n}`).map(({ key }) => key ?? '')
+    const shown = keys.filter((key) => key.startsWith('change-page-task-')).length
+    const left = `change-page-tasks-left-long:${n}`
+    const tasks = Array.from({ length: shown }, (_, i) => `change-page-task-long:${n}:${i + 1}`)
+    const line = keys.includes(left)
+    assert.deepEqual(keys, [...tasks, ...(line ? [left] : []), `change-page-end-long:${n}`])
+    return line ? [n, shown, text(view, left)] : [n, shown]
+  })
+}
+
+/** What the line about `count` tasks left out says, while other groups are open, or `alone`. */
+const leftLine = (count: number, alone = false) =>
+  `${count === 1 ? "1 task isn't" : `${count} tasks aren't`} shown.${alone ? '' : ' Collapse other groups to make room.'}`
+
+test('shows as many tasks as fit with every group open, and counts the others under their groups', async () => {
+  // "Every group opened"
+  const view = await mountPage({ item: change('long', tasksIn({ groups: 50 })) })
+  assert.deepEqual(underGroups(view), [[1, 10]])
+  await view.press({ testId: 'change-page-groups-long' })
+  const under = underGroups(view)
+  // The first groups are whole, one shows a part, and those after it none.
+  const cut = under.findIndex(([, shown]) => shown < 10)
+  assert.ok(cut > 20, `${cut} whole`)
+  assert.deepEqual(
+    under,
+    Array.from({ length: 50 }, (_, i) => {
+      const shown = i < cut ? 10 : i === cut ? under[cut][1] : 0
+      return shown === 10 ? [i + 1, 10] : [i + 1, shown, leftLine(10 - shown)]
+    })
+  )
+  assert.equal(under.at(-1)?.[2], "10 tasks aren't shown. Collapse other groups to make room.")
+  assert.ok(layoutSize(view) > 4800, `${layoutSize(view)} of 5,000`)
+  // "Making room"
+  await view.press({ testId: 'change-page-groups-long' })
+  await pressChevron(view, 'long', 50)
+  assert.deepEqual(underGroups(view), [[50, 10]])
+  await done(view)
+})
+
+test('counts the tasks of one group that is too long by itself, from where their text starts', async () => {
+  // "One group too long by itself"
+  const view = await mountPage({ item: change('long', tasksIn({ count: 1000 })) })
+  const [[, shown, line]] = underGroups(view)
+  assert.ok(shown > 400 && shown < 450, `${shown} shown`)
+  assert.equal(line, `${1000 - shown} tasks aren't shown.`)
+  // Muted, in the rows' size, under the tasks' numbers.
+  const key = 'change-page-tasks-left-long:1'
+  assert.equal(startOf(view, key), startOf(view, 'change-page-task-long:1:1') + 16)
+  const [words] = view.findAll({ type: 'Text' }).filter(({ path }) => path.includes(`/${key}/`))
+  assert.deepEqual([words.props.size, words.props.muted], ['xs', true])
+  await done(view)
+  // "One task left out": a checked task takes some room off the others, so one of the two lists just doesn't fit.
+  const lines: (string | undefined)[] = []
+  for (const checked of [0, 1]) {
+    const all = await mountPage({ item: change('long', tasksIn({ count: 1000, checked })) })
+    const [[, most]] = underGroups(all)
+    await done(all)
+    const more = await mountPage({ item: change('long', tasksIn({ count: most + 1, checked })) })
+    lines.push(underGroups(more)[0][2])
+    await done(more)
+  }
+  assert.ok(lines.includes("1 task isn't shown."), lines.join())
+})
+
+test('shows more of a long group once the sessions under it are collapsed', async () => {
+  // "Sessions collapsed"
+  const item = change('long', tasksIn({ count: 400 }))
+  const view = await mountPage({ item, chats: mostChats(['long', 'second', 'third']) })
+  const [[, shown, line]] = underGroups(view)
+  assert.ok(shown > 200 && shown < 300, `${shown} shown`)
+  assert.equal(line, `${400 - shown} tasks aren't shown.`)
+  // The earlier ones first, then the whole footer, and all of it again.
+  await view.press({ testId: 'sessions-earlier-toggle' })
+  const [[, more]] = underGroups(view)
+  assert.ok(more > shown + 50 && more < 400, `${more} shown`)
+  await view.press({ testId: 'sessions-toggle' })
+  assert.deepEqual(underGroups(view), [[1, 400]])
+  await view.press({ testId: 'sessions-toggle' })
+  await view.press({ testId: 'sessions-earlier-toggle' })
+  assert.deepEqual(underGroups(view), [[1, shown, line]])
+  assert.deepEqual(view.errors, [])
+  await done(view)
+})
+
+test('leaves tasks out once the rows show times, and shows them again without', async () => {
+  // "More at a row's end"
+  const item = change('long', tasksIn({ groups: 2, count: 200 }))
+  const timed = item.taskGroups.map((of) => ({ ...of, tasks: of.tasks.map((it) => ({ ...it, busyMs: 60_000 })) }))
+  const view = await mountPage({
+    item: { ...item, taskGroups: timed, busyMs: 24_000_000 },
+    left: { groups: { '2. Group\n0': true } },
+  })
+  const whole = [
+    [1, 200],
+    [2, 200],
+  ]
+  assert.deepEqual(underGroups(view), whole)
+  await view.press({ testId: 'change-page-spent-info' })
+  assert.equal(text(view, 'change-page-task-time-long:1:200'), '1m')
+  const [first, [, shown, line]] = underGroups(view)
+  assert.deepEqual(first, [1, 200])
+  assert.ok(shown > 50 && shown < 150, `${shown} shown`)
+  assert.equal(line, leftLine(200 - shown))
+  // No cost to show, then nothing.
+  for (const label of ['Show costs', 'Hide costs']) {
+    assert.equal(view.find({ testId: 'change-page-spent-info' })?.label, label)
+    await view.press({ testId: 'change-page-spent-info' })
+  }
+  assert.deepEqual(underGroups(view), whole)
+  await done(view)
+})
+
+test('shows the tasks of the group with the first unchecked task before the others', async () => {
+  // "Work in a late group"
+  const view = await mountPage({ item: change('long', tasksIn({ groups: 50, checked: 485 })) })
+  assert.deepEqual(underGroups(view), [[49, 10]])
+  await view.press({ testId: 'change-page-groups-long' })
+  let under = underGroups(view)
+  assert.deepEqual(
+    [1, 48, 49, 50].map((n) => under[n - 1]),
+    [
+      [1, 10],
+      [48, 0, leftLine(10)],
+      [49, 10],
+      [50, 0, leftLine(10)],
+    ]
+  )
+  await done(view)
+  // "Every task checked"
+  const checked = await mountPage({ item: change('long', tasksIn({ groups: 50, checked: 500 })) })
+  assert.deepEqual(underGroups(checked), [])
+  await checked.press({ testId: 'change-page-groups-long' })
+  under = underGroups(checked)
+  assert.deepEqual(
+    [1, 49, 50].map((n) => under[n - 1]),
+    [
+      [1, 10],
+      [49, 0, leftLine(10)],
+      [50, 0, leftLine(10)],
+    ]
+  )
+  await done(checked)
+})
+
+test('shows a long list again after the panel was hidden with every group open, and goes on updating', async () => {
+  // "Shown again"
+  const long = (checked: number) => change('long', tasksIn({ groups: 50, checked }))
+  let view = await mountWith([long(0)])
+  await openPage(view, 'long')
+  await view.press({ testId: 'change-page-groups-long' })
+  view = await remount(view)
+  assert.equal(text(view, 'change-page-title'), 'long Active')
+  assert.equal(openGroups(view, 'long').length, 50)
+  assert.equal(text(view, 'change-page-task-long:1:1'), '○ 1.1 Task 1.1')
+  await reload(view, [long(1)])
+  assert.equal(text(view, 'change-page-task-long:1:1'), '● 1.1 Task 1.1')
+  await done(view)
+})
+
+/** The numbers of the groups of the change "long" whose rows its page draws, in the order it draws them. */
+const drawnGroups = (view: TestPanel) =>
+  nodes(view)
+    .flatMap(({ key }) => /^change-page-group-long:(\d+)$/.exec(key ?? '')?.[1] ?? [])
+    .map(Number)
+
+/** The numbers from 1 to `count`. */
+const upTo = (count: number) => Array.from({ length: count }, (_, i) => i + 1)
+
+/** `count` groups of two tasks, the first of them checked in each. */
+const startedGroups = (count: number) =>
+  upTo(count).map((n) => group(`${n}. Group`, task(`${n}.1`, true), task(`${n}.2`, false)))
+
+test('shows the first of so many groups that their rows do not fit, then that at work, and counts the others', async () => {
+  // "More groups than fit"
+  const item = (checked: number) => change('long', tasksIn({ groups: 1000, count: 3, checked }))
+  const view = await mountWith([item(899 * 3)])
+  await openPage(view, 'long')
+  const shown = drawnGroups(view)
+  assert.ok(shown.length > 200, `${shown.length} shown`)
+  assert.deepEqual(shown, [...upTo(shown.length - 1), 900])
+  assert.deepEqual(underGroups(view), [[900, 3]])
+  const line = 'change-page-groups-left-long'
+  assert.equal(text(view, line), `${1000 - shown.length} groups aren't shown. Collapse other groups to make room.`)
+  assert.equal(startOf(view, line), 24, 'where a title starts')
+  assert.equal(pageRows(view).at(-1)?.key, line)
+  await reload(view, [item(899 * 3 + 1)])
+  assert.equal(text(view, 'change-page-count-long:900'), '1/3')
+  // Collapsed, it leaves room for more, and there are no others to collapse.
+  await pressChevron(view, 'long', 900)
+  const more = drawnGroups(view)
+  assert.deepEqual(more, [...upTo(more.length - 1), 900])
+  assert.ok(more.length > shown.length)
+  assert.equal(text(view, line), `${1000 - more.length} groups aren't shown.`)
+  await done(view)
+})
+
+test('leaves out the last groups once their rows no longer fit all open, and shows them again collapsed', async () => {
+  // "Opening more groups than fit"
+  const view = await mountPage({ item: change('long', startedGroups(200)) })
+  const line = 'change-page-groups-left-long'
+  assert.deepEqual([drawnGroups(view), underGroups(view)], [upTo(200), [[1, 2]]])
+  assert.equal(view.find({ testId: line }), null)
+  await view.press({ testId: 'change-page-groups-long' })
+  const shown = drawnGroups(view)
+  assert.ok(shown.length > 150 && shown.length < 200, `${shown.length} shown`)
+  assert.deepEqual(shown, upTo(shown.length))
+  assert.equal(openGroups(view, 'long').length, shown.length)
+  assert.equal(text(view, line), `${200 - shown.length} groups aren't shown. Collapse other groups to make room.`)
+  await view.press({ testId: 'change-page-groups-long' })
+  assert.deepEqual([drawnGroups(view), underGroups(view)], [upTo(200), []])
+  assert.equal(view.find({ testId: line }), null)
+  await done(view)
+})
+
+test('shows every group and the tasks at work over the longest Sessions footer', async () => {
+  const groups = [...startedGroups(99).map((of) => ({ ...of, tasks: of.tasks.slice(0, 1) })), ...tasksIn({ count: 5 })]
+  const view = await mountPage({ item: change('long', groups), chats: mostChats(['long', 'second', 'third']) })
+  assert.deepEqual([drawnGroups(view), underGroups(view)], [upTo(100), [[100, 5]]])
+  await done(view)
+})
+
+test("shows a task only where its details fit too, so a press on its button takes away only others' rows", async () => {
+  const text = Array.from({ length: 40 }, (_, n) => `Line ${n + 1} of a task that says a lot`).join('\n')
+  const tasks = Array.from({ length: 1000 }, (_, i) => task(`1.${i + 1}`, false, text))
+  const view = await mountPage({ item: change('long', [group('1. Long', ...tasks)]) })
+  const [[, shown]] = underGroups(view)
+  const isOpen = (n: number) => view.find({ testId: `change-page-expander-long:1:${n}` })?.label?.startsWith('Hide')
+  const press = (n: number) => view.press({ testId: `change-page-expander-long:1:${n}` })
+  await press(shown)
+  assert.deepEqual([underGroups(view)[0][1], isOpen(shown)], [shown, true], 'the last one keeps its place')
+  // The first one's push the last ones out, which come back with it.
+  await press(1)
+  assert.equal(isOpen(1), true)
+  assert.ok(underGroups(view)[0][1] < shown, `${underGroups(view)[0][1]} of ${shown}`)
+  await press(1)
+  assert.deepEqual([underGroups(view)[0][1], isOpen(shown)], [shown, true])
+  await press(shown)
+  assert.deepEqual([underGroups(view)[0][1], isOpen(shown)], [shown, false])
+  await done(view)
+})
+
+// What the rows count for as the view works out how many fit (see src/widgets/changes/room.ts), held to what they draw.
+
+/**
+ * The change `name` with a busy time on each of its tasks, and what opens all its groups and, for `details`, its tasks'
+ * details.
+ */
+function allOpen(name: string, groups: TaskGroup[], details: boolean): { item: Change; left: ChangeMemory } {
+  const timed = groups.map((of) => ({ ...of, tasks: of.tasks.map((it) => ({ ...it, busyMs: 60_000 })) }))
+  const tasks = groups.flatMap((of, g) => of.tasks.map((_, i) => `${g + 1}:${i + 1}`))
+  return {
+    item: { ...change(name, timed), busyMs: 60_000_000 },
+    left: { groups: Object.fromEntries(groups.map(({ title }) => [`${title}\n0`, true])), tasks: details ? tasks : [] },
+  }
+}
+
+test('counts what the row of a group and of a task uses up of a layout, whatever their texts and the name of the change', async () => {
+  const usual = ['One line', 'x'.repeat(300)]
+  // Many lines, more than a row shows, and texts in a script that takes 3 bytes for each letter.
+  const long = ['A line\n'.repeat(400), 'x'.repeat(2500), 'x'.repeat(20_000), '任'.repeat(300), '任'.repeat(20_000)]
+  for (const name of ['long', 'n'.repeat(255)]) {
+    for (const words of [...usual, ...long]) {
+      const title = words.split('\n')[0]
+      const groups = [
+        group('1. Work', task('1.1', false, words)),
+        group('2. Started', task('2.1', true, words)),
+        group(`3. ${title}`, task('3.1', false, words)),
+      ]
+      for (const timed of [false, true]) {
+        for (const open of [false, true]) {
+          const { item, left } = allOpen(name, groups, open)
+          const view = await mountPage({ item, left, amount: timed ? 'time' : 'none' })
+          /**
+           * Fails unless `count` is what the row keyed `key` uses up at least, and little more for a text that fits it.
+           */
+          const holds = (key: string, count: number, fits: boolean) => {
+            const row = nodes(view).find((node) => node.key === key)
+            const [drawn, uses] = row ? [sizeOf(row), weightOf(row)] : [0, 0]
+            const most = fits && name === 'long' ? drawn + 2 : Number.POSITIVE_INFINITY
+            assert.ok(drawn > 0 && count >= uses && count <= most, `${key}: ${count} for ${drawn} that use ${uses}`)
+          }
+          for (const [g, of] of groups.entries()) {
+            const fits = g < 2 || words === 'One line'
+            holds(`change-page-group-${name}:${g + 1}`, groupNodes(of, { key: name, timed }), fits)
+            const { nodes: count, most } = taskNodes(of.tasks[0], { key: name, open, timed })
+            holds(`change-page-task-${name}:${g + 1}:1`, count, usual.includes(words))
+            const other = taskNodes(of.tasks[0], { key: name, open: !open, timed })
+            assert.equal(most, Math.max(count, other.nodes), 'after a press on its button')
+          }
+          await done(view)
+        }
+      }
+    }
+  }
+})
+
+test('draws no more than `pageNodes` around the rows of a page, with all that it can show', async () => {
+  const more = { goal: 'Read the changes in a worker', created: '2026-12-01', busyMs: 73 * 60_000, cost: 12.3 }
+  const groups = [group('1. Work', task('1.1', true), task('1.2', false))]
+  const bare = change('bare', groups, [])
+  const view = await mountWith(
+    [
+      { ...change('long', groups), ...more },
+      // Without artifacts, the groups' button is in its title's line.
+      { ...bare, ...more },
+    ],
+    [{ ...archived('2026-12-20-long', groups), ...more, archivedAt: new Date().toISOString() }]
+  )
+  const around = () => {
+    const sessions = nodes(view).find(({ key }) => key === 'sessions')
+    const content = nodes(view).find(({ key }) => key === 'change-page-content')
+    const rows = boxes(boxes(content?.children)[0]?.children)
+    return [...rows, ...(sessions ? [sessions] : [])].reduce((sum, node) => sum - sizeOf(node), layoutSize(view))
+  }
+  const sizes: number[] = []
+  await onPages(view, ['long', 'bare'], () => sizes.push(around()))
+  await openArchived(view, '2026-12-20-long')
+  sizes.push(around())
+  assert.ok(Math.max(...sizes) <= pageNodes && Math.min(...sizes) > pageNodes / 2, sizes.join())
+  await done(view)
+})
+
+test('keeps 1,000 tasks of 2,000 characters within what Orca takes, over no sessions and the most there can be', async () => {
+  // In a script that takes 3 bytes for each letter too, where the size of Orca's message is what limits them.
+  for (const [letter, name] of [
+    ['x', 'long'],
+    ['任', 'long'],
+    ['任', 'n'.repeat(255)],
+  ]) {
+    const words = letter.repeat(2000)
+    for (const [count, each] of [
+      [1, 1000],
+      [200, 5],
+    ] as const) {
+      const groups = Array.from({ length: count }, (_, g) =>
+        group(`${g + 1}. ${words}`, ...Array.from({ length: each }, (_, i) => task(`${g + 1}.${i + 1}`, true, words)))
+      )
+      for (const details of [false, true]) {
+        const { item, left } = allOpen(name, groups, details)
+        for (const chats of [undefined, mostChats([name, 'second', 'third'], letter.repeat(512))]) {
+          const view = await mountPage({ item, left, amount: details ? 'time' : 'none', ...(chats ? { chats } : {}) })
+          const of = `${count} groups of "${letter}", details ${details}, ${chats ? 'with' : 'without'} sessions`
+          assert.deepEqual(view.errors, [], of)
+          assert.ok(layoutWeight(view) <= mostInLayout, `${of}: ${layoutSize(view)} that use ${layoutWeight(view)}`)
+          await done(view)
+        }
+      }
+    }
+  }
 })

@@ -195,12 +195,16 @@ export const agentEvent = (
   sessionId,
 })
 
-/** The most chats the Sessions footer lists, each on `changes`, three at most, with lines that count what was left out. */
-export function mostChats(changes: string[]): ChatsAnswer {
+/**
+ * The most chats the Sessions footer lists, each on `changes`, three at most, with lines that count what was left out.
+ * With a `title`, each chat has that one.
+ */
+export function mostChats(changes: string[], title?: string): ChatsAnswer {
   const ten = Array.from({ length: 10 }, (_, n) => n)
+  const more = { moreChanges: 1, ...(title === undefined ? {} : { title }) }
   return chatsAnswer(
-    ten.map((n) => openChat(`open-${n}`, { changes, moreChanges: 1, status: 'needs-you' })),
-    ten.map((n) => ({ ...earlierChat(`earlier-${n}`, n + 1, ...changes), moreChanges: 1 })),
+    ten.map((n) => openChat(`open-${n}`, { changes, status: 'needs-you', ...more })),
+    ten.map((n) => ({ ...earlierChat(`earlier-${n}`, n + 1, ...changes), ...more })),
     { openCount: 11, earlierCount: 11 }
   )
 }

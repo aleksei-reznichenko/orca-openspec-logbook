@@ -47,9 +47,11 @@ export {
   guideKeys,
   landed,
   layoutSize,
+  layoutWeight,
   listed,
   look,
   mountCounting,
+  mountPage,
   mountPanel,
   mountWith,
   nextRead,
@@ -89,5 +91,6 @@ export {
   tabsOn,
   text,
   treeRows,
+  weightOf,
 } from './panel'
 export { withWorktree } from './worktree'

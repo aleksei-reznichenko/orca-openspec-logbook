@@ -8,7 +8,19 @@ import { defineCheck } from 'orca/testing'
 import { sampleDesigns } from './entities/change'
 import type { ChatsAnswer, DocumentId, HookState, PluginOrigin, VersionsAnswer } from './shared/openspec'
 import { parseDesign } from './shared/openspec'
-import { archived, chatsAnswer, earlierChat, group, hookAt, openChat, task, versions, worker } from './testing/fixtures'
+import {
+  archived,
+  change,
+  chatsAnswer,
+  earlierChat,
+  focus,
+  group,
+  hookAt,
+  openChat,
+  task,
+  versions,
+  worker,
+} from './testing/fixtures'
 
 /**
  * The About page over a worker that found `answer`, with version 0.5.0 of the plugin running. A check can't press
@@ -97,6 +109,43 @@ const expandedRows = ({ page = false }: { page?: boolean } = {}): CheckScenario 
       'openspec.versions': versions('0.5.0'),
       'openspec.changes': { kind: 'changes', changes },
       'openspec.chats': chatsAnswer([]),
+    },
+  }
+}
+
+/**
+ * The page of a change with more tasks than Orca draws, every group open, and two sessions. The group at work, the
+ * second, has 500 of them and takes all the room, so the 49 others show the line that counts their ten, the first of
+ * them at the top of the page, where a shot shows it.
+ */
+const longPage = (): CheckScenario => {
+  const name = 'rewrite-the-importer'
+  const tasksOf = (g: number) =>
+    Array.from({ length: g === 2 ? 500 : 10 }, (_, i) =>
+      task(
+        `${g}.${i + 1}`,
+        g === 1 || (g === 2 && i < 3),
+        `Move part ${i + 1} over, with its tests, and remove the old one`
+      )
+    )
+  const groups = Array.from({ length: 50 }, (_, i) => group(`${i + 1}. Step ${i + 1} of the plan`, ...tasksOf(i + 1)))
+  const opened = Object.fromEntries(groups.map(({ title }) => [`${title}\n0`, true]))
+  const scope = { changes: { [name]: { groups: opened } }, page: name }
+  const chats = (['working', 'idle'] as const).map((status) => openChat(status, { status, changes: [name] }))
+  return {
+    persisted: {
+      plugin: {
+        dataSource: 'worktree',
+        sessions: { open: true, earlier: false },
+        memory: { scopes: { 'worktree:workspace-main': scope }, recent: ['worktree:workspace-main'] },
+      },
+    },
+    events: [{ event: 'workspace.changed', payload: focus('workspace-main') }],
+    requests: {
+      'openspec.mode': { dev: true, version: '0.5.0' },
+      'openspec.versions': versions('0.5.0'),
+      'openspec.changes': { kind: 'changes', changes: [change(name, groups)] },
+      'openspec.chats': chatsAnswer(chats),
     },
   }
 }
@@ -205,6 +254,7 @@ export default defineCheck({
   'changes, expanded': expandedRows(),
   'changes, tasks hidden': hiddenTasks(),
   'change page, goal': expandedRows({ page: true }),
+  'change page, more tasks than fit': longPage(),
   'proposal on a page': sampleDocument('add-data-worker', 'proposal'),
   'proposal with a table': sampleDocument('archive/2026-12-08-note-panel-limits', 'proposal'),
   'proposal not read yet': unreadDocument('proposal'),

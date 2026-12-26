@@ -25,9 +25,7 @@ import {
 import { designShape } from './design-view'
 import { partNodes } from './document-view'
 import { proposalShape } from './proposal-view'
-
-/** The nodes that a layout may have at most in Orca, which refuses a larger one and keeps the last. */
-const mostInLayout = 5000
+import { mostInLayout } from './room'
 
 /** What `text` counts as, as `document` of a change. */
 const counted = (document: DocumentId, text: string) =>
