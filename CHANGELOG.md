@@ -1,5 +1,15 @@
 # openspec-logbook
 
+## 0.15.0
+
+### Minor Changes
+
+- a2b38a9: The panel shows the note of the workspace you have focused, under its name above the tabs: the first paragraph of the Notes field in the workspace's details in Orca, as you wrote it. Orca gives plugins that field in no other way, so the plugin runs `orca worktree show` for it every few seconds while the tabs show. It changes nothing and asks for no new access.
+
+### Patch Changes
+
+- 834b3f4: On a change's page, the goal under its name shows in full color, so it stands out from the muted facts after it. What is under a title has a little space above it now, and in the lists a change's goal comes right under its name.
+
 ## 0.14.1
 
 ### Patch Changes
