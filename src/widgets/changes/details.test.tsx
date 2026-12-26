@@ -324,19 +324,19 @@ test("shows the view of the entry pressed in a change's strip, and of the artifa
   // "A narrow row": Proposal, the longest name, is shortened first.
   assert.deepEqual(entryWidths(view, 'change-page-artifact-row-first'), [shortens, keepsWidth(3), keepsWidth(3)])
 
-  // "Choosing Design": its muted line, and Design current in the row while Artifacts is in the strip.
+  // "Choosing Design": its view (see design-view.test.tsx), and Design current in the row while Artifacts is in the strip.
   await pressArtifact(view, 'first', 'design')
+  assert.equal(text(view, 'change-page-view-first'), 'No design yet.')
+  assert.deepEqual(currentEntries(view, 'first'), ['Artifacts', 'Design'])
+
+  // Specs: its muted line.
+  await pressArtifact(view, 'first', 'specs')
   const placeholder = view.findAll({ type: 'Text' }).find((item) => item.path.includes('/change-page-view-first/'))
   assert.deepEqual(
     [placeholder?.text, placeholder?.props.size, placeholder?.props.muted],
-    ['Design will show here.', 'xs', true]
+    ['Specs will show here.', 'xs', true]
   )
-  assert.deepEqual(currentEntries(view, 'first'), ['Artifacts', 'Design'])
   const placeholderStart = startOf(view, 'change-page-view-first')
-
-  // Specs: its own line.
-  await pressArtifact(view, 'first', 'specs')
-  assert.equal(text(view, 'change-page-view-first'), 'Specs will show here.')
 
   // "One change's view": the other change still shows its groups, and no row.
   await goBack(view)
@@ -435,7 +435,7 @@ test("shows a change's chosen view again when its page opens again and when the 
   await pressArtifact(view, 'add-data-worker', 'design')
   view = await remount(view)
   assert.deepEqual(currentEntries(view, 'add-data-worker'), ['Artifacts', 'Design'])
-  assert.equal(text(view, 'change-page-view-add-data-worker'), 'Design will show here.')
+  assert.equal(view.find({ testId: 'change-page-design-section-chevron-add-data-worker:1' })?.label, 'Collapse Context')
   // The artifact stays through Tasks and another panel run.
   await pressEntry(view, 'add-data-worker', 'tasks')
   view = await remount(view)
@@ -454,7 +454,7 @@ test('shows a view saved before the Artifacts entry as Artifacts with that artif
   )
   await openPage(view, 'add-data-worker')
   assert.deepEqual(currentEntries(view, 'add-data-worker'), ['Artifacts', 'Design'])
-  assert.equal(text(view, 'change-page-view-add-data-worker'), 'Design will show here.')
+  assert.equal(view.find({ testId: 'change-page-design-section-chevron-add-data-worker:1' })?.label, 'Collapse Context')
   await goBack(view)
   await openPage(view, 'logged')
   assert.deepEqual(currentEntries(view, 'logged'), ['Spent'])

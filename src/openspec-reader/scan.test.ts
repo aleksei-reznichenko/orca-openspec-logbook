@@ -4,13 +4,13 @@ import { assert, test } from 'orca/testing'
 import type { Change } from '../shared/openspec'
 import {
   artifactStates,
-  findProposal,
+  findDocument,
   parseTasks,
   readArchive,
   readChanges,
+  readDocument,
   readerMemory,
   readMetadata,
-  readProposal,
   readTiming,
 } from './scan'
 
@@ -1389,68 +1389,79 @@ test('counts the archived changes toward an answer the same from its memory', as
   )
 })
 
-// One change's proposal (panel-data, "Reading one change's proposal").
+// One of a change's documents (panel-data, "Reading one change's proposal" and "Reading one change's design").
 
-test("reads an active or an archived change's proposal by its key, and finds its file", async () => {
-  await withChanges(
-    {
-      'add-scan/proposal.md': ['# Proposal\n\n## Why\n', 1],
-      'archive/2026-12-20-done/proposal.md': ['', 1],
-      'no-proposal/tasks.md': ['- [ ] 1.1 Scan\n', 1],
-    },
-    async (changesDir) => {
-      assert.deepEqual(readProposal(changesDir, 'add-scan'), { kind: 'proposal', text: '# Proposal\n\n## Why\n' })
-      assert.equal(findProposal(changesDir, 'add-scan'), `${changesDir}/add-scan/proposal.md`)
-      // "An archived change", with a file that is still empty.
-      assert.deepEqual(readProposal(changesDir, 'archive/2026-12-20-done'), { kind: 'proposal', text: '' })
-      assert.equal(
-        findProposal(changesDir, 'archive/2026-12-20-done'),
-        `${changesDir}/archive/2026-12-20-done/proposal.md`
-      )
-      for (const key of ['no-proposal', 'missing', '2026-12-20-done', 'archive/add-scan']) {
-        assert.deepEqual(readProposal(changesDir, key), { kind: 'no-proposal' }, key)
-        assert.equal(findProposal(changesDir, key), undefined, key)
+/** The two documents, each with the other's file, which a read of it must not take. */
+const documents = [
+  ['proposal', 'proposal.md', 'design.md'],
+  ['design', 'design.md', 'proposal.md'],
+] as const
+
+test("reads an active or an archived change's document by its key, and finds its file", async () => {
+  for (const [document, file, other] of documents)
+    await withChanges(
+      {
+        [`add-scan/${file}`]: ['# Title\n\n## Why\n', 1],
+        [`add-scan/${other}`]: ['# Other', 1],
+        [`archive/2026-12-20-done/${file}`]: ['', 1],
+        [`no-document/${other}`]: ['# Other', 1],
+      },
+      async (changesDir) => {
+        assert.deepEqual(readDocument(changesDir, 'add-scan', document), {
+          kind: 'document',
+          text: '# Title\n\n## Why\n',
+        })
+        assert.equal(findDocument(changesDir, 'add-scan', document), `${changesDir}/add-scan/${file}`)
+        // "An archived change", with a file that is still empty.
+        const done = 'archive/2026-12-20-done'
+        assert.deepEqual(readDocument(changesDir, done, document), { kind: 'document', text: '' })
+        assert.equal(findDocument(changesDir, done, document), `${changesDir}/${done}/${file}`)
+        for (const key of ['no-document', 'missing', '2026-12-20-done', 'archive/add-scan']) {
+          assert.deepEqual(readDocument(changesDir, key, document), { kind: 'no-document' }, key)
+          assert.equal(findDocument(changesDir, key, document), undefined, key)
+        }
       }
-    }
-  )
+    )
 })
 
-test('reads and finds no proposal outside the changes, nor through a link', async () => {
-  await withChanges({ 'real/tasks.md': ['', 1], 'folder/proposal.md/a.md': ['', 1] }, async (changesDir) => {
-    // Proposals a key could reach if it were joined into a path, or a link followed.
-    const outside = `${changesDir}/../specs`
-    await mkdir(outside, { recursive: true })
-    await mkdir(`${changesDir}/archive`, { recursive: true })
-    for (const dir of [outside, changesDir, `${changesDir}/archive`]) await writeFile(`${dir}/proposal.md`, '# Secret')
-    await symlink(outside, `${changesDir}/linked`)
-    await symlink(`${outside}/proposal.md`, `${changesDir}/real/proposal.md`)
-    const keys = [
-      '../specs',
-      'archive/../../specs',
-      '.',
-      'archive',
-      'archive/',
-      'real/..',
-      '',
-      'linked',
-      'real',
-      'folder',
-    ]
-    for (const key of keys) {
-      assert.deepEqual(readProposal(changesDir, key), { kind: 'no-proposal' }, key)
-      assert.equal(findProposal(changesDir, key), undefined, key)
-    }
-  })
+test('reads and finds no document outside the changes, nor through a link', async () => {
+  for (const [document, file] of documents)
+    await withChanges({ 'real/tasks.md': ['', 1], [`folder/${file}/a.md`]: ['', 1] }, async (changesDir) => {
+      // Documents a key could reach if it were joined into a path, or a link followed.
+      const outside = `${changesDir}/../specs`
+      await mkdir(outside, { recursive: true })
+      await mkdir(`${changesDir}/archive`, { recursive: true })
+      for (const dir of [outside, changesDir, `${changesDir}/archive`]) await writeFile(`${dir}/${file}`, '# Secret')
+      await symlink(outside, `${changesDir}/linked`)
+      await symlink(`${outside}/${file}`, `${changesDir}/real/${file}`)
+      const keys = [
+        '../specs',
+        'archive/../../specs',
+        '.',
+        'archive',
+        'archive/',
+        'real/..',
+        '',
+        'linked',
+        'real',
+        'folder',
+      ]
+      for (const key of keys) {
+        assert.deepEqual(readDocument(changesDir, key, document), { kind: 'no-document' }, key)
+        assert.equal(findDocument(changesDir, key, document), undefined, key)
+      }
+    })
 })
 
-// panel-data, "Length of a proposal"
+// panel-data, "Length of a proposal" and "Length of a design"
 
-test('reads a proposal of up to 65,536 characters, and finds the file of a longer one', async () => {
+test('reads a document of up to 65,536 characters, and finds the file of a longer one', async () => {
   // Characters, not bytes: each of these takes two.
   const text = 'é'.repeat(65_536)
-  await withChanges({ 'long/proposal.md': [text, 1], 'longer/proposal.md': [`${text}.`, 1] }, async (changesDir) => {
-    assert.deepEqual(readProposal(changesDir, 'long'), { kind: 'proposal', text })
-    assert.deepEqual(readProposal(changesDir, 'longer'), { kind: 'too-long' })
-    assert.equal(findProposal(changesDir, 'longer'), `${changesDir}/longer/proposal.md`)
-  })
+  for (const [document, file] of documents)
+    await withChanges({ [`long/${file}`]: [text, 1], [`longer/${file}`]: [`${text}.`, 1] }, async (changesDir) => {
+      assert.deepEqual(readDocument(changesDir, 'long', document), { kind: 'document', text })
+      assert.deepEqual(readDocument(changesDir, 'longer', document), { kind: 'too-long' })
+      assert.equal(findDocument(changesDir, 'longer', document), `${changesDir}/longer/${file}`)
+    })
 })

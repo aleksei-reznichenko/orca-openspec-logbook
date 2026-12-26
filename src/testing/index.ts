@@ -1,4 +1,6 @@
 export { deferred, drawn, withHeartbeats } from './async'
+export type { Beat, DocumentsWorktree, Found } from './documents'
+export { hideDocuments, isMuted, mountDocuments, showDocument, withDocuments, words } from './documents'
 export {
   agentEvent,
   archived,
@@ -11,6 +13,7 @@ export {
   hookAt,
   localDaysAgo,
   localTime,
+  mostChats,
   openChat,
   pinTimeZone,
   sixArchived,
@@ -20,6 +23,7 @@ export {
 } from './fixtures'
 export type { Run } from './machine'
 export { ended, installed, onMachine, orcaList } from './machine'
+export { allText, ownFiles, shortBlock, wordsOf } from './markdown'
 export {
   aboutRequests,
   around,
@@ -34,6 +38,7 @@ export {
   describeLine,
   detailKeys,
   detailsShown,
+  documentRequests,
   done,
   emptyState,
   footerRows,
@@ -41,6 +46,7 @@ export {
   guide,
   guideKeys,
   landed,
+  layoutSize,
   listed,
   look,
   mountCounting,
@@ -66,7 +72,6 @@ export {
   pressEmptySwitch,
   pressEntry,
   progress,
-  proposalRequests,
   readDashboard,
   reload,
   remount,
@@ -77,6 +82,7 @@ export {
   showAll,
   showDetails,
   showTab,
+  sizeOf,
   startOf,
   stripEnd,
   tabs,

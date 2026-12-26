@@ -18,6 +18,7 @@ import {
   countLine,
   deferred,
   detailsShown,
+  documentRequests,
   done,
   drawn,
   earlierChat,
@@ -27,9 +28,11 @@ import {
   group,
   guide,
   guideKeys,
+  layoutSize,
   listed,
   localTime,
   look,
+  mostChats,
   mountCounting,
   mountPanel,
   mountWith,
@@ -43,7 +46,6 @@ import {
   pressChevron,
   pressDetails,
   pressEntry,
-  proposalRequests,
   reload,
   remount,
   rootKeys,
@@ -52,6 +54,7 @@ import {
   showDetails,
   showTab,
   sixArchived,
+  sizeOf,
   startOf,
   stripEnd,
   tabs,
@@ -507,7 +510,7 @@ test('asks for no time and no proposal while changes left on those views are exp
           changes: [{ ...change('on-spent', work), busyMs: 60_000 }, change('on-proposal', work)],
         },
         'openspec.timing': { kind: 'no-log' },
-        'openspec.proposal': { kind: 'no-proposal' },
+        'openspec.document': { kind: 'no-document' },
       },
     })
     const scopes = { 'worktree:workspace-main': { changes: left } }
@@ -521,7 +524,7 @@ test('asks for no time and no proposal while changes left on those views are exp
       changeRequests(host).flatMap(({ name, input }) =>
         name === 'openspec.timing' ? [(input as { key: string }).key] : []
       ),
-      proposalRequests(host),
+      documentRequests(host),
     ]
     // Past two reads of the changes, one every 5 beats.
     for (let second = 0; second < 12; second++) {
@@ -1301,13 +1304,6 @@ test("expands 100 archived changes the size of this repository's at once, withou
   }
 })
 
-/** How many elements and texts are drawn, as Orca counts them. */
-const layoutSize = (view: TestPanel) =>
-  nodes(view).reduce(
-    (sum, node) => sum + 1 + (node.children ?? []).filter((child) => typeof child === 'string').length,
-    0
-  )
-
 /** How many changes the changes button says it expands next, of `all` listed. */
 const fitting = (view: TestPanel, all: number) => {
   const tooltip = String(view.find({ testId: 'changes-toggle' })?.props.tooltip)
@@ -1327,12 +1323,6 @@ async function mountArchived(changes: Change[], options?: Parameters<typeof moun
   await showTab(view, 'archived')
   return view
 }
-
-/** How many elements and texts `node` and all it holds count for, as `layoutSize` counts them. */
-const sizeOf = (node: TreeSnapshot): number =>
-  1
-  + (node.children ?? []).filter((child) => typeof child === 'string').length
-  + boxes(node.children).reduce((sum, child) => sum + sizeOf(child), 0)
 
 test('expands only the first changes that fit in what Orca accepts, and says how many', async () => {
   const button = (view: TestPanel) => view.find({ testId: 'changes-toggle' })
@@ -1399,15 +1389,10 @@ test('expands only the first changes that fit in what Orca accepts, and says how
 
 test('counts the Sessions footer, all of it open, so expanding the first changes still fits above the longest one', async () => {
   const hundred = alike(100, { goal: 'Read changes in the worker', busyMs: 60_000 })
-  const ten = Array.from({ length: 10 }, (_, n) => n)
   // Active changes with a busy time and a count, whose rows draw the most while rows show the times.
   const active = ['one', 'two', 'three'].map((name) => ({ ...worker(3), name, busyMs: 600_000 }))
   const changes = active.map(({ name }) => name)
-  const longest = chatsAnswer(
-    ten.map((n) => openChat(`open-${n}`, { changes, moreChanges: 1, status: 'needs-you' })),
-    ten.map((n) => ({ ...earlierChat(`earlier-${n}`, n + 1, ...changes), moreChanges: 1 })),
-    { openCount: 11, earlierCount: 11 }
-  )
+  const longest = mostChats(changes)
   /** Expands the first archived changes over a worktree whose chats are `chats`: how many, and the footer's size. */
   const expandOver = async (chats: ChatsAnswer, rowTasks = true) => {
     const host = mockHost({

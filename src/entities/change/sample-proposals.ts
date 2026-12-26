@@ -1,13 +1,11 @@
-import type { Proposal } from '../../shared/openspec'
-import { parseProposal } from '../../shared/openspec'
-
 /**
  * The `proposal.md` of each sample change, by the change's key. Among them they hold each way a proposal's parts
- * draw: `add-data-worker` names new and modified capabilities and a breaking change, with items under items;
+ * draw: `add-data-worker` names new and modified capabilities and a breaking change, with items under items, and has a
+ * numbered list with a code block in it and a label in italics;
  * `update-readme` gives a reason for having no capability, and `2026-12-09-try-html-panel` none; and
  * `2026-12-08-note-panel-limits` has a table, a link and a section that the schema doesn't name.
  */
-const texts: Readonly<Record<string, string>> = {
+export const sampleProposals: Readonly<Record<string, string>> = {
   'add-view-switcher': `# Proposal
 
 ## Why
@@ -75,6 +73,17 @@ The panel shows sample changes. An Orca panel can't read files, so the worktree'
 - **BREAKING:** the plugin runs as a \`trusted-worker\`, so Orca asks the person to approve it before it loads.
 - The sample changes go.
 
+A read takes three steps:
+
+1. The panel asks the worker for the changes.
+2. The worker runs the CLI in the focused worktree:
+
+   \`\`\`bash
+   openspec list --json
+   \`\`\`
+
+3. The panel draws the answer, or says why there is none.
+
 ## Capabilities
 
 ### New Capabilities
@@ -91,6 +100,7 @@ The panel shows sample changes. An Orca panel can't read files, so the worktree'
 
 - \`src/worker.ts\` (new), \`src/panel.tsx\` and \`orca-plugin.json\`.
 - The worker runs the \`openspec\` CLI, which has to be installed.
+- *Alternative:* a panel made of HTML. It can't read files either.
 - **Not covered:** watching the files. The person presses Refresh.
 `,
   'show-change-time': `# Proposal
@@ -258,8 +268,3 @@ Documentation alone.
 - Does a hidden panel count toward the same limits?
 `,
 }
-
-/** The sample changes' proposals, by the change's key, with their texts as they are written. */
-export const sampleProposals: Readonly<Record<string, { text: string; proposal: Proposal }>> = Object.fromEntries(
-  Object.entries(texts).map(([key, text]) => [key, { text, proposal: parseProposal(text) }])
-)

@@ -29,6 +29,7 @@ import {
   closeGallery,
   deferred,
   detailsShown,
+  documentRequests,
   done,
   drawn,
   goBack,
@@ -44,7 +45,6 @@ import {
   pressDataSwitch,
   pressDetails,
   pressEntry,
-  proposalRequests,
   rootKeys,
   sampleTodo,
   scopeMemory,
@@ -1137,7 +1137,7 @@ test("keeps each worktree's view of a change apart", async () => {
   await openPage(view, 'add-data-worker')
   await pressEntry(view, 'add-data-worker', 'artifacts')
   await pressArtifact(view, 'add-data-worker', 'design')
-  assert.equal(text(view, 'change-page-view-add-data-worker'), 'Design will show here.')
+  assert.equal(text(view, 'change-page-view-add-data-worker'), 'Reading the design…')
   await view.emit('workspace.changed', workspace('show-actual-changes'))
   await view.settled()
   await openPage(view, 'add-data-worker')
@@ -1148,7 +1148,7 @@ test("keeps each worktree's view of a change apart", async () => {
   )
   await view.emit('workspace.changed', workspace('main'))
   await view.settled()
-  assert.equal(text(view, 'change-page-view-add-data-worker'), 'Design will show here.', 'Design again in "main"')
+  assert.equal(text(view, 'change-page-view-add-data-worker'), 'Reading the design…', 'Design again in "main"')
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -2567,7 +2567,7 @@ test("forgets a change's view with its other choices, so it shows Tasks when it 
   await openPage(view, 'add-data-worker')
   await pressEntry(view, 'add-data-worker', 'artifacts')
   await pressArtifact(view, 'add-data-worker', 'design')
-  assert.equal(text(view, 'change-page-view-add-data-worker'), 'Design will show here.')
+  assert.equal(text(view, 'change-page-view-add-data-worker'), 'Reading the design…')
   await goBack(view)
   answers.changes = changesAnswer('show-actual-changes')
   await refresh(view)
@@ -3171,7 +3171,7 @@ test("keeps a followed change's Proposal view, its proposal and its collapsed se
     const { view } = await mountCountingOn('active', {
       'openspec.changes': changes.answer,
       'openspec.archive': archive.answer,
-      'openspec.proposal': { kind: 'proposal', text: '## Why\n\nText.\n\n## Impact\n\n- `a`\n' },
+      'openspec.document': { kind: 'document', text: '## Why\n\nText.\n\n## Impact\n\n- `a`\n' },
     })
     await openPage(view, 'add-data-worker')
     await view.press({ testId: 'change-page-artifact-add-data-worker:artifacts' })
@@ -3186,10 +3186,56 @@ test("keeps a followed change's Proposal view, its proposal and its collapsed se
     await view.settled()
     assert.equal(pageTitle(view), 'add-data-worker Archived')
     assert.deepEqual(sections(archivedKey), ['Collapse Why', 'Expand Impact'], 'still in sight')
-    assert.deepEqual(proposalRequests(view.host), ['add-data-worker'])
+    assert.deepEqual(documentRequests(view.host), ['add-data-worker'])
     beat()
     await view.settled()
-    assert.deepEqual(proposalRequests(view.host), ['add-data-worker', archivedKey], 'then read again')
+    assert.deepEqual(documentRequests(view.host), ['add-data-worker', archivedKey], 'then read again')
+    await done(view)
+  })
+})
+
+test("keeps a followed change's Design view, its design and its open decision, and reads it under its new key", async () => {
+  // change-page's "Choices that follow a change", scenario "The Design view".
+  await withHeartbeats(async (beat) => {
+    const changes = versioned(activeOf(worker(6)))
+    const archive = versioned(archiveOf(archivedAs(worker(6))))
+    const { view } = await mountCountingOn('active', {
+      'openspec.changes': changes.answer,
+      'openspec.archive': archive.answer,
+      'openspec.document': (input: unknown) => {
+        const { document } = input as { document: string }
+        const text =
+          document === 'design' ? '## Context\n\nText.\n\n## Decisions\n\n### One\n\nWhy.\n' : '## Why\n\nText.\n'
+        return { kind: 'document', text }
+      },
+    })
+    const asked = () => [documentRequests(view.host), documentRequests(view.host, { document: 'design' })]
+    await openPage(view, 'add-data-worker')
+    // Its proposal shows first, and is read: what was found of both goes along.
+    await view.press({ testId: 'change-page-artifact-add-data-worker:artifacts' })
+    beat()
+    await view.settled()
+    await view.press({ testId: 'change-page-artifact-choice-add-data-worker:design' })
+    beat()
+    await view.settled()
+    await view.press({ testId: 'change-page-decision-chevron-add-data-worker:2:1' })
+    await view.press({ testId: 'change-page-design-section-chevron-add-data-worker:1' })
+    const rows = (key: string) =>
+      [`design-section-chevron-${key}:1`, `design-section-chevron-${key}:2`, `decision-chevron-${key}:2:1`].map(
+        (id) => view.find({ testId: `change-page-${id}` })?.label
+      )
+    assert.deepEqual(rows('add-data-worker'), ['Expand Context', 'Collapse Decisions', 'Collapse One'])
+    changes.give(activeOf())
+    beat(5)
+    await view.settled()
+    assert.equal(pageTitle(view), 'add-data-worker Archived')
+    assert.deepEqual(rows(archivedKey), ['Expand Context', 'Collapse Decisions', 'Collapse One'], 'still in sight')
+    assert.deepEqual(asked(), [['add-data-worker'], ['add-data-worker']])
+    beat()
+    await view.settled()
+    assert.deepEqual(asked(), [['add-data-worker'], ['add-data-worker', archivedKey]], 'then read again, it alone')
+    await view.press({ testId: `change-page-artifact-choice-${archivedKey}:proposal` })
+    assert.equal(view.find({ testId: `change-page-section-chevron-${archivedKey}:1` })?.label, 'Collapse Why')
     await done(view)
   })
 })
@@ -3201,9 +3247,9 @@ test("shows an archived change's own proposal once a page follows its change the
     const { view } = await mountCountingOn('archived', {
       'openspec.changes': changes.answer,
       'openspec.archive': archive.answer,
-      'openspec.proposal': (input: unknown) => {
+      'openspec.document': (input: unknown) => {
         const { key } = input as { key: string }
-        return { kind: 'proposal', text: key === archivedKey ? '## Archived\n\nText.\n' : '## Active\n\nText.\n' }
+        return { kind: 'document', text: key === archivedKey ? '## Archived\n\nText.\n' : '## Active\n\nText.\n' }
       },
     })
     await view.settled()
@@ -3227,7 +3273,7 @@ test("shows an archived change's own proposal once a page follows its change the
     beat()
     await view.settled()
     assert.equal(title(archivedKey), 'Collapse Archived')
-    assert.deepEqual(proposalRequests(view.host), [archivedKey, 'add-data-worker', archivedKey])
+    assert.deepEqual(documentRequests(view.host), [archivedKey, 'add-data-worker', archivedKey])
     await done(view)
   })
 })

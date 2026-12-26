@@ -5,7 +5,7 @@
 // For the Sessions footer it asks Orca which chats with coding agents the focused worktree has, open and
 // closed: their titles, agents, states, ids and times, never what was said in them. It neither logs nor keeps them.
 // When the person presses a chat's button there, it has Orca show that chat's terminal, and when they press the
-// button of a change's proposal, it has Orca open that file in an editor tab. That is all it does with
+// button of a change's proposal or design, it has Orca open that file in an editor tab. That is all it does with
 // `workspace:write`, which would also let it rename workspaces, hide projects and run Orca's own actions.
 //
 // For the About page (see src/installer/) it also starts Claude Code's and Orca's CLIs and asks GitHub for the
@@ -20,11 +20,11 @@ import type { Machine } from './installer'
 import { installer, programRunner, readVersions } from './installer'
 import type { ReaderMemory, SessionsMemory } from './openspec-reader'
 import {
-  findProposal,
+  findDocument,
   readArchive,
   readChanges,
+  readDocument,
   readerMemory,
-  readProposal,
   readSessions,
   readTiming,
   sessionsMemory,
@@ -35,15 +35,16 @@ import type {
   ChangesAnswer,
   ChatStatus,
   ChatsAnswer,
+  DocumentAnswer,
+  DocumentId,
   ForWorkspace,
   InstallAnswer,
   ModeAnswer,
-  ProposalAnswer,
   TimingAnswer,
   Unchanged,
   VersionsAnswer,
 } from './shared/openspec'
-import { chatLimits, chatStatuses } from './shared/openspec'
+import { chatLimits, chatStatuses, documentFiles, isDocumentId } from './shared/openspec'
 
 /** Whether `path` is a folder: `false` when nothing is there or it is a file. */
 async function isFolder(path: string): Promise<boolean> {
@@ -123,6 +124,16 @@ function keyInput(request: string, input: unknown): string {
   const key = (input as { key?: unknown } | null | undefined)?.key
   if (typeof key === 'string') return key
   throw Object.assign(new Error(`${request} needs a change key`), { code: 'invalid_params' })
+}
+
+/** The change's key and the document that a request of the panel named (see `documentFiles`); it fails for any other. */
+function documentInput(request: string, input: unknown): { key: string; document: DocumentId } {
+  const key = keyInput(request, input)
+  const { document } = input as { document?: unknown }
+  if (isDocumentId(document)) return { key, document }
+  throw Object.assign(new Error(`${request} needs a document: ${Object.keys(documentFiles).join(' or ')}`), {
+    code: 'invalid_params',
+  })
 }
 
 /** Whether two lists hold the same changes, the very same objects, in the same order. */
@@ -352,23 +363,23 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (typeof openspec !== 'string') return { ...openspec, workspaceId }
     return { ...readTiming(`${openspec}/changes`, key), workspaceId }
   })
-  orca.panels.handle('openspec.proposal', async (input): Promise<ProposalAnswer & ForWorkspace> => {
-    const key = keyInput('openspec.proposal', input)
-    const { workspaceId, found: openspec } = await findOpenspec('openspec.proposal')
+  orca.panels.handle('openspec.document', async (input): Promise<DocumentAnswer & ForWorkspace> => {
+    const { key, document } = documentInput('openspec.document', input)
+    const { workspaceId, found: openspec } = await findOpenspec('openspec.document')
     if (typeof openspec !== 'string') return { ...openspec, workspaceId }
-    return { ...readProposal(`${openspec}/changes`, key), workspaceId }
+    return { ...readDocument(`${openspec}/changes`, key, document), workspaceId }
   })
   // Orca opens a file by its workspace and its path in it, which is made here, of a file found on disk.
-  orca.panels.handle('openspec.openProposal', async (input): Promise<{ opened: true }> => {
-    const key = keyInput('openspec.openProposal', input)
-    const { workspaceId, found: worktree } = await findWorktree('openspec.openProposal')
+  orca.panels.handle('openspec.openDocument', async (input): Promise<{ opened: true }> => {
+    const { key, document } = documentInput('openspec.openDocument', input)
+    const { workspaceId, found: worktree } = await findWorktree('openspec.openDocument')
     // The person pressed the button of the worktree they saw: the same key may name another change in this one.
     const { workspaceId: shown } = input as { workspaceId?: unknown }
     if (shown !== undefined && shown !== workspaceId)
       throw Object.assign(new Error('Orca no longer shows this worktree'), { code: 'not_found' })
-    const path = typeof worktree === 'string' ? findProposal(`${worktree}/openspec/changes`, key) : undefined
+    const path = typeof worktree === 'string' ? findDocument(`${worktree}/openspec/changes`, key, document) : undefined
     if (typeof worktree !== 'string' || workspaceId === null || path === undefined)
-      throw Object.assign(new Error('the change has no proposal.md'), { code: 'not_found' })
+      throw Object.assign(new Error(`the change has no ${documentFiles[document]}`), { code: 'not_found' })
     return orca.host.call('editor.open', { workspaceId, path: path.slice(worktree.length + 1) })
   })
   // Orca's two lists and the logs' sessions, joined here (see `listChats`): the panel can ask for neither the past

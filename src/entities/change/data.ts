@@ -9,9 +9,9 @@ import type {
   Unchanged,
 } from '../../shared/openspec'
 import { splitArchiveName } from '../../shared/openspec'
+import { dropDocumentReads, forgetDocuments, moveDocuments, startDocumentViews } from './documents'
 import { changeKey, isArchiveOf, readChangeKey } from './keys'
 import { forgetGone, movePage, shownPage } from './memory'
-import { dropProposalReads, forgetProposals, moveProposal, startProposalViews } from './proposals'
 import { sampleArchivedChanges, sampleChanges, sampleTimings } from './samples'
 import { dataSource } from './source'
 import { isForAnotherWorktree, reasonOf } from './worktree'
@@ -278,13 +278,13 @@ function settleArchivedPage(): void {
 
 /**
  * Has the open page keyed `from` show the change keyed `to`, the same change where a read found it (see
- * `movePage`). What was read of its time and its proposal goes along, to be read again by the next heartbeat (see
- * `refreshTimes` and `refreshProposals`), so its Spent or Proposal view shows at once.
+ * `movePage`). What was read of its time and its documents goes along, to be read again by the next heartbeat (see
+ * `refreshTimes` and `refreshDocuments`), so its Spent view or a document's shows at once.
  */
 function followChange(from: string, to: string): void {
   const { [from]: time, ...times } = read(timingData)
   if (time) set(timingData, { ...times, [to]: { ...time, reading: false, readAt: null } })
-  moveProposal(from, to)
+  moveDocuments(from, to)
   movePage(from, to)
   noteMissing('')
 }
@@ -378,7 +378,7 @@ export function dropReads(): void {
   archiveReading = false
   soughtPage = ''
   newestTimingReads.clear()
-  dropProposalReads()
+  dropDocumentReads()
 }
 
 /**
@@ -392,7 +392,7 @@ export function forgetWorktree(): void {
   set(syncedAt, { changes: null, archive: null })
   set(panelData, { changes: [], archive: [] })
   set(timingData, {})
-  forgetProposals()
+  forgetDocuments()
   noteMissing('')
 }
 
@@ -482,10 +482,10 @@ export async function readChangeTime(key: string, busyMs: number | undefined): P
  */
 let drawnSpentViews = new Map<string, number | undefined>()
 
-/** Starts a new drawing pass: the Spent and Proposal views it draws note themselves again (see `noteSpentView`). */
+/** Starts a new drawing pass: the Spent views and the documents' views it draws note themselves again (see `noteSpentView`). */
 export function startDrawing(): void {
   drawnSpentViews = new Map()
-  startProposalViews()
+  startDocumentViews()
 }
 
 /** Notes, while drawing, that the Spent view of the change keyed `key`, whose busy time is `busyMs`, shows. */

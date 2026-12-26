@@ -22,7 +22,8 @@ import type { Change } from '../../shared/openspec'
  * `chooseView` and `chooseArtifact`), what rows show at their end and the Spent views measure (see `rowAmount`), the phases of
  * Spent views the person opened (true) or collapsed (false), by `<change>\n<phase>` (see `choosePhase`), and the
  * branches of Spent views' footers they opened or collapsed, by `<change>\n<branch>` (see `chooseFooter`), and the
- * sections of proposals they opened or collapsed, by `<change>\n<title>\n<index>` (see `chooseSection`). `<change>` is the change's key (see
+ * sections of proposals they opened or collapsed, by `<change>\n<title>\n<index>` (see `chooseSection`), and
+ * the rows of designs, by `<change>\n` and the row's id (see `chooseDesignRows`). `<change>` is the change's key (see
  * `changeKey`), so an active and an archived change in folders of the same name each keep their own.
  * Changes missing from `detailChoices` follow the current change, and groups missing from
  * `groupChoices` the current group, so a list nobody has touched shows the work to do next, and
@@ -41,6 +42,7 @@ export type ChangeListState = {
   phaseChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
   footerChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
   sectionChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
+  designChoices: ReadonlyAtom<Readonly<Record<string, boolean>>>
 }
 
 /** The remembered changes, by key, with their choices. */
@@ -99,6 +101,13 @@ export function changeListState(): ChangeListState {
       Object.fromEntries(
         rememberedChanges().flatMap(([key, { sections = {} }]) =>
           Object.entries(sections).map(([section, open]) => [`${key}\n${section}`, open])
+        )
+      )
+    ),
+    designChoices: derived(() =>
+      Object.fromEntries(
+        rememberedChanges().flatMap(([key, { design = {} }]) =>
+          Object.entries(design).map(([row, open]) => [`${key}\n${row}`, open])
         )
       )
     ),
@@ -255,4 +264,13 @@ export function chooseSection(key: string, section: string, open: boolean): void
 /** Opens (true) or collapses (false) the sections of the proposal of the change keyed `key`, by their ids, at once. */
 export function chooseSectionStates(key: string, sections: Readonly<Record<string, boolean>>): void {
   rememberChange(key, (memory) => ({ ...memory, sections: { ...memory.sections, ...sections } }))
+}
+
+/**
+ * Opens (true) or collapses (false) rows of the design of the change keyed `key`, by their ids, at once, as the person
+ * chose, and keeps its other rows as they were: a section by `<title>\n<index>`, a decision by its section's id and
+ * then `\n<title>\n<index>`, each index among the rows of that title in the same place, from 0.
+ */
+export function chooseDesignRows(key: string, rows: Readonly<Record<string, boolean>>): void {
+  rememberChange(key, (memory) => ({ ...memory, design: { ...memory.design, ...rows } }))
 }

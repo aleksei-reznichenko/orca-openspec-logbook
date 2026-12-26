@@ -5,7 +5,7 @@ import { switchData } from '../app/navigation'
 import { changeKey, hasTasksLeft, panelData, sampleChanges } from '../entities/change'
 import type { KnownVersions } from '../entities/release'
 import * as panel from '../panel'
-import type { Change } from '../shared/openspec'
+import type { Change, DocumentId } from '../shared/openspec'
 
 // Mounting the whole panel with chosen changes, and reading what it draws.
 
@@ -56,20 +56,28 @@ export async function mountCounting(options: MountOptions = {}): Promise<{ view:
 /**
  * The requests for changes, their archive or their time that the panel sent the worker, in order: all but
  * `openspec.mode`, which each panel run sends (see `learnMode`), the About page's (see `aboutRequests`), the
- * footer's (see `chatRequests`) and the proposals' (see `proposalRequests`).
+ * footer's (see `chatRequests`) and the documents' (see `documentRequests`).
  */
 export function changeRequests(host: MockHost): { name: string; input?: unknown }[] {
-  const others = ['openspec.mode', 'openspec.versions', 'openspec.install', 'openspec.chats', 'openspec.proposal']
+  const others = ['openspec.mode', 'openspec.versions', 'openspec.install', 'openspec.chats', 'openspec.document']
   return (host.callsOf('plugin.request') as { name: string; input?: unknown }[]).filter(
-    (call) => ![...others, 'openspec.openProposal'].includes(call.name)
+    (call) => ![...others, 'openspec.openDocument'].includes(call.name)
   )
 }
 
-/** The keys of the changes whose proposals the panel asked the worker for, in order, or, with `open`, to open. */
-export function proposalRequests(host: MockHost, { open = false }: { open?: boolean } = {}): string[] {
+/**
+ * The keys of the changes whose `document`, a proposal unless it says otherwise, the panel asked the worker for, in
+ * order, or, with `open`, to open.
+ */
+export function documentRequests(
+  host: MockHost,
+  { document = 'proposal', open = false }: { document?: DocumentId; open?: boolean } = {}
+): string[] {
   return (host.callsOf('plugin.request') as { name: string; input?: unknown }[])
-    .filter((call) => call.name === (open ? 'openspec.openProposal' : 'openspec.proposal'))
-    .map((call) => (call.input as { key: string }).key)
+    .filter((call) => call.name === (open ? 'openspec.openDocument' : 'openspec.document'))
+    .map((call) => call.input as { key: string; document: DocumentId })
+    .filter((input) => input.document === document)
+    .map((input) => input.key)
 }
 
 /** How many times the panel asked the worker for the worktree's chats. */
@@ -140,7 +148,7 @@ export async function landed(view: TestPanel, ready: () => boolean = () => false
 
 /**
  * Lets the heartbeat read the changes again, and the panel draw them, then beats once more, as a
- * change's time or proposal is read on the beat after a read of the changes finds the change changed.
+ * change's time or document is read on the beat after a read of the changes finds the change changed.
  */
 export async function nextRead(view: TestPanel, beat: (count?: number) => void): Promise<void> {
   beat(6)
@@ -161,6 +169,19 @@ export function nodes(view: TestPanel): TreeSnapshot[] {
     node === null || typeof node === 'string' ? [] : [node, ...(node.children ?? []).flatMap(walk)]
   return walk(view.tree())
 }
+
+/** How many elements and texts `node` and all it holds count for, as Orca counts a layout. */
+export const sizeOf = (node: TreeSnapshot): number =>
+  1
+  + (node.children ?? []).filter((child) => typeof child === 'string').length
+  + boxes(node.children).reduce((sum, child) => sum + sizeOf(child), 0)
+
+/** How many elements and texts are drawn, as Orca counts them. */
+export const layoutSize = (view: TestPanel) =>
+  nodes(view).reduce(
+    (sum, node) => sum + 1 + (node.children ?? []).filter((child) => typeof child === 'string').length,
+    0
+  )
 
 /** The boxes among `children`, leaving out strings and empty slots. */
 export function boxes(children: TreeSnapshot['children']): TreeSnapshot[] {

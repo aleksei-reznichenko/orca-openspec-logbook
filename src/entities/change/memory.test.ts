@@ -176,6 +176,21 @@ test("remembers a change's section choices with its other choices, and forgets t
   assert.deepEqual(read(shownMemory).changes, {})
 })
 
+test("remembers a change's design choices apart from its proposal's, and forgets them with it", () => {
+  reset()
+  const design = { 'Impact\n0': true, 'Decisions\n0\nOne request\n0': true }
+  rememberChange('add-data-worker', () => ({ sections: { 'Impact\n0': false } }))
+  rememberChange('add-data-worker', (memory) => ({ ...memory, design }))
+  rememberChange('update-readme', () => ({ design: {} }))
+  assert.deepEqual(
+    read(shownMemory).changes,
+    { 'add-data-worker': { sections: { 'Impact\n0': false }, design } },
+    'none: gone'
+  )
+  forgetGone({ found: [], archived: false })
+  assert.deepEqual(read(shownMemory).changes, {})
+})
+
 test("moves the page left open to its change's new key, with every choice about it", () => {
   reset()
   const [from, to] = ['tidy-up', 'archive/2026-12-24-tidy-up']
@@ -188,6 +203,7 @@ test("moves the page left open to its change's new key, with every choice about 
     phases: { apply: false },
     footer: { models: true },
     sections: { 'Why\n0': false },
+    design: { 'Decisions\n0': false },
   }
   rememberChange(from, () => choices)
   rememberChange('update-readme', () => ({ view: 'spent' }))

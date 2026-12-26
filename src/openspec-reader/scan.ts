@@ -5,14 +5,23 @@
 // call costs a promise and a trip through Node's thread pool: more CPU than the call itself. The worker
 // answers nothing else for the few milliseconds a read takes, and only this plugin's panel asks it.
 import { lstatSync, readdirSync, readFileSync, type Stats } from 'node:fs'
-import type { ArtifactStatus, Change, ProposalAnswer, Task, TaskGroup, TimingAnswer } from '../shared/openspec'
+import type {
+  ArtifactStatus,
+  Change,
+  DocumentAnswer,
+  DocumentId,
+  Task,
+  TaskGroup,
+  TimingAnswer,
+} from '../shared/openspec'
 import {
   archiveTime,
   busyTime,
   costOf,
+  documentFiles,
   isCalendarDate,
   logCost,
-  longestProposal,
+  longestDocument,
   readTimingLog,
   splitArchiveName,
   taskCosts,
@@ -667,24 +676,25 @@ function changeFolder(changesDir: string, key: string): string | undefined {
 }
 
 /**
- * One change's proposal, from the `proposal.md` in its folder (see `changeFolder`). `no-proposal` for a key that
- * names no change, or a change without that file, or with a link in its place.
+ * One of a change's documents, from its file (see `documentFiles`) in the change's folder (see `changeFolder`).
+ * `no-document` for a key that names no change, or a change without that file, or with a link in its place.
  */
-export function readProposal(
+export function readDocument(
   changesDir: string,
-  key: string
-): Extract<ProposalAnswer, { kind: 'proposal' | 'too-long' | 'no-proposal' }> {
+  key: string,
+  document: DocumentId
+): Extract<DocumentAnswer, { kind: 'document' | 'too-long' | 'no-document' }> {
   const folder = changeFolder(changesDir, key)
-  const text = folder === undefined ? undefined : readOptional(`${folder}/proposal.md`)
-  if (text === undefined) return { kind: 'no-proposal' }
-  return text.length > longestProposal ? { kind: 'too-long' } : { kind: 'proposal', text }
+  const text = folder === undefined ? undefined : readOptional(`${folder}/${documentFiles[document]}`)
+  if (text === undefined) return { kind: 'no-document' }
+  return text.length > longestDocument ? { kind: 'too-long' } : { kind: 'document', text }
 }
 
-/** The path of that `proposal.md`, or `undefined` where `readProposal` would find none. It isn't read. */
-export function findProposal(changesDir: string, key: string): string | undefined {
+/** The path of that file, or `undefined` where `readDocument` would find none. It isn't read. */
+export function findDocument(changesDir: string, key: string, document: DocumentId): string | undefined {
   const folder = changeFolder(changesDir, key)
   if (folder === undefined) return undefined
-  const path = `${folder}/proposal.md`
+  const path = `${folder}/${documentFiles[document]}`
   try {
     return lstatSync(path).isFile() ? path : undefined
   } catch (error) {

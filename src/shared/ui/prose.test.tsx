@@ -23,13 +23,18 @@ function rowsOf(view: TestPanel): Map<string, TreeSnapshot> {
   return new Map((box.children as TreeSnapshot[]).map((row) => [row.key ?? '', row]))
 }
 
-/** A drawn text in short: bold text in `<b>`, in the danger tone in `<danger>`, code in `<c>`, and a bullet, an image, as •. */
+/**
+ * A drawn text in short: bold text in `<b>`, in the danger tone in `<danger>`, medium text in `<i>`, code in `<c>`, a code
+ * block in `<pre>`, and a bullet, an image, as •.
+ */
 function short(node: Drawn | undefined): string {
   if (node === undefined || typeof node === 'string') return node ?? ''
   const inner = (node.children ?? []).map(short).join('')
   if (node.type === 'Image') return '•'
   if (node.type === 'Code') return `<c>${inner}</c>`
+  if (node.type === 'CodeView') return `<pre>${node.props?.code}</pre>`
   if (node.props?.tone === 'danger') return `<danger>${inner}</danger>`
+  if (node.props?.weight === 'medium') return `<i>${inner}</i>`
   return node.props?.weight === 'semibold' ? `<b>${inner}</b>` : inner
 }
 
@@ -119,6 +124,113 @@ test("starts an item with a gray bullet, and what is under it where the item's t
   await view.unmount()
 })
 
+// change-page, "Italics in a proposal or a design"
+
+test('draws italics in medium weight, and bold text as bold with italics in it too', async () => {
+  const { view, rows } = await draw([
+    {
+      kind: 'text',
+      spans: [
+        { text: 'Alternative:', em: true },
+        { text: ' keep ' },
+        { text: 'it', em: true, code: true },
+        { text: '.' },
+      ],
+    },
+    {
+      kind: 'text',
+      spans: [
+        { text: 'Very ', bold: true },
+        { text: 'small', bold: true, em: true },
+        { text: ' indeed', em: true },
+      ],
+    },
+    { kind: 'heading', spans: [{ text: 'A ' }, { text: 'title', em: true }] },
+    { kind: 'text', spans: [{ text: 'BREAKING', em: true }] },
+  ])
+  assert.deepEqual(
+    [...rows.values()].map((row) => rowShort(row)[1]),
+    [
+      '<i>Alternative:</i> keep <i><c>it</c></i>.',
+      '<b>Very small</b><i> indeed</i>',
+      '<b>A title</b>',
+      '<i>BREAKING</i>',
+    ]
+  )
+  await view.unmount()
+})
+
+// change-page, "Numbered lists in a proposal or a design"
+
+test("starts a numbered list's items with their numbers, muted, in one width, as its last number needs", async () => {
+  const items = (count: number) => Array.from({ length: count }, (_, n) => plain(`Item ${n}`))
+  const { view, rows } = await draw([
+    {
+      kind: 'list',
+      start: 1,
+      items: [...items(9), { spans: [{ text: 'Ten' }], under: [{ kind: 'text', spans: [{ text: 'More' }] }] }],
+    },
+    { kind: 'list', start: 3, items: [{ spans: [], under: [{ kind: 'list', items: items(1) }] }] },
+  ])
+  const shown = [...rows].map(([key, row]) => [key, ...rowShort(row)])
+  assert.deepEqual(
+    [shown[0], shown[8], shown[9], shown[10]],
+    [
+      ['p:1:1', 9, '1.', 'Item 0'],
+      ['p:1:9', 9, '9.', 'Item 8'],
+      ['p:1:10', 9, '10.', 'Ten'],
+      // What is under an item starts where its text does.
+      ['p:1:10:1', 9 + 24, 'More'],
+    ]
+  )
+  const widths = [...rows.values()].slice(0, 10).map((row) => boxes(row.children)[1]?.props?.width)
+  assert.deepEqual(widths, Array(10).fill(markWidth + 8))
+  // From the number that the file has, one digit in a bullet's room, and bullets under it.
+  assert.deepEqual(shown.slice(11), [
+    ['p:2:1', 9, '3.', ''],
+    ['p:2:1:1:1', 9 + markWidth - 1, '•', 'Item 0'],
+  ])
+  assert.equal(boxes(rows.get('p:2:1')?.children)[1]?.props?.width, markWidth)
+  const numbers = view.findAll({ type: 'Text' }).filter(({ text }) => /^\d+\.$/.test(text ?? ''))
+  assert.equal(numbers.length, 11)
+  assert.ok(numbers.every(({ props }) => props.size === 'xs' && props.muted === true))
+  await view.unmount()
+})
+
+// change-page, "Code blocks in a proposal or a design"
+
+test("draws a code block with its lines and indents, from where its item's text starts", async () => {
+  const code = "type Block =\n  | { kind: 'text' }\n\n  | { kind: 'list' }"
+  const { view, rows } = await draw([
+    { kind: 'code', content: code, language: 'ts' },
+    { kind: 'list', items: [{ spans: [{ text: 'Types:' }], under: [{ kind: 'code', content: code }] }] },
+    // Names that Orca doesn't take, which cost the block its colors alone.
+    { kind: 'code', content: 'a', language: '{.python}' },
+    { kind: 'code', content: '', language: 'x'.repeat(65) },
+  ])
+  assert.deepEqual(
+    [...rows].map(([key, row]) => [key, ...rowShort(row)]),
+    [
+      ['p:1', 10, `<pre>${code}</pre>`],
+      ['p:2:1', 9, '•', 'Types:'],
+      ['p:2:1:1', 9 + markWidth, `<pre>${code}</pre>`],
+      ['p:3', 10, '<pre>a</pre>'],
+      ['p:4', 10, '<pre></pre>'],
+    ]
+  )
+  // In the colors of its language, unwrapped, and as tall as Orca lets one be before it scrolls.
+  assert.deepEqual(
+    view.findAll({ type: 'CodeView' }).map(({ props }) => [props.language, props.wrap ?? false, props.maxHeight]),
+    [
+      ['ts', false, 'lg'],
+      [undefined, false, 'lg'],
+      [undefined, false, 'lg'],
+      [undefined, false, 'lg'],
+    ]
+  )
+  await view.unmount()
+})
+
 // change-page, "Breaking changes in a proposal"
 
 test('draws a bold BREAKING in the danger tone, with the words bold with it', async () => {
@@ -176,6 +288,7 @@ test('counts at least the nodes it draws, long texts by their length, and draws 
     },
     { kind: 'text', spans: [{ text: long }, { text: long, bold: true }, { text: long, code: true }] },
     { kind: 'list', items: [plain('One'), { spans: [], under: [{ kind: 'list', items: [plain('Two')] }] }] },
+    { kind: 'code', content: 'a\n  b', language: 'ts' },
     { kind: 'markdown', content: '1. One' },
   ]
   for (const blocks of [...all.map((block) => [block]), all]) {
