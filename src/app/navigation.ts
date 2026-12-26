@@ -23,6 +23,8 @@ import {
 } from '../entities/change'
 import { forgetChats, readChats } from '../entities/chat'
 import { checkVersions, outcomes, pluginVersion } from '../entities/release'
+import { forgetNote, readNote } from '../entities/workspace'
+import { waitUpTo } from '../shared/lib'
 
 /**
  * The key (see `changeKey`) of the change whose page shows in place of the list, or '' while none
@@ -197,14 +199,32 @@ export function showsArchive(): boolean {
 }
 
 /**
+ * Whether the tabs show over the worktree's changes, and with them the workspace's note under its name: not over the
+ * sample changes, nor while a change's page, the About page or the gallery shows in their place.
+ */
+export function showsTabs(): boolean {
+  return (
+    read(dataSource) === 'worktree'
+    && !read(showGallery)
+    && !read(showAbout)
+    && read(openChange) === ''
+  )
+}
+
+/** How long Refresh waits for the workspace's note, in milliseconds: Orca mostly gives it in under 100. */
+const noteWaitMs = 2000
+
+/**
  * Reads the focused worktree's changes: its archived ones while they show (see `showsArchive`), and its
  * active ones whatever does, so a press on Active shows them at once, as they are now, and then
  * the time of each change whose Spent view shows (see `refreshTimes`) and the documents whose views do
- * (see `refreshDocuments`), all of them read again. It ends
- * once both reads of the changes have, whatever the read of the worktree's chats that it also starts does.
+ * (see `refreshDocuments`), all of them read again. It also reads the worktree's chats, and the workspace's note
+ * while that can show (see `readNote`). None of the others waits for the note, and this doesn't wait for the chats.
  *
  * For `fresh`, the Refresh button's read, the worker reads each of those lists past what it remembers
- * of it (see `readWorktree`): the person's way out, should what it remembers ever be wrong.
+ * of it (see `readWorktree`): the person's way out, should what it remembers ever be wrong. That read ends once the
+ * note has been read too, so the new one shows as the button's spinner goes, but it waits no longer than `noteWaitMs`
+ * for it: with Orca busy, the note may take 20 seconds, the read under way and the one after it.
  */
 export async function readShown({
   fresh = false,
@@ -214,12 +234,15 @@ export async function readShown({
   staleTimes()
   staleDocuments()
   void readChats()
+  const note = readNote()
+  const noteWaited = fresh ? waitUpTo(note, noteWaitMs) : undefined
   await Promise.all([
     readWorktree({ fresh }),
     ...(showsArchive() ? [readArchived({ fresh })] : []),
   ])
   refreshTimes()
   refreshDocuments()
+  await noteWaited
 }
 
 /**
@@ -285,6 +308,7 @@ export function back(): void {
 export function switchData(): void {
   forgetWorktree()
   forgetChats()
+  forgetNote()
   if (read(dataSource) === 'worktree') {
     set(dataSource, 'sample')
     set(panelData, { changes: sampleChanges, archive: sampleArchivedChanges })

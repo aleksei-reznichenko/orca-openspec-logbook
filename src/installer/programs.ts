@@ -69,7 +69,8 @@ export type RunProgram = (
 /**
  * Runs programs with the environment `env`, without a shell, so no argument is read as anything but
  * itself, and with nothing to read from, so one that asks a question fails instead of waiting. One that
- * runs longer than its time is stopped.
+ * runs longer than its time is stopped. On Windows, a console program gets no window of its own: the worker has no
+ * console, and `orca` runs every few seconds.
  */
 export function programRunner(env: Environment): RunProgram {
   return (file, args, { cwd, timeoutMs }) =>
@@ -79,6 +80,7 @@ export function programRunner(env: Environment): RunProgram {
         env,
         timeout: timeoutMs,
         maxBuffer: 8 * 1024 * 1024,
+        windowsHide: true,
       }
       const child = execFile(file, args, options, (error, stdout, stderr) => {
         const code =

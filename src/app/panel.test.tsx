@@ -152,7 +152,7 @@ test('pins the header, with the title row in it, and the tabs and the dashboard 
   )
   assert.equal(view.find({ testId: 'active-body' })?.props.scroll, 'y')
   // The header's first row holds the sample changes' title, in the room its icon buttons leave, and the buttons,
-  // which keep their size at the end of that line. Right under it come the facts, with no indent, as the
+  // which keep their size at the end of that line. 4px under it come the facts, with no indent, as the
   // title starts at the panel's left edge, up to the middle of the last button.
   const header = chain.at(-1)
   assert.deepEqual(
@@ -175,7 +175,7 @@ test('pins the header, with the title row in it, and the tabs and the dashboard 
   const whole = chain.at(-2)
   assert.deepEqual(
     [whole?.key, whole?.props?.direction, whole?.props?.gap],
-    ['header', 'column', 'none']
+    ['header', 'column', 'xs']
   )
   assert.deepEqual(keys(whole), ['header-line', 'worktree-title-under'])
   const [facts, ...others] = boxes(boxes(whole?.children)[1]?.children)
@@ -473,7 +473,7 @@ test('names the focused worktree in the header while its changes show, above the
     view.tree(),
     (element) => element.key === 'worktree-title'
   )?.at(-1)
-  // On one line: the name, then the page's kind in a badge that keeps its size; under them, right under that
+  // On one line: the name, then the page's kind in a badge that keeps its size; under them, 4px under that
   // line and the header's buttons, a muted 12px line of facts: the branch, as the title shows the worktree's own name, how many
   // changes are active, and when they were last synced. The archive isn't read yet: no count.
   const [line] = boxes(row?.children)
@@ -810,7 +810,7 @@ test('draws the gallery and data switches while the worker says `pnpm run dev` r
     [listed(again), allRequests(again)],
     [
       ['show-actual-changes'],
-      ['openspec.mode', 'openspec.chats', 'openspec.changes'],
+      ['openspec.mode', 'openspec.chats', 'openspec.note', 'openspec.changes'],
     ]
   )
   assert.deepEqual(await toolsShown(again), [])
@@ -834,7 +834,7 @@ test("without `pnpm run dev`, hides the switches and shows the worktree's change
     [listed(view), allRequests(view)],
     [
       ['show-actual-changes'],
-      ['openspec.mode', 'openspec.chats', 'openspec.changes'],
+      ['openspec.mode', 'openspec.chats', 'openspec.note', 'openspec.changes'],
     ]
   )
   assert.deepEqual(await toolsShown(view), [])

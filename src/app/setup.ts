@@ -29,6 +29,12 @@ import {
   startChatReads,
 } from '../entities/chat'
 import { checkVersions, dropChecks, isCheckDue } from '../entities/release'
+import {
+  forgetNote,
+  noteReads,
+  readNote,
+  startNoteReads,
+} from '../entities/workspace'
 import { learnMode } from './dev-tools'
 import {
   placeTab,
@@ -37,6 +43,7 @@ import {
   showAbout,
   showGallery,
   showsArchive,
+  showsTabs,
 } from './navigation'
 
 /**
@@ -88,6 +95,12 @@ function localToday(): string {
  * only when that status is news to the footer (see `isChatNews`). One that comes while the panel is hidden has
  * the first heartbeat after it read them.
  *
+ * The workspace's note, which Orca tells of no change to, is read with the changes as the panel opens and as Orca
+ * focuses another worktree, but only while it can show: in a visible panel, while the tabs do (see `showsTabs`). The
+ * heartbeats read it by a count of their own, five after its last read finished, however long that took, and at once
+ * where they find that it can show after one that found it can't, as after a change's page, or that a read asked for
+ * while it couldn't is due.
+ *
  * It also asks the worker whether the header draws its developer tools, while `pnpm run dev` runs
  * (see `learnMode`): when the panel opens, and every five heartbeats while it is visible, so they come
  * and go with that command while the panel shows. The answer names the plugin's version too, by which a panel
@@ -112,6 +125,8 @@ export function setup(ctx: PanelContext): void {
   // The reads and the check an earlier run of the panel left running.
   dropReads()
   startChatReads({ isVisible: () => read(ctx.visible), isForAnotherWorktree })
+  const canShowNote = () => read(ctx.visible) && showsTabs()
+  startNoteReads({ canShow: canShowNote, isForAnotherWorktree })
   dropChecks()
   set(today, localToday())
   // Whether a check of the versions fell due while the panel was hidden.
@@ -132,7 +147,11 @@ export function setup(ctx: PanelContext): void {
   let missed = false
   const readWhenVisible = () => {
     if (read(ctx.visible)) void readShown()
-    else missed = true
+    else {
+      missed = true
+      // Reads nothing yet, but is due from now on, so the first heartbeat that finds it can show reads it.
+      void readNote()
+    }
   }
 
   // The focused worktree, by id, branch and name: undefined until the first context arrives, which
@@ -150,6 +169,7 @@ export function setup(ctx: PanelContext): void {
       // The same worktree, whose terminals opened, closed or were renamed.
       if (identity === focused) return
       focused = identity
+      const last = read(focusedWorktree)?.id
       set(
         focusedWorktree,
         context
@@ -180,6 +200,8 @@ export function setup(ctx: PanelContext): void {
       if (first || read(dataSource) !== 'worktree') return
       forgetWorktree()
       forgetChats()
+      // The same workspace, on another branch or under another name, has the same note.
+      if (last === undefined || last !== context?.workspaceId) forgetNote()
       readWhenVisible()
     }),
     on('agent.status.changed', (event) => {
@@ -195,6 +217,7 @@ export function setup(ctx: PanelContext): void {
   if (read(dataSource) === 'worktree') {
     forgetWorktree()
     forgetChats()
+    forgetNote()
     readWhenVisible()
   } else noteSamplesLoaded()
 
@@ -203,6 +226,29 @@ export function setup(ctx: PanelContext): void {
   let lastFinished = worktreeReads().finished
   // Heartbeats since the worker was last asked about the developer tools, on the sample changes too.
   let modeBeats = 0
+  // The note's own beats, counted in the same way, as its read may take longer than the changes', and whether a
+  // heartbeat found that it can't show: the next one that finds it can reads it.
+  let noteBeats = 0
+  let lastNote = noteReads().finished
+  let noteMissed = false
+  const beatNote = () => {
+    if (!canShowNote()) {
+      noteMissed = true
+      return
+    }
+    const { reading, due, finished } = noteReads()
+    if (reading) return
+    if (finished !== lastNote) {
+      lastNote = finished
+      noteBeats = 0
+    }
+    noteBeats += 1
+    if (noteMissed || due || noteBeats >= 5) {
+      noteMissed = false
+      noteBeats = 0
+      void readNote()
+    }
+  }
   const beat = () => {
     // Past midnight, or in another time zone: the one draw the panel needs with nothing new to read.
     const now = localToday()
@@ -218,6 +264,7 @@ export function setup(ctx: PanelContext): void {
     // The footer shows under neither page, and a step of its marks draws the panel.
     if (read(ctx.visible) && !read(showAbout) && !read(showGallery))
       pulse(read(dataSource) === 'sample')
+    beatNote()
     if (read(dataSource) !== 'worktree') return
     if (!read(ctx.visible)) {
       missed = true

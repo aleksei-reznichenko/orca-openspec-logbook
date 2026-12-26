@@ -113,15 +113,24 @@ test("shows a change's goal under its name with its facts after it, whole and as
     assert.equal(paragraphs.length, 1)
     return { inset: space?.props?.width, paragraph: paragraphs[0] }
   }
+  /** The text of the facts after a goal, muted, inside the goal's. */
+  const factsText = () => boxes(underName().paragraph?.children)[0]
   /** That paragraph's text as it is drawn: the harness's `text` makes its no-break spaces plain. */
-  const words = () => (underName().paragraph?.children ?? []).join('')
+  const words = () =>
+    (underName().paragraph?.children ?? [])
+      .flatMap((child) =>
+        child !== null && typeof child === 'object'
+          ? (child.children ?? [])
+          : [child]
+      )
+      .join('')
 
-  // "A change with a goal": it, then a dot and the facts, one muted text that isn't shortened.
+  // "A change with a goal": it, in full color, then a dot and the facts, muted, in one text that isn't shortened.
   await openPage(view, 'add-data-worker')
   assert.equal(pageTitle(view), 'add-data-worker Active')
   assert.deepEqual(
-    [underName().inset, look(underName().paragraph)],
-    [24, ['Text', 'xs', true, false]]
+    [underName().inset, look(underName().paragraph), look(factsText())],
+    [24, ['Text', 'xs', false, false], ['Text', 'xs', true, false]]
   )
   assert.equal(words().slice(0, goal.length), goal)
   assert.match(
@@ -150,8 +159,8 @@ test("shows a change's goal under its name with its facts after it, whole and as
   // "An archived change".
   await openArchived(view, old.name)
   assert.deepEqual(
-    [underName().inset, look(underName().paragraph)],
-    [24, ['Text', 'xs', true, false]]
+    [underName().inset, look(underName().paragraph), look(factsText())],
+    [24, ['Text', 'xs', false, false], ['Text', 'xs', true, false]]
   )
   assert.match(words(), /^Tidy up\u00a0· /)
   await view.press({ testId: 'change-page-back' })

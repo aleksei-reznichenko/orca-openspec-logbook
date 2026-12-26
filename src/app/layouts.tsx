@@ -12,6 +12,7 @@ import {
   syncedAt,
   timeFact,
 } from '../entities/change'
+import { workspaceNote } from '../entities/workspace'
 import type { PageTitle } from '../shared/ui'
 import { badgedTitle, tabStrip, underTitle } from '../shared/ui'
 import { header } from './header'
@@ -50,12 +51,21 @@ export type BareSlots = { title: PageTitle | null; body: OrcaNode }
  * something needs it (see `showsArchive`), and its count takes in the older changes the worker left out; then when the
  * active changes were last synced (see `syncedAt` and `timeFact`: "synced 14:32"), or, for the
  * sample changes, which are never read and have no branch, when they were loaded (see
- * `samplesLoadedAt`: "loaded 14:32"). With nothing known yet, it is ''.
+ * `samplesLoadedAt`: "loaded 14:32"). With nothing known yet, it is ''. It starts with a capital, but for `afterNote`,
+ * where it goes on from the workspace's note ("Payment retries · branch aleksei/title").
  */
-function workspaceFacts(title: string, sampleShown: boolean): string {
+function workspaceFacts({
+  title,
+  sampleShown,
+  afterNote,
+}: {
+  title: string
+  sampleShown: boolean
+  afterNote: boolean
+}): string {
   const facts: (string | undefined)[] = []
   const branch = sampleShown ? undefined : read(focusedWorktree)?.branch
-  if (branch && branch !== title) facts.push(`Branch ${branch}`)
+  if (branch && branch !== title) facts.push(`branch ${branch}`)
   const { changes, archive } = read(panelData)
   if (activeListState().kind === 'changes')
     facts.push(`${changes.length} active`)
@@ -67,7 +77,7 @@ function workspaceFacts(title: string, sampleShown: boolean): string {
       ? timeFact('loaded', read(samplesLoadedAt))
       : timeFact('synced', read(syncedAt).changes)
   )
-  return factsLine(facts)
+  return factsLine(facts, { start: !afterNote })
 }
 
 /**
@@ -76,7 +86,8 @@ function workspaceFacts(title: string, sampleShown: boolean): string {
  * change's page shows the change's name: 16px text from the left edge, shortened with an ellipsis when
  * it is too long, on one line, and right after it the page's kind in a badge, "Workspace" (see
  * `badgedTitle`), and under them, as wide as the panel, a muted line of facts about the changes that show (see
- * `underTitle` and `workspaceFacts`). While the worktree's changes show and no worktree is named, there is no title, and
+ * `underTitle` and `workspaceFacts`). Over the worktree's changes, the workspace's note comes before the facts, when it
+ * has one, in full color, as a change's goal does on its page (see `workspaceNote`). While the worktree's changes show and no worktree is named, there is no title, and
  * the header holds its buttons alone. Then the tabs, the Active one named after its state, "Active",
  * "Todo" or "Done" (see `activeView`), and pressed as `pressTab` says, their row ending with the page's
  * `end`, such as the button that expands or collapses the listed changes' details (see
@@ -84,7 +95,7 @@ function workspaceFacts(title: string, sampleShown: boolean): string {
  * `dashboard` rows and its `body`, and the footer (see `sessions`).
  *
  * Keys: `header`, `worktree-title` for the title, the sample changes' too, `worktree-title-badge` for
- * its badge, `worktree-title-description` for the line under it, `tabs`, and `<tab>-body`
+ * its badge, `worktree-title-description` for what is under it, `tabs`, and `<tab>-body`
  * for the body, so each tab scrolls in a body of its own and a press opens another one at its top.
  */
 export function tabsLayout({
@@ -96,6 +107,7 @@ export function tabsLayout({
   const sampleShown = read(dataSource) === 'sample'
   const worktree = read(worktreeName)
   const titleText = sampleShown ? sampleProject : worktree
+  const note = sampleShown ? '' : workspaceNote()
   const worktreeTitle =
     titleText === ''
       ? null
@@ -111,7 +123,13 @@ export function tabsLayout({
           ),
           under: underTitle({
             id: 'worktree-title',
-            description: workspaceFacts(titleText, sampleShown),
+            subtitle: note,
+            bright: true,
+            description: workspaceFacts({
+              title: titleText,
+              sampleShown,
+              afterNote: note !== '',
+            }),
           }),
         }
   const tabRow = tabStrip({

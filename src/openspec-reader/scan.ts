@@ -23,6 +23,7 @@ import {
   logCost,
   longestDocument,
   readTimingLog,
+  shortened,
   splitArchiveName,
   taskCosts,
   taskTimes,
@@ -231,24 +232,6 @@ function unescaped(text: string): string {
       return ESCAPES[letter] ?? (/[ "/\\\t]/.test(letter) ? letter : all)
     }
   )
-}
-
-/**
- * How many characters of a goal the panel gets at most: almost four times what agents are told to write. Orca refuses
- * a layout with a text over 16,384, and keeps the last one, so a longer goal would stop the panel from updating.
- */
-const GOAL_LIMIT = 300
-
-/** `goal`, cut to `GOAL_LIMIT` characters, the last an ellipsis, when it is longer. */
-function shortened(goal: string): string {
-  // By code points, so the cut doesn't part the two halves of an emoji.
-  const characters = [...goal]
-  return characters.length <= GOAL_LIMIT
-    ? goal
-    : `${characters
-        .slice(0, GOAL_LIMIT - 1)
-        .join('')
-        .trimEnd()}…`
 }
 
 /**

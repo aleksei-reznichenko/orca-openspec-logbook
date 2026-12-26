@@ -25,10 +25,16 @@ export type Unchanged = { kind: 'unchanged' }
 /**
  * Which workspace the worker read for: the id of the one Orca's context named as the request arrived, or
  * `null` when it named none, or one without an id. Each answer of `openspec.changes`, `openspec.archive`,
- * `openspec.timing`, `openspec.document` and `openspec.chats` carries it, as Orca may focus another workspace while the
- * panel's read is on its way, and tell the panel only later. An answer without it, as a test may write it, names no workspace.
+ * `openspec.timing`, `openspec.document`, `openspec.chats` and `openspec.note` carries it, as Orca may focus another
+ * workspace while the panel's read is on its way, and tell the panel only later. An answer without it, as a test may write it, names no workspace.
  */
 export type ForWorkspace = { workspaceId?: string | null }
+
+/**
+ * The focused workspace's note: the first paragraph of its Notes field in Orca, on one line, as it is written. Empty
+ * for a workspace without one, and also where the worker can't ask: none focused, or one on another host.
+ */
+export type NoteAnswer = { note: string }
 
 /** What the worker found in the worktree focused in Orca. */
 export type ChangesAnswer =
@@ -260,6 +266,11 @@ declare module 'orca' {
       input: { terminalId: string }
       output: { focused: boolean }
     }
+    /**
+     * Reads the focused workspace's note from Orca. A request of its own, so nothing waits for Orca's CLI, which it
+     * takes, or fails with it. It fails, with a reason that holds nothing of the note, when the CLI can't give it.
+     */
+    'openspec.note': { output: NoteAnswer & ForWorkspace }
     /** Whether the panel draws its developer tools: while `pnpm run dev` runs (see `readMode`), and the plugin's version. */
     'openspec.mode': { output: ModeAnswer }
     /** Finds out which versions are installed, and asks GitHub for the latest release. It changes nothing. */
