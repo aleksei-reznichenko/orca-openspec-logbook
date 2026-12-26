@@ -4,7 +4,7 @@ import { atom, read, set } from 'orca'
  * What the person chose for the Sessions footer: whether what is under its heading shows, whether its earlier chats
  * do then, and the ids of the chats whose changes they hid, the last one hidden last.
  */
-type FooterChoice = { open: boolean; earlier: boolean; closedChats?: readonly string[] }
+export type FooterChoice = { open: boolean; earlier: boolean; closedChats?: readonly string[] }
 
 /** How many hidden chats are remembered: far more than the footer lists, and few enough to keep. */
 const closedLimit = 50

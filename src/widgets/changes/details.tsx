@@ -11,14 +11,16 @@ import {
   countBadge,
   countCell,
   expanderTooltip,
+  markWidth,
   mutedLine,
   slot,
   tabStrip,
   treeNode,
 } from '../../shared/ui'
 import { designToggle, designView } from './design-view'
-import { openDocumentButton } from './document-view'
+import { oneLine, openDocumentButton } from './document-view'
 import { proposalView, sectionsToggle } from './proposal-view'
+import { leftOut, pageRoom, rowNodes, rowsThatFit } from './room'
 import { phasesToggle, spentView } from './spent-view'
 import type { ChangeListState, RowEnd } from './state'
 import {
@@ -179,9 +181,61 @@ export function taskText(task: Task): string {
   return task.text.replace(/`/g, '')
 }
 
-/** A task's first line, without Markdown code marks. */
+/**
+ * The most characters that a row has of a task's first line or a group's title: more than a panel is wide enough for.
+ */
+const longestLine = 300
+
+/** A task's first line, without Markdown code marks, cut after `longestLine`. */
 export function taskLine(task: Task): string {
-  return taskText(task).split('\n')[0] ?? ''
+  return oneLine(taskText(task).split('\n')[0] ?? '', longestLine)
+}
+
+/** A group's title as its row has it, cut after `longestLine`. */
+const groupTitle = (group: TaskGroup) => oneLine(group.title, longestLine)
+
+/**
+ * The most of a task's full text that its details show, so that those of any task fit in a layout, whose texts Orca
+ * takes up to 16,384 characters. Of 11,000 tasks in long lists, the longest had 7,310 characters and 58 lines.
+ */
+const longestDetails = { characters: 10_000, lines: 200 }
+
+/** A task's full text as its details show it (see `taskText`), cut after `longestDetails`. */
+function detailsText(task: Task): string {
+  const text = taskText(task)
+  const shown = text.slice(0, longestDetails.characters).split('\n').slice(0, longestDetails.lines).join('\n')
+  return shown.length < text.length ? `${shown}…` : text
+}
+
+/**
+ * What a task's row counts for at most in a layout (see `rowNodes`), in the change keyed `key`, with its details `open`
+ * or not and, where rows show it, its busy time or cost (`timed`). It draws 11 nodes, and 5 more for a time at its end;
+ * or with open details 9, 2 more for each line, and 2 for a time after the last. Its number is in its button's name
+ * too. `most` is the larger of the two counts, as a press on its expander turns one into the other.
+ */
+export function taskNodes(
+  task: Task,
+  { key, open, timed }: { key: string; open: boolean; timed: boolean }
+): { nodes: number; most: number } {
+  const details = detailsText(task)
+  const closed = rowNodes({ row: 'leaf', nodes: timed ? 16 : 11, texts: [task.id, taskLine(task), task.id], key })
+  const opened = rowNodes({
+    row: 'leaf',
+    nodes: 9 + 2 * details.split('\n').length + (timed ? 2 : 0),
+    texts: [task.id, details, task.id],
+    key,
+  })
+  return { nodes: open ? opened : closed, most: Math.max(opened, closed) }
+}
+
+/**
+ * What a group's row counts for at most in a layout (see `rowNodes`), in the change keyed `key`. It draws 13 nodes, 6
+ * more once a task is checked, for the fill of its count's line, and 3 more with a busy time or a cost before its count
+ * (`timed`). Its title is in its chevron's name too.
+ */
+export function groupNodes(group: TaskGroup, { key, timed }: { key: string; timed: boolean }): number {
+  const nodes = 13 + (group.tasks.some(({ done }) => done) ? 6 : 0) + (timed ? 3 : 0)
+  return rowNodes({ row: 'branch', nodes, texts: [groupTitle(group), groupTitle(group)], key })
 }
 
 /**
@@ -406,6 +460,12 @@ function artifactsRow({
  * its left edge under the title's first letter (see `childInset`). "No tasks yet." starts where a
  * group's title would. The groups' counts end at the right edge.
  *
+ * Where the tasks of the open groups are more than a layout takes, each group shows its first ones, that with the first
+ * unchecked task before the others (see `rowsThatFit`), and under them a muted line counts the rest, from where their
+ * text starts: "13 tasks aren't shown. Collapse other groups to make room.", the last part only while another group is
+ * open. Of so many groups that their rows don't fit, the last are left out too, but never that with the first unchecked
+ * task, and counted under the others: "40 groups aren't shown.", with the same last part while a group is open.
+ *
  * Keys start with `id`, and `<change>` in them is the change's key (see `changeKey`): the Artifacts row's own
  * (see `artifactsRow`) and `<id>-gap-<change>` for the space under it;
  * `<id>-group-<change>:<n>`,
@@ -415,9 +475,10 @@ function artifactsRow({
  * `<id>-end-space-<change>:<n>` for the divider that ends its tasks and the space after it (see `treeNode`);
  * `<id>-task-<change>:<n>:<i>`, `<id>-expander-<change>:<n>:<i>` and
  * `<id>-task-details-<change>:<n>:<i>` for the ith task of that group (from 1), its details expander
- * and, while its details show, the column of its full text inside its row; and `<id>-no-tasks-<change>` when there are no groups. Tasks are keyed by
- * position, not by number: a `tasks.md` can repeat a number by mistake, and Orca refuses two children
- * with the same key.
+ * and, while its details show, the column of its full text inside its row; `<id>-tasks-left-<change>:<n>` for the line
+ * about the tasks of that group that aren't shown, and `<id>-groups-left-<change>` for the one about groups; and
+ * `<id>-no-tasks-<change>` when there are no groups. Tasks are keyed by position, not by number: a `tasks.md` can
+ * repeat a number by mistake, and Orca refuses two children with the same key.
  */
 export function changeDetails({
   id,
@@ -450,7 +511,7 @@ export function changeDetails({
       lead: { mark: { done: task.done } },
       prefix: task.id,
       inlinePrefix: true,
-      text: open ? taskText(task) : taskLine(task),
+      text: open ? detailsText(task) : taskLine(task),
       ...(open
         ? { wrap: { key: `${id}-task-details-${taskKey}`, ...(time === undefined ? {} : { after: time }) } }
         : {}),
@@ -481,10 +542,16 @@ export function changeDetails({
 
   // The nth group, a branch whose children are its tasks: its chevron, then its title, its number
   // muted and the rest in the same colour as a change's name, and its count at the right end. Its tasks' marks start under its title's first letter. While the archive's times
-  // show, the group's busy time, its tasks' added up, comes before the count, muted, and a dot after it.
-  const groupNode = (group: TaskGroup, n: number): OrcaNode[] => {
-    const open = isOpen(choices, change, group)
-    const title = splitGroupTitle(group.title)
+  // show, the group's busy time, its tasks' added up, comes before the count, muted, and a dot after it. While it is
+  // `open`, it shows its first `shown` tasks, and a line that counts the rest, with the way to make room for them where
+  // `others` are open.
+  const groupNode = (
+    group: TaskGroup,
+    n: number,
+    { open, shown, others }: { open: boolean; shown: number; others: boolean }
+  ): OrcaNode[] => {
+    const title = groupTitle(group)
+    const { number, name } = splitGroupTitle(title)
     const time = rowAmountText(amount, group.tasks)
     const count = countBadge({
       key: `${id}-count-${key}:${n}`,
@@ -497,13 +564,13 @@ export function changeDetails({
         chevron: {
           key: `${id}-chevron-${key}:${n}`,
           open,
-          label: `${open ? 'Collapse' : 'Expand'} ${group.title}`,
+          label: `${open ? 'Collapse' : 'Expand'} ${title}`,
           onToggle: () => chooseGroupStates(key, { [groupId(change, group)]: !open }),
         },
       },
-      prefix: title.number,
+      prefix: number,
       inlinePrefix: true,
-      text: title.name,
+      text: name,
       trailing:
         time === undefined ? (
           count
@@ -521,7 +588,16 @@ export function changeDetails({
         end: { key: `${id}-end-${key}:${n}`, spaceKey: `${id}-end-space-${key}:${n}` },
         rows: (at) => {
           const markInset = childInset(at.labelStart, 'mark')
-          return group.tasks.flatMap((task, i) => taskNode(task, `${key}:${n}:${i + 1}`, markInset))
+          return [
+            ...group.tasks.slice(0, shown).flatMap((task, i) => taskNode(task, `${key}:${n}:${i + 1}`, markInset)),
+            ...leftOut({
+              key: `${id}-tasks-left-${key}:${n}`,
+              inset: markInset + markWidth,
+              count: group.tasks.length - shown,
+              noun: 'task',
+              others: others ? 'groups' : undefined,
+            }),
+          ]
         },
       },
     })
@@ -550,5 +626,33 @@ export function changeDetails({
   }
   const groups = shownGroups(change)
   if (groups.length === 0) return [mutedLine(`${id}-no-tasks-${key}`, slot, 'No tasks yet.')]
-  return groups.flatMap((group, index) => groupNode(group, index + 1))
+  const timed = (tasks: readonly Task[]) => rowAmountText(amount, tasks) !== undefined
+  const first = currentGroup(change)
+  const branches = groups.map((group, index) => ({
+    own: groupNodes(group, { key, timed: timed(group.tasks) }),
+    rows: isOpen(choices, change, group)
+      ? group.tasks.map((task, i) =>
+          taskNodes(task, { key, open: taskDetails.includes(`${key}:${index + 1}:${i + 1}`), timed: timed([task]) })
+        )
+      : [],
+    first: group === first,
+  }))
+  // Every group here has tasks, so one without rows is collapsed.
+  const isBranchOpen = (index: number) => branches[index].rows.length > 0
+  const counts = rowsThatFit(branches, pageRoom())
+  const openGroups = counts.filter((shown, index) => shown !== undefined && isBranchOpen(index)).length
+  return [
+    ...counts.flatMap((shown, index) =>
+      shown === undefined
+        ? []
+        : groupNode(groups[index], index + 1, { open: isBranchOpen(index), shown, others: openGroups > 1 })
+    ),
+    ...leftOut({
+      key: `${id}-groups-left-${key}`,
+      inset: slot,
+      count: counts.filter((shown) => shown === undefined).length,
+      noun: 'group',
+      others: openGroups > 0 ? 'groups' : undefined,
+    }),
+  ]
 }

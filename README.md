@@ -33,7 +33,7 @@ In Orca, open **Settings → Plugins → Add plugin → From a Git URL…** and 
 https://github.com/arigalil/orca-openspec-logbook
 ```
 
-Add `#v<version>` to the URL to pin a [release](https://github.com/arigalil/orca-openspec-logbook/releases). From a terminal, `orca plugin install arigalil/orca-openspec-logbook` does the same. Orca then shows what the plugin can access (see [Permissions](#permissions)). It runs only once you approve it.
+Add `#v<version>` to the URL to pin a [release](https://github.com/arigalil/orca-openspec-logbook/releases). From a terminal, `orca plugin install arigalil/orca-openspec-logbook` does the same (on Linux, Orca's command is `orca-ide`). Orca then shows what the plugin can access (see [Permissions](#permissions)). It runs only once you approve it.
 
 Open the panel from its icon (layers) in the right sidebar's activity bar.
 

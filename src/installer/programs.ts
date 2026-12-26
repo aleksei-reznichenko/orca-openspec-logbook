@@ -29,9 +29,20 @@ export function findClaude(env: Environment, platform: string): string | null {
   return onPath(platform === 'win32' ? 'claude.exe' : 'claude', env)
 }
 
+/** The names that Orca's CLI has. */
+export type OrcaName = 'orca' | 'orca-ide'
+
+/**
+ * What a person types for Orca's CLI on `platform`. On Linux `orca` is GNOME's screen reader, which passes over
+ * arguments it doesn't know and may start to speak, so Orca takes another name there.
+ */
+export function orcaName(platform: string): OrcaName {
+  return platform === 'linux' ? 'orca-ide' : 'orca'
+}
+
 /** The path of Orca's CLI: the one inside the running app, which no `PATH` needs to name, or else the first on `PATH`. */
 export function findOrca(env: Environment, platform: string): string | null {
-  const name = platform === 'win32' ? 'orca.exe' : 'orca'
+  const name = platform === 'win32' ? 'orca.exe' : orcaName(platform)
   const own = env.ORCA_APP_RESOURCES_PATH && join(env.ORCA_APP_RESOURCES_PATH, 'bin', name)
   return own && isProgram(own) ? own : onPath(name, env)
 }

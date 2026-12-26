@@ -14,7 +14,7 @@ import {
   rowAmountText,
   spentTotal,
 } from '../../entities/change'
-import { footerRowCounts, isMarkFull, statusOn } from '../../entities/chat'
+import { isMarkFull, statusOn } from '../../entities/chat'
 import type { Change, ChangesAnswer, ChatStatus } from '../../shared/openspec'
 import type { LeafMark } from '../../shared/ui'
 import {
@@ -27,6 +27,7 @@ import {
   slot,
   treeNode,
 } from '../../shared/ui'
+import { mostInLayout, sessionsNodes } from './room'
 import type { ChangeListState, RowEnd } from './state'
 import { chooseDetails } from './state'
 import { changeSummary, hasGoalOrDays } from './summary'
@@ -211,34 +212,22 @@ function chatStatusOf(change: Change): ChatStatus | undefined {
 }
 
 /**
- * What the Sessions footer under the list draws at most, as Orca counts a layout (see `countThatFit`, and
- * `sessions` in src/app/sessions.tsx, which draws it): 73 for its box, divider, space and heading with its six
- * marks, each in a box and at most the dot that pulses, an image in two boxes of its own (see `leafMark`), and its
- * guide, the row of its earlier chats with their divider and guide, and the two lines about what failed; then 23 for
- * each chat, 24 for each of their changes with its amount, count and button, and 4 for each line that counts some left
- * out. All of it counts as open, its earlier chats too. Without a footer, nothing.
- */
-function sessionsNodes(): number {
-  const rows = footerRowCounts(read(dataSource) === 'sample')
-  return rows ? 73 + 23 * rows.chats + 24 * rows.changes + 4 * rows.lines : 0
-}
-
-/**
  * How many of `changes`, from the first, can show their details at once in a list of them all: at least one. Orca
  * refuses a layout of more than 5,000 elements and texts and keeps showing the last one it accepted, so a press that
- * goes past that seems to do nothing. This adds up what each part of the panel draws at most: the Sessions footer (see
- * `sessionsNodes`), the months' dividers, every change's row, with what the person can turn on with one press or a chat
- * can add, whether or not it shows, and the details of the first changes. It leaves 500 for what a later read brings,
- * such as more changes. Keep the counts in step with how `changeList`, `changeSummary` and `treeNode` draw.
+ * goes past that seems to do nothing. This adds up what each part of the panel draws at most: the Sessions footer, all
+ * of it open (see `sessionsNodes`), the months' dividers, every change's row, with what the person can turn on with one
+ * press or a chat can add, whether or not it shows, and the details of the first changes. It leaves 500 for what a
+ * later read brings, such as more changes. Keep the counts in step with how `changeList`, `changeSummary` and
+ * `treeNode` draw.
  */
 function countThatFit(changes: readonly Change[]): number {
   const count = (has: (change: Change) => boolean) => changes.filter(has).length
   let room =
-    5000
+    mostInLayout
     - 500
     // The panel around the rows takes less.
     - 100
-    - sessionsNodes()
+    - sessionsNodes({ allOpen: true })
     - monthDividerNodes * monthStarts(changes).size
     // A change's row with its count and its open button.
     - 13 * changes.length

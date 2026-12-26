@@ -79,6 +79,15 @@ test("takes the running app's own orca before one on PATH", async () => {
   })
 })
 
+test("takes orca-ide on Linux, and never the screen reader's orca", async () => {
+  await withPrograms({ 'app/bin/orca-ide': '', 'ide/orca-ide': '', 'gnome/orca': '' }, async (root) => {
+    const env = path(`${root}/gnome`, `${root}/ide`)
+    assert.equal(findOrca({ ...env, ORCA_APP_RESOURCES_PATH: `${root}/app` }, 'linux'), `${root}/app/bin/orca-ide`)
+    assert.equal(findOrca(env, 'linux'), `${root}/ide/orca-ide`, 'no app named')
+    assert.equal(findOrca(path(`${root}/gnome`), 'linux'), null, 'the screen reader alone')
+  })
+})
+
 test('runs a program with its arguments as they are, in its folder and environment', async () => {
   const script = 'printf "%s|" "$@" "$NAME"; pwd; echo "a warning" >&2; exit 3'
   await withPrograms({ show: script, 'work/file': '' }, async (root) => {

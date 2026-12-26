@@ -1,5 +1,6 @@
 import type { MountOptions, TestPanel } from 'orca/testing'
 import { assert, hostError, mockHost, test } from 'orca/testing'
+import type { ChangeMemory } from '../../entities/change'
 import type { Change, TimingAmounts, TimingBreakdown, TimingItem } from '../../shared/openspec'
 import {
   boxes,
@@ -7,11 +8,16 @@ import {
   changeRequests,
   deferred,
   detailsShown,
+  done,
   drawn,
   goBack,
   group,
   guide,
   landed,
+  layoutSize,
+  layoutWeight,
+  mostChats,
+  mountPage,
   mountPanel,
   nextRead,
   nodes,
@@ -20,12 +26,16 @@ import {
   pageRows,
   pressDetails,
   pressEntry,
+  sizeOf,
   startOf,
   task,
   text,
+  treeRows,
+  weightOf,
   withHeartbeats,
 } from '../../testing'
-import { runName, useLabel } from './spent-view'
+import { mostInLayout } from './room'
+import { runName, spentNodes, useLabel } from './spent-view'
 
 const minutes = (count: number) => count * 60_000
 const seconds = (count: number) => count * 1000
@@ -1040,5 +1050,307 @@ test("shows a sample change's own breakdown, asking the worker for nothing", asy
     assert.ok(text(view, 'change-page-wall-show-change-time')?.startsWith('Wall time '))
     assert.deepEqual(openPhases(view, 'show-change-time'), [4], 'apply, its latest')
     assert.deepEqual(changeRequests(view.host), [])
+  })
+})
+
+// change-page, "Spent items that don't fit", "A Spent view of any length" and "Phases that don't fit"
+
+/**
+ * The time of the change "long", costs and all: for each phase of `items`, in order, that many tasks of a minute each,
+ * the last phase started last, and as many rows of "Models" as `models`: one model the rates price, at that many
+ * efforts.
+ */
+function longBreakdown(items: Record<string, number>, models = 1): TimingBreakdown {
+  const use = Array.from({ length: models }, (_, n) => ({
+    model: 'claude-opus-5-6',
+    effort: `${n + 1}`,
+    req: 1,
+    out: 1000 * (models - n),
+  }))
+  const phases = Object.entries(items).map(([phase, count]) => ({
+    phase,
+    ...part(minutes(count), count),
+    use,
+    wallMs: minutes(count),
+    items: Array.from({ length: count }, (_, i) => taskItem(`1.${i + 1}`, minutes(1), 1)),
+  }))
+  const whole = phases.reduce((sum, { items: { length } }) => sum + length, 0)
+  const last = phases.at(-1)?.phase
+  return {
+    ...part(minutes(whole), whole),
+    use,
+    wallMs: minutes(whole),
+    pricedCost: whole,
+    anyPriced: true,
+    current: last,
+    phases,
+  }
+}
+
+/**
+ * Shows the Spent view of the change "long", or `name`, whose time is `time`, with its `phases` and the branches of its
+ * `footer` open. Each of its tasks says `words`.
+ */
+async function showLong(
+  beat: () => void,
+  time: TimingBreakdown,
+  {
+    name = 'long',
+    words = 'x'.repeat(2000),
+    phases = {},
+    footer = {},
+    ...more
+  }: { name?: string; words?: string } & Pick<ChangeMemory, 'phases' | 'footer'> &
+    Pick<Parameters<typeof mountPage>[0], 'amount' | 'chats'> = {}
+): Promise<TestPanel> {
+  const tasks = Array.from({ length: 1000 }, (_, i) => task(`1.${i + 1}`, true, words))
+  const item = { ...change(name, [group('1. Long', ...tasks)]), busyMs: time.ms, cost: time.pricedCost }
+  const view = await mountPage({
+    item,
+    left: { view: 'spent', phases, footer },
+    breakdown: time,
+    amount: 'time',
+    ...more,
+  })
+  mounted.add(view)
+  beat()
+  await landed(view)
+  assert.deepEqual(view.errors, [])
+  return view
+}
+
+/**
+ * What stands under each open phase of the change "long", as [the phase's number, how many of its items, the line that
+ * counts the others]. Fails unless the items are its first ones, in order, and that line comes right after them.
+ */
+function underPhases(view: TestPanel): [number, number, string?][] {
+  return openBranches(view, 'change-page-phase-chevron-long').map((n) => {
+    const keys = treeRows(view, `change-page-phase-children-long:${n}`).map(({ key }) => key ?? '')
+    const shown = keys.filter((key) => key.startsWith('change-page-time-item-')).length
+    const left = `change-page-items-left-long:${n}`
+    const items = Array.from({ length: shown }, (_, i) => `change-page-time-item-long:${n}:${i + 1}`)
+    const line = keys.includes(left)
+    const rows = keys.filter((key) => !key.startsWith('change-page-phase-end-'))
+    assert.deepEqual(rows, [...items, ...(line ? [left] : [])])
+    return line ? [n, shown, text(view, left)] : [n, shown]
+  })
+}
+
+test('shows as many items of a long phase as fit, then a line that counts the others, and the footer', async () => {
+  await withSpentViews(async (beat) => {
+    // "A long apply phase"
+    const view = await showLong(beat, longBreakdown({ explore: 5, apply: 400 }))
+    const [[n, shown, line], ...others] = underPhases(view)
+    assert.deepEqual([n, others], [2, []])
+    assert.ok(shown > 190 && shown < 230, `${shown} shown`)
+    assert.equal(line, `${400 - shown} items aren't shown.`)
+    assert.ok(layoutSize(view) > 4800, `${layoutSize(view)} of 5,000`)
+    // It starts where the items' text does.
+    const left = 'change-page-items-left-long:2'
+    assert.equal(startOf(view, left), startOf(view, 'change-page-time-item-long:2:1') + 16)
+    // "The footer under a long phase"
+    assert.deepEqual(
+      pageRows(view)
+        .map(({ key }) => key)
+        .slice(-6),
+      [
+        left,
+        ...['footer-divider', 'footer-space', 'models', 'tokens', 'wall'].map((part) => `change-page-${part}-long`),
+      ]
+    )
+  })
+})
+
+test("shows the latest phase's items before those of the others from the top", async () => {
+  await withSpentViews(async (beat) => {
+    // "The latest phase"
+    const phases = { explore: true, apply: true, verify: true }
+    const view = await showLong(beat, longBreakdown({ explore: 3, apply: 400, verify: 3 }), { phases })
+    const [explore, [n, shown, line], verify] = underPhases(view)
+    assert.deepEqual([explore, n, verify], [[1, 3], 2, [3, 3]])
+    assert.equal(line, `${400 - shown} items aren't shown. Collapse other phases to make room.`)
+    // So does a latest phase that is long itself, with nothing left for the others.
+    const long = await showLong(beat, longBreakdown({ explore: 3, apply: 400 }), { phases })
+    const [first, [, most]] = underPhases(long)
+    assert.deepEqual(first, [1, 0, "3 items aren't shown. Collapse other phases to make room."])
+    assert.ok(most > shown - 10, `${most} shown`)
+  })
+})
+
+test("shows every row of the footer's open branches before any item", async () => {
+  await withSpentViews(async (beat) => {
+    // "Opening a branch of the footer"
+    const view = await showLong(beat, longBreakdown({ apply: 400 }, 12))
+    const [[, before]] = underPhases(view)
+    await view.press({ testId: 'change-page-models-chevron-long' })
+    assert.deepEqual(
+      treeRows(view, 'change-page-models-children-long').map(({ key }) => key),
+      [...Array.from({ length: 12 }, (_, i) => `change-page-models-leaf-long:${i + 1}`), 'change-page-models-end-long']
+    )
+    const [[, shown, line]] = underPhases(view)
+    assert.ok(shown < before - 10, `${shown} of ${before} shown`)
+    assert.equal(line, `${400 - shown} items aren't shown.`)
+    // It goes on updating.
+    await view.press({ testId: 'change-page-models-chevron-long' })
+    assert.deepEqual(underPhases(view), [[1, before, `${400 - before} items aren't shown.`]])
+    assert.deepEqual(view.errors, [])
+  })
+})
+
+/** The numbers of the phases of the change "long" whose rows its Spent view draws, in the order it draws them. */
+const drawnPhases = (view: TestPanel) =>
+  nodes(view)
+    .flatMap(({ key }) => /^change-page-phase-long:(\d+)$/.exec(key ?? '')?.[1] ?? [])
+    .map(Number)
+
+test('counts the phases, and the rows of the footer, of a log that names more than fit', async () => {
+  await withSpentViews(async (beat) => {
+    // "More phases than fit", with long names in a script that takes 3 bytes for each letter
+    const items = Object.fromEntries(Array.from({ length: 1000 }, (_, n) => [`${n + 1} ${'任'.repeat(2000)}`, 2]))
+    const view = await showLong(beat, longBreakdown(items, 1000))
+    /**
+     * The first phases and the latest, its items right after its row, then the line about the others, then the footer.
+     */
+    const holds = (latestItems: [number, string?]) => {
+      assert.ok(layoutWeight(view) <= mostInLayout, `${layoutSize(view)} that use ${layoutWeight(view)}`)
+      const drawn = drawnPhases(view)
+      const first = Array.from({ length: drawn.length - 1 }, (_, i) => i + 1)
+      assert.deepEqual(drawn, [...first, 1000])
+      assert.deepEqual(underPhases(view), [[1000, ...latestItems]])
+      const left = `${1000 - drawn.length} phases aren't shown. Collapse other phases to make room.`
+      assert.equal(text(view, 'change-page-phases-left-long'), left)
+      const keys = pageRows(view).map(({ key }) => key ?? '')
+      const [latest, line] = ['change-page-phase-long:1000', 'change-page-phases-left-long'].map((key) =>
+        keys.indexOf(key)
+      )
+      assert.equal(line - latest, latestItems[1] === undefined ? latestItems[0] + 1 : latestItems[0] + 2)
+      assert.equal(keys[line + 1], 'change-page-footer-divider-long')
+      return drawn.length
+    }
+    const shown = holds([2])
+    assert.ok(shown > 200, `${shown} phases`)
+    // The rows of the footer take their room first, which leaves the latest phase none for its items.
+    for (const branch of ['models', 'wall']) {
+      await view.press({ testId: `change-page-${branch}-chevron-long` })
+      const rows = treeRows(view, `change-page-${branch}-children-long`)
+      const leaves = rows.filter(({ key }) => key?.startsWith(`change-page-${branch}-leaf-`)).length
+      assert.equal(text(view, `change-page-${branch}-rows-left-long`), `${1000 - leaves} rows aren't shown.`)
+      assert.deepEqual(view.errors, [], branch)
+      assert.ok(holds([0, "2 items aren't shown."]) < shown)
+    }
+  })
+})
+
+// What the rows count for as the view works out how many fit (see src/widgets/changes/room.ts), held to what they draw.
+
+test('counts for each row of the Spent view the nodes that it draws at most, whose size is within their share', async () => {
+  await withSpentViews(async (beat) => {
+    const long = breakdown()
+    const use = [
+      {
+        model: 'claude-opus-5-6',
+        effort: 'max',
+        req: 20,
+        out: 9000,
+        think: 4000,
+        read: 900_000,
+        w1h: 40_000,
+        in: 9000,
+      },
+      { model: 'claude-haiku-5-5', req: 2, out: 300 },
+    ]
+    // Requests in each part, so that a share comes after what ran it, and a phase that started without a time.
+    const time: TimingBreakdown = {
+      ...long,
+      use,
+      phases: [
+        ...long.phases.map((phase) => ({ ...phase, use, items: phase.items.map((item) => ({ ...item, use })) })),
+        { phase: 'archive', ...part(0), wallMs: 0, items: [] },
+      ],
+    }
+    const open = {
+      phases: { explore: true, apply: true, verify: true },
+      footer: { models: true, tokens: true, wall: true },
+    }
+    for (const amount of ['time', 'cost', 'none'] as const) {
+      for (const footer of [open.footer, undefined]) {
+        const view = await showLong(beat, time, { phases: open.phases, footer, amount })
+        /** Holds `count` to the largest of the rows whose keys match `keys`. */
+        const holds = (keys: RegExp, count: number) => {
+          const sizes = nodes(view).flatMap((node) => (keys.test(node.key ?? '') ? [weightOf(node)] : []))
+          assert.equal(Math.max(...sizes), count, `${keys}, ${amount}: ${sizes}`)
+        }
+        holds(/^change-page-phase-long:\d+$/, spentNodes.phase)
+        holds(/^change-page-time-item-long:\d+:\d+$/, spentNodes.item)
+        holds(/^change-page-time-item-long:2:3$/, spentNodes.tickedWith)
+        holds(/^change-page-(models|tokens|wall)-long$/, spentNodes.branch)
+        const edge = nodes(view).filter(({ key }) => /^change-page-footer-(divider|space)-long$/.test(key ?? ''))
+        assert.equal(
+          edge.map(sizeOf).reduce((sum, size) => sum + size, 0),
+          spentNodes.divider
+        )
+        if (footer) holds(/^change-page-(models|tokens|wall)-leaf-long:\d+$/, spentNodes.leaf)
+      }
+    }
+  })
+})
+
+test('keeps 1,000 items within what Orca draws, over no sessions and the most there can be', async () => {
+  await withSpentViews(async (beat) => {
+    const time = longBreakdown({ explore: 400, propose: 300, apply: 300 }, 20)
+    const phases = { explore: true, propose: true, apply: true }
+    const footers: Record<string, boolean>[] = [{}, { models: true, tokens: true, wall: true }]
+    for (const footer of footers) {
+      for (const amount of ['time', 'cost', 'none'] as const) {
+        for (const chats of [undefined, mostChats(['long', 'second', 'third'])]) {
+          const view = await showLong(beat, time, { phases, footer, amount, ...(chats ? { chats } : {}) })
+          const size = layoutSize(view)
+          // Full, but for what the page and the sessions count over what they draw.
+          assert.ok(
+            size <= mostInLayout && size > mostInLayout - 300,
+            `${size} with ${amount}, ${chats ? 'most' : 'no'} sessions`
+          )
+          await done(view)
+          mounted.delete(view)
+        }
+      }
+    }
+  })
+})
+
+test('keeps items with long texts within what Orca takes, over no sessions and the most there can be', async () => {
+  // A script that takes 3 bytes for each letter, in all that a row can say. The names of models aren't cut.
+  const [words, model] = ['任'.repeat(300), '任'.repeat(2000)]
+  const use = Array.from({ length: 20 }, (_, i) => ({ model: `${model}${i}`, req: 1, out: 1000 }))
+  const amounts = { ...part(minutes(1), 1), use: use.slice(0, 2) }
+  /** The time of 1,000 items like `item` in three open phases. */
+  const timeOf = (item: TimingItem): TimingBreakdown => {
+    const time = longBreakdown({ [words]: 400, propose: 300, apply: 300 })
+    const phases = time.phases.map((phase) => ({ ...phase, use: amounts.use, items: phase.items.map(() => item) }))
+    return { ...time, use, phases }
+  }
+  await withSpentViews(async (beat) => {
+    for (const item of [
+      { kind: 'artifact', file: words, op: words, ...amounts },
+      { kind: 'task', id: '1.1', ...amounts },
+      { kind: 'task', id: '1.1', with: words, ...amounts },
+    ] satisfies TimingItem[]) {
+      for (const amount of ['cost', 'none'] as const) {
+        for (const [name, footer, chats] of [
+          ['long', {}, undefined],
+          ['n'.repeat(255), { models: true, tokens: true, wall: true }, undefined],
+          ['long', { models: true }, mostChats(['long', 'second', 'third'], '任'.repeat(512))],
+        ] as const) {
+          const phases = { [words]: true, propose: true, apply: true }
+          const more = { name, words, phases, footer: { ...footer }, amount, ...(chats ? { chats } : {}) }
+          const view = await showLong(beat, timeOf(item), more)
+          const shown = nodes(view).filter(({ key }) => key?.startsWith('change-page-time-item-')).length
+          const of = `${shown} of ${Object.keys(item)}, ${amount}, ${chats ? 'most' : 'no'} sessions`
+          assert.ok(shown > 0 && layoutWeight(view) <= mostInLayout, `${of}: ${layoutWeight(view)}`)
+          await done(view)
+          mounted.delete(view)
+        }
+      }
+    }
   })
 })

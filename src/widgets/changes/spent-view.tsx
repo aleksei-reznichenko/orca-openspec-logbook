@@ -4,16 +4,20 @@ import type { RowAmount, TimeMeasure } from '../../entities/change'
 import { changeKey, noteSpentView, timingOf } from '../../entities/change'
 import type { Change, TimingAmounts, TimingBreakdown, TimingItem, TimingPhase, TimingUse } from '../../shared/openspec'
 import { costOf, costText, minuteDuration, tokensText } from '../../shared/openspec'
+import type { LeafMark } from '../../shared/ui'
 import {
   childInset,
   endDivider,
   endDividerSpace,
+  markWidth,
   mutedLine,
   progressPercent,
   shareBadge,
   slot,
   treeNode,
 } from '../../shared/ui'
+import { oneLine } from './document-view'
+import { leftOut, pageRoom, rowNodes, rowsThatFit } from './room'
 import type { ChangeListState } from './state'
 import { chooseFooter, choosePhase, choosePhaseStates } from './state'
 
@@ -26,9 +30,12 @@ export function shownMeasure(breakdown: TimingBreakdown, amount: RowAmount): Tim
   return amount === 'cost' && breakdown.anyPriced ? 'cost' : 'busy'
 }
 
-/** A phase's name as its row shows it: capitalized, as "Apply", or "Before a phase" for the lines before the first. */
+/**
+ * A phase's name as its row shows it: capitalized, as "Apply", or "Before a phase" for the lines before the first. It
+ * is cut as a document's titles are (see `oneLine`), as a log edited by hand can hold any.
+ */
 export function phaseName(phase: TimingPhase): string {
-  const name = phase.phase ?? ''
+  const name = oneLine(phase.phase ?? '')
   return name === '' ? 'Before a phase' : name.charAt(0).toUpperCase() + name.slice(1)
 }
 
@@ -291,37 +298,47 @@ function wallPart({ ms, wallMs, phases }: TimingBreakdown): FooterPart {
 }
 
 /**
+ * The branches of a Spent view's footer (see `spentFooter`): "Models" (see `modelsPart`) and "Tokens" (see
+ * `tokensPart`), both left out for a log that records no requests, and "Wall time" (see `wallPart`).
+ */
+function footerParts(breakdown: TimingBreakdown, measure: TimeMeasure, shareOnly: boolean): FooterPart[] {
+  const wall = wallPart(breakdown)
+  if (breakdown.use.length === 0) return [wall]
+  return [modelsPart(breakdown, measure, shareOnly), tokensPart(breakdown, shareOnly), wall]
+}
+
+/**
  * The end of a change's Spent view, under its phases, about the change as a whole: a divider across the
- * view, from the page's left edge to the right edge, then its branches,
- * "Models" (see `modelsPart`) and "Tokens" (see `tokensPart`), both left out for a log that records no
- * requests, and "Wall time" (see `wallPart`). Each is drawn as a phase is, collapsed
- * until the person opens it, and its leaves as items, with a bullet: a leaf ends with its amount and a line
- * filled to its share, named "<share>% of the <of>" for screen readers, or, with `shareOnly`, with the share
- * alone, as "69%", and with nothing when its amount isn't known.
+ * view, from the page's left edge to the right edge, then its branches, `parts` (see `footerParts`). Each is
+ * drawn as a phase is, collapsed until the person opens it, and its leaves as items, with a bullet: a leaf ends
+ * with its amount and a line filled to its share, named "<share>% of the <of>" for screen readers, or, with
+ * `shareOnly`, with the share alone, as "69%", and with nothing when its amount isn't known. `counts` says how
+ * many leaves of each branch fit (see `spentRoom`): a muted line under them counts the others.
  *
  * Keys: `<id>-footer-divider-<change>` and `<id>-footer-space-<change>` for the divider and the space after
  * it (see `endDivider`); for each branch, by its id, `<id>-<branch>-<change>`, `<id>-<branch>-chevron-<change>`
  * and `<id>-<branch>-amount-<change>` for its row, its chevron and its amount, `<id>-<branch>-children-<change>`,
  * `<id>-<branch>-guide-<change>`, `<id>-<branch>-end-<change>` and `<id>-<branch>-end-space-<change>` for what
- * an open one draws (see `treeNode`), and `<id>-<branch>-leaf-<change>:<n>` and
- * `<id>-<branch>-leaf-amount-<change>:<n>` for its nth leaf (from 1) and its amount.
+ * an open one draws (see `treeNode`), `<id>-<branch>-leaf-<change>:<n>` and
+ * `<id>-<branch>-leaf-amount-<change>:<n>` for its nth leaf (from 1) and its amount, and
+ * `<id>-<branch>-rows-left-<change>` for the line about the leaves left out.
  */
 function spentFooter({
   id,
   key,
   choices,
-  breakdown,
-  measure,
+  parts,
+  counts,
   shareOnly,
 }: {
   id: string
   key: string
   choices: Readonly<Record<string, boolean>>
-  breakdown: TimingBreakdown
-  measure: TimeMeasure
+  parts: readonly FooterPart[]
+  counts: readonly number[]
   shareOnly: boolean
 }): OrcaNode[] {
-  const partNode = ({ branch, name, after, amount, of, leaves }: FooterPart): OrcaNode[] => {
+  const partNode = ({ branch, name, after, amount, of, leaves }: FooterPart, shown: number): OrcaNode[] => {
     const keyOf = (part: string) => `${id}-${branch}-${part}-${key}`
     const open = isFooterOpen(choices, key, branch)
     const leafNode = (leaf: FooterPart['leaves'][number], n: number, markInset: number): OrcaNode[] => {
@@ -363,20 +380,98 @@ function spentFooter({
         guideKey: keyOf('guide'),
         end: { key: keyOf('end'), spaceKey: keyOf('end-space') },
         empty: leaves.length === 0,
-        rows: (at) => leaves.flatMap((leaf, i) => leafNode(leaf, i + 1, childInset(at.labelStart, 'mark'))),
+        rows: (at) => {
+          const markInset = childInset(at.labelStart, 'mark')
+          return [
+            ...leaves.slice(0, shown).flatMap((leaf, i) => leafNode(leaf, i + 1, markInset)),
+            ...leftOut({
+              key: keyOf('rows-left'),
+              inset: markInset + markWidth,
+              count: leaves.length - shown,
+              noun: 'row',
+            }),
+          ]
+        },
       },
     })
   }
 
-  const parts = [
-    ...(breakdown.use.length > 0 ? [modelsPart(breakdown, measure, shareOnly), tokensPart(breakdown, shareOnly)] : []),
-    wallPart(breakdown),
-  ]
   return [
     endDivider(`${id}-footer-divider-${key}`),
     endDividerSpace(`${id}-footer-space-${key}`),
-    ...parts.flatMap(partNode),
+    ...parts.flatMap((part, i) => partNode(part, counts[i])),
   ]
+}
+
+/**
+ * What the rows of a Spent view draw at most, as Orca counts a layout (see `rowsThatFit`): a phase's, an item's, that
+ * of a task ticked with the one before it, which has no line to fill, a branch's of the footer and its leaf's, and the
+ * footer's divider with the space after it. With long texts, a row counts for more (see `rowNodes`).
+ */
+export const spentNodes = { phase: 17, item: 22, tickedWith: 16, branch: 13, leaf: 22, divider: 3 }
+
+/** What an item's row says, as `treeNode` takes it. */
+type ItemLabel = { prefix?: string; text: string; after?: string }
+
+/**
+ * How many items of each phase a Spent view draws, or `undefined` for a phase left out itself, and how many leaves of
+ * each branch of its footer, `parts`, for all of it to fit in a layout (see `rowsThatFit`), and how many of the phases
+ * it draws are open. The footer's leaves get their room first, then the items of the latest phase, which is never left
+ * out. `itemLabel` gives what an item's row says, and `isOpen` which branches and phases are open. With `shareOnly`,
+ * the rows of the phases and the items end with what they ran on (see `shareText`), whose names can be long.
+ */
+function spentRoom({
+  key,
+  breakdown,
+  parts,
+  itemLabel,
+  shareOnly,
+  isOpen,
+}: {
+  key: string
+  breakdown: TimingBreakdown
+  parts: readonly FooterPart[]
+  itemLabel: (item: TimingItem) => ItemLabel
+  shareOnly: boolean
+  isOpen: { part: (branch: FooterBranch) => boolean; phase: (phase: TimingPhase) => boolean }
+}): { items: (number | undefined)[]; leaves: number[]; openPhases: number } {
+  const ranOn = ({ use }: TimingAmounts) => (shareOnly ? useLabel(use) : undefined)
+  const itemNodes = (item: TimingItem) => {
+    const tickedWith = item.kind === 'task' ? item.with : undefined
+    return rowNodes({
+      row: 'leaf',
+      nodes: tickedWith === undefined ? spentNodes.item : spentNodes.tickedWith,
+      texts: [...Object.values(itemLabel(item)), tickedWith ?? ranOn(item)],
+      key,
+    })
+  }
+  const phases = breakdown.phases.map((phase) => ({
+    // A branch's name is in its chevron's name too.
+    own: rowNodes({
+      row: 'branch',
+      nodes: spentNodes.phase,
+      texts: [phaseName(phase), phaseName(phase), ranOn(phase)],
+      key,
+    }),
+    rows: isOpen.phase(phase) ? phase.items.map((item) => ({ nodes: itemNodes(item) })) : [],
+    first: phase.phase === breakdown.current,
+  }))
+  const footer = parts.map(({ branch, name, after, amount, leaves }) => ({
+    own: rowNodes({ row: 'branch', nodes: spentNodes.branch, texts: [name, name, after, amount], key }),
+    rows: isOpen.part(branch)
+      ? leaves.map((leaf) => ({
+          nodes: rowNodes({ row: 'leaf', nodes: spentNodes.leaf, texts: [leaf.text, leaf.after, leaf.amount], key }),
+        }))
+      : [],
+    first: true,
+  }))
+  const counts = rowsThatFit([...footer, ...phases], pageRoom() - spentNodes.divider)
+  const items = counts.slice(footer.length)
+  return {
+    items,
+    leaves: counts.slice(0, footer.length).map((shown) => shown ?? 0),
+    openPhases: items.filter((shown, i) => shown !== undefined && phases[i].rows.length > 0).length,
+  }
 }
 
 /**
@@ -402,6 +497,13 @@ function spentFooter({
  *   share of the busy time, as "24%", with its line (see `amountBadge`).
  * - Last, a footer about the change as a whole, under a divider across the view: its models, its tokens and
  *   its wall time, a branch each (see `spentFooter`).
+ *
+ * Where a layout doesn't take the items of all the open phases, each phase shows its first ones, the latest phase
+ * before the others (see `spentRoom`), and under them a muted line, keyed `<id>-items-left-<change>:<n>`, counts the
+ * rest, from where their text starts: "13 items aren't shown. Collapse other phases to make room.", the last part only
+ * while another phase is open. A log of so many phases that their rows don't fit has the last ones left out too, but
+ * never the latest, counted under the others in a line keyed `<id>-phases-left-<change>`, with the same last part while
+ * a phase is open.
  *
  * Phases start as the groups do and items as the tasks, so the view lines up with the Tasks view.
  */
@@ -433,23 +535,45 @@ export function spentView({
   const shareOnly = rowAmount === 'none'
   const choices = read(state.phaseChoices)
 
+  const itemLabel = (item: TimingItem): ItemLabel => {
+    if (item.kind === 'task') return { prefix: item.id, text: taskTitle(item.id) }
+    if (item.kind === 'artifact') return { text: oneLine(item.file), after: item.op }
+    return { prefix: 'After the last of these', text: '' }
+  }
+  const itemMarks: Readonly<Record<TimingItem['kind'], LeafMark>> = {
+    task: { done: true },
+    artifact: { kind: 'bullet' },
+    rest: { kind: 'blank' },
+  }
   const itemNode = (item: TimingItem, at: string, inset: number): OrcaNode[] => {
-    const amount =
-      item.kind === 'task' && item.with !== undefined
-        ? shareBadge({ key: `${id}-time-amount-${at}`, text: `with ${item.with}` })
-        : amountBadge({ key: `${id}-time-amount-${at}`, part: item, breakdown, measure, shareOnly })
-    const common = { key: `${id}-time-item-${at}`, inset, inlinePrefix: true, trailing: amount }
-    if (item.kind === 'task') {
-      return treeNode({ ...common, lead: { mark: { done: true } }, prefix: item.id, text: taskTitle(item.id) })
-    }
-    if (item.kind === 'artifact') {
-      return treeNode({ ...common, lead: { mark: { kind: 'bullet' } }, text: item.file, after: item.op })
-    }
-    return treeNode({ ...common, lead: { mark: { kind: 'blank' } }, prefix: 'After the last of these', text: '' })
+    const amountKey = `${id}-time-amount-${at}`
+    return treeNode({
+      key: `${id}-time-item-${at}`,
+      inset,
+      inlinePrefix: true,
+      lead: { mark: itemMarks[item.kind] },
+      ...itemLabel(item),
+      trailing:
+        item.kind === 'task' && item.with !== undefined
+          ? shareBadge({ key: amountKey, text: `with ${item.with}` })
+          : amountBadge({ key: amountKey, part: item, breakdown, measure, shareOnly }),
+    })
   }
 
-  const phaseNode = (phase: TimingPhase, n: number): OrcaNode[] => {
-    const open = isPhaseOpen({ choices, key, breakdown, phase })
+  const isOpen = (phase: TimingPhase) => isPhaseOpen({ choices, key, breakdown, phase })
+  const footerChoices = read(state.footerChoices)
+  const parts = footerParts(breakdown, measure, shareOnly)
+  const { items, leaves, openPhases } = spentRoom({
+    key,
+    breakdown,
+    parts,
+    itemLabel,
+    shareOnly,
+    isOpen: { part: (branch) => isFooterOpen(footerChoices, key, branch), phase: isOpen },
+  })
+
+  const phaseNode = (phase: TimingPhase, n: number, shown: number): OrcaNode[] => {
+    const open = isOpen(phase)
     const name = phaseName(phase)
     return treeNode({
       key: `${id}-phase-${key}:${n}`,
@@ -474,21 +598,32 @@ export function spentView({
         empty: phase.items.length === 0,
         rows: (at) => {
           const markInset = childInset(at.labelStart, 'mark')
-          return phase.items.flatMap((item, i) => itemNode(item, `${key}:${n}:${i + 1}`, markInset))
+          return [
+            ...phase.items.slice(0, shown).flatMap((item, i) => itemNode(item, `${key}:${n}:${i + 1}`, markInset)),
+            ...leftOut({
+              key: `${id}-items-left-${key}:${n}`,
+              inset: markInset + markWidth,
+              count: phase.items.length - shown,
+              noun: 'item',
+              others: openPhases > 1 ? 'phases' : undefined,
+            }),
+          ]
         },
       },
     })
   }
 
   return [
-    ...breakdown.phases.flatMap((phase, index) => phaseNode(phase, index + 1)),
-    ...spentFooter({
-      id,
-      key,
-      choices: read(state.footerChoices),
-      breakdown,
-      measure,
-      shareOnly,
+    ...items.flatMap((shown, index) =>
+      shown === undefined ? [] : phaseNode(breakdown.phases[index], index + 1, shown)
+    ),
+    ...leftOut({
+      key: `${id}-phases-left-${key}`,
+      inset: slot,
+      count: items.filter((shown) => shown === undefined).length,
+      noun: 'phase',
+      others: openPhases > 0 ? 'phases' : undefined,
     }),
+    ...spentFooter({ id, key, choices: footerChoices, parts, counts: leaves, shareOnly }),
   ]
 }

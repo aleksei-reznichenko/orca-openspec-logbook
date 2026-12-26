@@ -2,10 +2,13 @@ import { read, set } from 'orca'
 import type { MockHost, MountOptions, PanelModule, TestPanel, TreeSnapshot } from 'orca/testing'
 import { assert, mockHost, mount } from 'orca/testing'
 import { switchData } from '../app/navigation'
+import type { ChangeMemory, RowAmount } from '../entities/change'
 import { changeKey, hasTasksLeft, panelData, sampleChanges } from '../entities/change'
+import type { FooterChoice } from '../entities/chat'
 import type { KnownVersions } from '../entities/release'
 import * as panel from '../panel'
-import type { Change, DocumentId } from '../shared/openspec'
+import type { Change, ChatsAnswer, DocumentId, TimingBreakdown } from '../shared/openspec'
+import { change, chatsAnswer, focus, group, task } from './fixtures'
 
 // Mounting the whole panel with chosen changes, and reading what it draws.
 
@@ -100,6 +103,53 @@ export async function mountWith(changes: Change[], archive: Change[] = [], optio
 }
 
 /**
+ * Mounts the panel on the worktree "workspace-main", on the page of its active change `item`, as the panel shows it
+ * again after the person left it there: `left` is what they chose for the change, `amount` what rows show at their end,
+ * and `sessions` what of the Sessions footer shows, all of it unless given. The worktree has two more changes, "second"
+ * and "third", and its `chats`, none unless given. The worker answers with `breakdown` for the change's time, which the
+ * panel asks for on a heartbeat (see `withHeartbeats`).
+ */
+export async function mountPage({
+  item,
+  left = {},
+  amount = 'none',
+  chats = chatsAnswer([]),
+  sessions = { open: true, earlier: true },
+  breakdown,
+}: {
+  item: Change
+  left?: ChangeMemory
+  amount?: RowAmount
+  chats?: ChatsAnswer
+  sessions?: FooterChoice
+  breakdown?: TimingBreakdown
+}): Promise<TestPanel> {
+  const more = ['second', 'third'].map((name) => ({
+    ...change(name, [group('1. Work', task('1.1', true), task('1.2', false))]),
+    busyMs: 600_000,
+  }))
+  const host = mockHost({
+    requests: {
+      'openspec.mode': { dev: true },
+      'openspec.changes': { kind: 'changes', changes: [item, ...more] },
+      'openspec.chats': chats,
+      'openspec.timing': breakdown ? { kind: 'timing', breakdown } : { kind: 'no-log' },
+    },
+  })
+  const [key, scope] = [changeKey(item), 'worktree:workspace-main']
+  const plugin = {
+    dataSource: 'worktree',
+    rowAmount: amount,
+    sessions,
+    memory: { scopes: { [scope]: { changes: { [key]: left }, page: key } }, recent: [scope] },
+  }
+  const view = await mountPanel({ host, persisted: { plugin } })
+  await view.emit('workspace.changed', focus('workspace-main'))
+  await landed(view)
+  return view
+}
+
+/**
  * What the panel persists once the person chose the tab `tab`, or left open the page of the change
  * keyed `page`, among the changes of each of `scopes` (see `shownScope`): `'sample'`, or
  * `worktree:<workspaceId>`. Spread it into `persisted.plugin`.
@@ -182,6 +232,61 @@ export const layoutSize = (view: TestPanel) =>
     (sum, node) => sum + 1 + (node.children ?? []).filter((child) => typeof child === 'string').length,
     0
   )
+
+/** The most that Orca takes in a layout: elements and texts, characters in its check, and bytes in its message. */
+const layoutLimits = { nodes: 5000, characters: 512 * 1024, bytes: 640 * 1024 }
+
+/** A node as the panel sends it to Orca: each element with a key, and a handler by its id. */
+type SentNode = { type: string; key: string; props: Record<string, unknown>; children: (SentNode | string)[] }
+
+/** `node` as the panel sent it: a snapshot shows no key where an element's place gives it one, and no handler's id. */
+const asSent = (node: TreeSnapshot | string, place = 0): SentNode | string =>
+  typeof node === 'string'
+    ? node
+    : {
+        type: node.type,
+        key: node.key ?? `#${place}`,
+        props: Object.fromEntries(
+          Object.entries(node.props ?? {}).map(([name, value]) => [
+            name,
+            value === '[handler]' ? { $callback: 'c'.repeat(15) } : value,
+          ])
+        ),
+        children: (node.children ?? []).flatMap((child, i) => (child === null ? [] : [asSent(child, i)])),
+      }
+
+/** The characters of `node`, as Orca's check of a layout counts them. */
+const charactersOf = (node: SentNode | string): number =>
+  typeof node === 'string'
+    ? 8 + node.length
+    : 32 + JSON.stringify(node.props).length + node.children.reduce((sum, child) => sum + charactersOf(child), 0)
+
+/** The bytes of `value`, a node or a part of one, as Orca counts a message from the panel. */
+function bytesOf(value: unknown): number {
+  if (typeof value === 'string') return new TextEncoder().encode(value).length
+  if (typeof value === 'number') return 8
+  if (typeof value !== 'object' || value === null) return 1
+  if (Array.isArray(value)) return value.reduce((sum: number, item) => sum + 4 + bytesOf(item), 8)
+  return Object.entries(value).reduce((sum, [name, item]) => sum + 4 + name.length + bytesOf(item), 0)
+}
+
+/**
+ * How many of the 5,000 nodes that Orca takes in a layout `node` uses up, with all it holds: those it draws (see
+ * `sizeOf`), or as many as have its characters or its bytes for their share, where that is more. Orca checks a layout
+ * for all three and goes on showing the last one it took, but the test kit and `orca plugin check` don't count the
+ * bytes, those of the message that brings Orca the layout.
+ */
+export function weightOf(node: TreeSnapshot): number {
+  const sent = asSent(node)
+  const { nodes: most, characters, bytes } = layoutLimits
+  return Math.max(sizeOf(node), (most * charactersOf(sent)) / characters, (most * (4 + bytesOf(sent))) / bytes)
+}
+
+/**
+ * How many of the 5,000 nodes that Orca takes the layout drawn uses up (see `weightOf`), 10 of them for what a snapshot
+ * doesn't show of its message: what is around the layout, and what the runtime puts before the keys of a nested list.
+ */
+export const layoutWeight = (view: TestPanel) => 10 + weightOf(view.tree() as TreeSnapshot)
 
 /** The boxes among `children`, leaving out strings and empty slots. */
 export function boxes(children: TreeSnapshot['children']): TreeSnapshot[] {

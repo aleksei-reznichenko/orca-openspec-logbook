@@ -1,8 +1,8 @@
 // Which versions of the plugin and of its timing hook are installed, and which release is the latest. Nothing
 // here changes anything: Claude Code and Orca are asked for their lists, and GitHub for one release.
 import type { HookState, PluginOrigin } from '../shared/openspec'
-import type { Environment, RunProgram } from './programs'
-import { findClaude, findOrca } from './programs'
+import type { Environment, OrcaName, RunProgram } from './programs'
+import { findClaude, findOrca, orcaName } from './programs'
 
 /** The repository that holds both plugins, whose releases give them one version. */
 const REPOSITORY = 'arigalil/orca-openspec-logbook'
@@ -34,8 +34,8 @@ export type Machine = {
   fetch: Fetch
 }
 
-/** A command: a program and its arguments, run in order after the ones before it. */
-export type Command = { program: 'claude' | 'orca'; args: readonly string[] }
+/** A command: a program, by the name a person types, and its arguments, run in order after the ones before it. */
+export type Command = { program: 'claude' | OrcaName; args: readonly string[] }
 
 /** What a command failed with, in its own words: colours, marks and all but its first lines left out. */
 export function reasonOf({ stdout, stderr, timedOut }: { stdout: string; stderr: string; timedOut: boolean }): string {
@@ -124,7 +124,7 @@ export async function readPlugin({ env, platform, root, run }: Machine): Promise
   const source = rows.find((row) => row.pluginKey === key)?.source
   const kind = isRecord(source) && typeof source.kind === 'string' ? source.kind : ''
   const origin = origins[kind] ?? 'unknown'
-  const update: Command = { program: 'orca', args: ['plugin', 'update', key] }
+  const update: Command = { program: orcaName(platform), args: ['plugin', 'update', key] }
   return { origin, commands: origin === 'git' ? [update] : [] }
 }
 

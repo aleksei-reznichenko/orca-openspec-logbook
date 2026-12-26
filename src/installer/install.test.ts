@@ -77,6 +77,22 @@ test('stops at the first command that fails, with its reason', async () => {
   })
 })
 
+test('updates the plugin with orca-ide on Linux, and leaves more access to the person there too', async () => {
+  const programs = ['claude', 'orca', 'orca-ide']
+  for (const [code, kind] of [
+    [0, 'done'],
+    [3, 'needs-approval'],
+  ] as const) {
+    await onMachine({ programs, answer: answering(hookList(), git, () => ended('', code)) }, async (machine, runs) => {
+      assert.deepEqual(await installer({ ...machine, platform: 'linux' })('plugin', '/work/app'), { kind })
+      assert.deepEqual(runs.map(line), [
+        'orca-ide plugin list --json',
+        'orca-ide plugin update arigalil.openspec-logbook',
+      ])
+    })
+  }
+})
+
 test('runs nothing where there is nothing to install or update', async () => {
   const cases: [Parameters<typeof onMachine>[0], 'plugin' | 'hook', string][] = [
     [{ answer: answering(hookList('user', false), git) }, 'hook', 'The hook is turned off in Claude Code.'],

@@ -1,6 +1,7 @@
 import { atom, plugin, read, set } from 'orca'
 import type { AgentState, ChatStatus, ChatsAnswer, ForWorkspace } from '../../shared/openspec'
 import { chatStatuses } from '../../shared/openspec'
+import { footerChoice, isChatOpen } from './choices'
 import { sampleChats } from './samples'
 
 /** The chats of a worktree, as the worker found them. */
@@ -179,22 +180,30 @@ export function pulse(sampleShown: boolean): void {
 }
 
 /**
- * How many rows the footer draws with all of it open, its earlier chats too: its chats, their changes, and the
- * lines that count those left out. Null when it shows none (see `shownChats`). For a list that has to fit in what
- * Orca accepts beside it.
+ * What the footer draws under its heading, as the person left it (see `footerChoice`), or with all of it open, its
+ * earlier chats too, for `allOpen`: the titles of its chats, the keys of their changes, and how many lines count those
+ * left out. Null when it shows none (see `shownChats`). For rows that have to fit in what Orca accepts beside it.
  */
-export function footerRowCounts(sampleShown: boolean): { chats: number; changes: number; lines: number } | null {
+export function footerContent(
+  sampleShown: boolean,
+  { allOpen }: { allOpen: boolean }
+): { titles: string[]; changes: string[]; lines: number } | null {
   const shown = shownChats(sampleShown)
   if (!shown) return null
-  if (!shown.chats) return { chats: 0, changes: 0, lines: 0 }
+  if (!shown.chats) return { titles: [], changes: [], lines: 0 }
   const { open, openCount, earlier, earlierCount } = shown.chats
-  const listed = [...open, ...earlier]
+  const choice = allOpen ? { open: true, earlier: true } : read(footerChoice)
+  const branches: { chats: (Chats['open'] | Chats['earlier'])[number][]; count: number }[] = [
+    ...(choice.open ? [{ chats: open, count: openCount }] : []),
+    ...(choice.open && choice.earlier ? [{ chats: earlier, count: earlierCount }] : []),
+  ]
+  const listed = branches.flatMap(({ chats }) => chats)
+  const opened = listed.filter(({ id }) => allOpen || isChatOpen(id))
   return {
-    chats: listed.length,
-    changes: listed.reduce((sum, chat) => sum + chat.changes.length, 0),
+    titles: listed.map(({ title }) => title),
+    changes: opened.flatMap(({ changes }) => changes),
     lines:
-      listed.filter((chat) => chat.moreChanges > 0).length
-      + (openCount > open.length ? 1 : 0)
-      + (earlierCount > earlier.length ? 1 : 0),
+      opened.filter(({ moreChanges }) => moreChanges > 0).length
+      + branches.filter(({ chats, count }) => count > chats.length).length,
   }
 }
