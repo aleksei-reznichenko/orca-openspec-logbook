@@ -1,7 +1,7 @@
 # panel-data Specification
 
 ## Purpose
-Where the panel's data comes from: the sample changes it opens on while its developer tools show, or the changes in the `openspec` folder of the worktree focused in Orca, the active ones and, while the Archived tab is selected, the archived ones. The plugin reads the worktree's changes and keeps them current while the panel is visible.
+Where the panel's data comes from: the sample changes it opens on while its developer tools show, or the changes in the `openspec` folder of the worktree focused in Orca, the active ones and, while the Archived tab is selected, the archived ones. The plugin reads the worktree's changes and keeps them current while the panel is visible. The note under the workspace's name comes from Orca itself, from the Notes field in the workspace's details.
 
 ## Requirements
 

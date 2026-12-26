@@ -1,6 +1,13 @@
 // Runs src/worker.ts's activate(orca) with the orca object Orca passes, over a mock host whose
 // focused workspace and workspace list each test sets, and folders made for the test.
-import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { env } from 'node:process'
 import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
@@ -445,6 +452,119 @@ test('refuses openspec.install for anything but the plugin or the hook, and a de
       kind: 'failed',
       message: "This copy wasn't installed from its Git URL.",
     })
+    await worker.deactivate()
+  })
+})
+
+// The workspace's note, on a `PATH` whose `orca` is a script that notes its arguments and answers with what the test
+// put in a file, by the exit code in another.
+
+/** Runs `use` in a folder with that `orca` alone on the `PATH`, by both names that Orca's CLI has. */
+async function withOrca(use: (root: string) => Promise<void>): Promise<void> {
+  const script = [
+    '#!/bin/sh',
+    'root="$(/usr/bin/dirname "$0")/.."',
+    'echo "$@" >> "$root/runs"',
+    '/bin/cat "$root/answer"',
+    'exit "$(/bin/cat "$root/code")"',
+    '',
+  ].join('\n')
+  await withWorktree(
+    {
+      'bin/orca': script,
+      'bin/orca-ide': script,
+      runs: '',
+      answer: noteAnswer('Payment retries\n\nUse the mock bank.'),
+      code: '0',
+    },
+    async (root) => {
+      await chmod(`${root}/bin/orca`, 0o755)
+      await chmod(`${root}/bin/orca-ide`, 0o755)
+      const { PATH, ORCA_APP_RESOURCES_PATH } = env
+      env.PATH = `${root}/bin`
+      // Orca's own terminals have it, and the worker looks there first.
+      delete env.ORCA_APP_RESOURCES_PATH
+      try {
+        await use(root)
+      } finally {
+        env.PATH = PATH
+        if (ORCA_APP_RESOURCES_PATH !== undefined)
+          env.ORCA_APP_RESOURCES_PATH = ORCA_APP_RESOURCES_PATH
+      }
+    }
+  )
+}
+
+/** As much of what `orca worktree show --json` answers as the worker reads. */
+const noteAnswer = (comment: string) =>
+  JSON.stringify({ ok: true, result: { worktree: { comment } } })
+
+test("answers openspec.note with the first paragraph of the focused workspace's notes, and logs none of it", async () => {
+  await withOrca(async (root) => {
+    // The folder has no `openspec`: a workspace has a note with or without one.
+    const worker = await mountOver(focused(wt), [row(wt, root)])
+    assert.deepEqual(await worker.request('openspec.note'), {
+      note: 'Payment retries',
+      workspaceId: wt,
+    })
+    await writeFile(`${root}/answer`, noteAnswer(''))
+    assert.deepEqual(await worker.request('openspec.note'), {
+      note: '',
+      workspaceId: wt,
+    })
+    const command = `worktree show --worktree ${wt} --json\n`
+    // That command, which only shows a workspace, is all that ran.
+    assert.equal(await readFile(`${root}/runs`, 'utf8'), command.repeat(2))
+    assert.deepEqual([worker.logs, worker.refusals], [[], []])
+    await worker.deactivate()
+  })
+})
+
+test('asks Orca for no note without a focused workspace on this machine', async () => {
+  await withOrca(async (root) => {
+    for (const [context, rows, workspaceId] of [
+      [null, [], null],
+      [focused(), [], null],
+      [focused(wt), [], wt],
+      [focused(wt), [row(wt, root, 'ssh:build-box')], wt],
+    ] as const) {
+      const worker = await mountOver(context, [...rows])
+      assert.deepEqual(await worker.request('openspec.note'), {
+        note: '',
+        workspaceId,
+      })
+      await worker.deactivate()
+    }
+    assert.equal(await readFile(`${root}/runs`, 'utf8'), '', 'nothing ran')
+  })
+})
+
+test("rejects openspec.note when Orca's command fails, and logs the reason once while it stays the same", async () => {
+  await withOrca(async (root) => {
+    const worker = await mountOver(focused(wt), [row(wt, root)])
+    const fails = async (reason: string) => {
+      await assert.rejects(
+        worker.request('openspec.note'),
+        (error) => error instanceof Error && error.message === reason
+      )
+    }
+    const [silent, formless] = [
+      'It gave no reason.',
+      "Orca's command answered without the workspace's notes.",
+    ]
+    // The answer still holds a note, which goes into no reason.
+    await writeFile(`${root}/code`, '1')
+    await fails(silent)
+    await fails(silent)
+    assert.deepEqual(worker.logs, [`openspec.note: ${silent}`])
+    await writeFile(`${root}/code`, '0')
+    await writeFile(`${root}/answer`, 'Payment retries')
+    await fails(formless)
+    await fails(formless)
+    assert.deepEqual(worker.logs, [
+      `openspec.note: ${silent}`,
+      `openspec.note: ${formless}`,
+    ])
     await worker.deactivate()
   })
 })

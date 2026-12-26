@@ -90,7 +90,8 @@ export async function mountCounting(
 /**
  * The requests for changes, their archive or their time that the panel sent the worker, in order: all but
  * `openspec.mode`, which each panel run sends (see `learnMode`), the About page's (see `aboutRequests`), the
- * footer's (see `chatRequests`) and the documents' (see `documentRequests`).
+ * footer's (see `chatRequests`), the documents' (see `documentRequests`) and the workspace's note's (see
+ * `noteRequests`).
  */
 export function changeRequests(
   host: MockHost
@@ -101,6 +102,7 @@ export function changeRequests(
     'openspec.install',
     'openspec.chats',
     'openspec.document',
+    'openspec.note',
   ]
   return (
     host.callsOf('plugin.request') as { name: string; input?: unknown }[]
@@ -132,6 +134,13 @@ export function documentRequests(
 export function chatRequests(host: MockHost): number {
   return (host.callsOf('plugin.request') as { name: string }[]).filter(
     (call) => call.name === 'openspec.chats'
+  ).length
+}
+
+/** How many times the panel asked the worker for the focused workspace's note. */
+export function noteRequests(host: MockHost): number {
+  return (host.callsOf('plugin.request') as { name: string }[]).filter(
+    (call) => call.name === 'openspec.note'
   ).length
 }
 

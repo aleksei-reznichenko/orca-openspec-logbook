@@ -170,6 +170,36 @@ const expandedRows = ({
 }
 
 /**
+ * A workspace on a branch of another name, with a note of 80 characters, which takes several lines, and right after
+ * it the facts.
+ */
+const notedWorkspace: CheckScenario = {
+  persisted: { plugin: { dataSource: 'worktree' } },
+  events: [
+    {
+      event: 'workspace.changed',
+      payload: {
+        context: {
+          workspaceId: 'workspace-main',
+          branch: 'aleksei/payment-retries',
+          displayName: 'payment-retries',
+          terminals: [],
+        },
+      },
+    },
+  ],
+  requests: {
+    'openspec.mode': { dev: true, version: '0.5.0' },
+    'openspec.versions': versions('0.5.0'),
+    'openspec.changes': { kind: 'changes', changes: [worker(3)] },
+    'openspec.chats': chatsAnswer([]),
+    'openspec.note': {
+      note: 'Retry the payments that failed, with a growing delay, and log each retry we make',
+    },
+  },
+}
+
+/**
  * The page of a change with more tasks than Orca draws, every group open, and two sessions. The group at work, the
  * second, has 500 of them and takes all the room, so the 49 others show the line that counts their ten, the first of
  * them at the top of the page, where a shot shows it.
@@ -380,6 +410,7 @@ export default defineCheck({
   'changes, sessions on them': markedList,
   'changes, expanded': expandedRows(),
   'changes, tasks hidden': hiddenTasks(),
+  'workspace with a note': notedWorkspace,
   'change page, goal': expandedRows({ page: true }),
   'change page, more tasks than fit': longPage(),
   'proposal on a page': sampleDocument('add-data-worker', 'proposal'),

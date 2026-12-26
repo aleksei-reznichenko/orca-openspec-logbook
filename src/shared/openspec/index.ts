@@ -20,6 +20,7 @@ export type {
   Installable,
   ListInput,
   ModeAnswer,
+  NoteAnswer,
   OpenChat,
   PluginOrigin,
   TimingAnswer,
@@ -35,6 +36,7 @@ export {
 } from './protocol'
 export type { PricedRow, Rate } from './rates'
 export { costOf, rates } from './rates'
+export { shortened } from './text'
 export type {
   Price,
   TimingAmounts,

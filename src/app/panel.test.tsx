@@ -810,7 +810,7 @@ test('draws the gallery and data switches while the worker says `pnpm run dev` r
     [listed(again), allRequests(again)],
     [
       ['show-actual-changes'],
-      ['openspec.mode', 'openspec.chats', 'openspec.changes'],
+      ['openspec.mode', 'openspec.chats', 'openspec.note', 'openspec.changes'],
     ]
   )
   assert.deepEqual(await toolsShown(again), [])
@@ -834,7 +834,7 @@ test("without `pnpm run dev`, hides the switches and shows the worktree's change
     [listed(view), allRequests(view)],
     [
       ['show-actual-changes'],
-      ['openspec.mode', 'openspec.chats', 'openspec.changes'],
+      ['openspec.mode', 'openspec.chats', 'openspec.note', 'openspec.changes'],
     ]
   )
   assert.deepEqual(await toolsShown(view), [])

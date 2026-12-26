@@ -55,11 +55,12 @@ export function reasonOf({
   return words === '' ? 'It gave no reason.' : words.slice(0, 300)
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+/** Whether `value` is an object, whose fields may then be looked at. */
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
 /** `text` as JSON, or `undefined` when it isn't. */
-function parsed(text: string): unknown {
+export function parsed(text: string): unknown {
   try {
     return JSON.parse(text)
   } catch {

@@ -8,6 +8,11 @@
 // button of a change's proposal or design, it has Orca open that file in an editor tab. That is all it does with
 // `workspace:write`, which would also let it rename workspaces, hide projects and run Orca's own actions.
 //
+// For the workspace's note, which Orca gives plugins in no other way, it starts Orca's CLI (see src/installer/note.ts):
+// `orca worktree show`, for the focused workspace alone, each time the panel asks, which it does every few seconds while
+// its tabs show. That changes nothing, and only the note's first paragraph goes to the panel. It neither logs nor
+// keeps it.
+//
 // For the About page (see src/installer/) it also starts Claude Code's and Orca's CLIs and asks GitHub for the
 // latest release: to find out versions, which changes nothing, and, only for a request that the page's buttons
 // send, to install or update the timing hook or the plugin.
@@ -17,7 +22,7 @@ import { env, platform } from 'node:process'
 import { fileURLToPath } from 'node:url'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { Machine } from './installer'
-import { installer, programRunner, readVersions } from './installer'
+import { installer, programRunner, readNote, readVersions } from './installer'
 import type { ReaderMemory, SessionsMemory } from './openspec-reader'
 import {
   findDocument,
@@ -40,6 +45,7 @@ import type {
   ForWorkspace,
   InstallAnswer,
   ModeAnswer,
+  NoteAnswer,
   TimingAnswer,
   Unchanged,
   VersionsAnswer,
@@ -404,6 +410,26 @@ export default function activate(orca: OrcaWorkerApi): void {
           { code: 'invalid_params' }
         )
       return install(what, await hookFolder('openspec.install'))
+    }
+  )
+
+  // The note's last failure: one that lasts would fill the log, as the panel asks again every few seconds.
+  let noteFailure: string | undefined
+  orca.panels.handle(
+    'openspec.note',
+    async (): Promise<NoteAnswer & ForWorkspace> => {
+      const { workspaceId, found } = await findWorktree('openspec.note')
+      // A folder found has a workspace with an id.
+      if (typeof found !== 'string' || workspaceId === null)
+        return { note: '', workspaceId }
+      try {
+        return { note: await readNote(machine, workspaceId), workspaceId }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        if (reason !== noteFailure) orca.log(`openspec.note: ${reason}`)
+        noteFailure = reason
+        throw error
+      }
     }
   )
 
