@@ -1,5 +1,12 @@
 # openspec-logbook
 
+## 0.14.1
+
+### Patch Changes
+
+- 144f6ef: On Linux, the About page now finds Orca's command, so it can update the plugin. It looked for `orca`, which is GNOME's screen reader there, and could start that one. Orca's own command on Linux is `orca-ide`, and the page now runs and shows that.
+- 1eb05d2: A change with a very long task list no longer stops its page. Orca draws a panel only up to a certain size, about 370 tasks with every group open, or fewer with times and sessions, and past it the page stopped updating and didn't open again. Now the page shows as many tasks as fit, the group at work first, and says under a group how many it leaves out: "13 tasks aren't shown. Collapse other groups to make room." Its Spent view does the same with the items of a phase.
+
 ## 0.14.0
 
 ### Minor Changes
